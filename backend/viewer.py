@@ -129,6 +129,22 @@ def _opt_trade(t):
 OPT_STAT_DROP = ("max_dd", "max_dd_pct", "lowest_balance", "worst", "best", "view2_net", "compounded")
 
 
+SAT_STAT_KEEP = ("trades", "wins", "losses", "win_rate", "gross", "fees", "net", "return", "capital", "final_equity")
+SAT_TRADE_KEEP = ("n", "day", "gross", "fees", "net", "result", "cumulative", "equity")
+
+
+def satfly_view(out):
+    """The backtest journal only: dates, P&L and capital. No strategy name, rule, method, entry time, strikes, credit, stop or exit
+    detail, size or leverage, and no worst trade or drawdown figures (the same line as Option Picks)."""
+    res = _keep(out, ("size_label", "capital", "from", "to", "first_day", "last_day", "curve", "monthly", "paper_only"))
+    res["name"] = "Saturday Pick"
+    res["stats"] = _keep(out.get("stats") or {}, SAT_STAT_KEEP)
+    res["yearly"] = [_drop(y, ("worst",)) for y in out.get("yearly") or []]
+    res["trades"] = [_keep(t, SAT_TRADE_KEEP) for t in out.get("trades") or []]
+    res["viewer"] = True
+    return res
+
+
 def optpicks_view(out):
     """The backtest journal only: trades and totals. No live paper trading, no strategy name, code, entry / stop rule, verdict,
     sizing formula or method notes, and no max drawdown, worst trade or worse-fills figures."""

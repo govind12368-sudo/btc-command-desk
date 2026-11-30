@@ -52,6 +52,7 @@ import viewer
 import real_account
 import straddle
 import research
+import satfly
 from strategy import sided_ok
 from urllib.parse import urlparse
 import uuid
@@ -1028,6 +1029,13 @@ async def flush_short_get(u=Depends(viewer.page("/flush-short"))):
         await flush.compute()
     out = {**(st["data"] or {"name": flush.NAME, "paper_only": True}), "error": st["error"], "computed_at": st["computed_at"], "is_admin": viewer.is_admin(u)}
     return out if viewer.is_admin(u) else viewer.flush_view(out)
+
+
+@api.get("/saturday-sl2x")
+async def saturday_sl2x_get(u=Depends(viewer.page("/saturday-sl2x"))):
+    """Saturday SL 2x: the backtest journal at $4,000 fixed size. Read-only; nothing here places an order."""
+    out = {**satfly.overview(), "is_admin": u["role"] == "admin"}
+    return out if viewer.is_admin(u) else viewer.satfly_view(out)
 
 
 @api.get("/research")

@@ -4,7 +4,7 @@ import { NavLink, Outlet, useLocation, Link, Navigate } from "react-router-dom";
 import { BadgeCheck,
   LayoutDashboard, Activity, Zap, TrendingUp, Columns3, Radar, Telescope, Newspaper, BookOpen, ShieldCheck, Settings, Stethoscope, Lightbulb, Menu, X,
   RefreshCw, LogOut, WifiOff, UserCircle, Users, ChevronDown, FlaskConical, Bot, TrendingDown, Layers, Trophy, Gem, Server, Target, HeartPulse,
-  PanelLeftClose, PanelLeftOpen, SlidersHorizontal, Eye, EyeOff, Lock, Globe, PieChart, Microscope } from "lucide-react";
+  PanelLeftClose, PanelLeftOpen, SlidersHorizontal, Eye, EyeOff, Lock, Globe, PieChart, Microscope, CalendarDays } from "lucide-react";
 import { SiteFooter } from "@/components/brand/Branding";
 import Logo from "@/components/brand/Logo";
 import { APP_NAME, APP_SHORT } from "@/config/brand";
@@ -24,11 +24,15 @@ function Brand() {
   return <>{APP_NAME.slice(0, i)}<span className="text-amber-400">BTC</span>{APP_NAME.slice(i + 3)}</>;
 }
 
+// Names that say how a strategy works are for the admin; users see a plain name (owner: users do not see strategy rules).
+const USER_LABEL = { "/saturday-sl2x": "Saturday Pick" };
+const navLabel = (to, label, isAdmin) => (isAdmin ? label : USER_LABEL[to] || label);
+
 const NAV_GROUPS_ALL = [
   ["Market", [["/", "BTC Dashboard", LayoutDashboard], ["/market", "Live Market", Activity], ["/scanner", "BTC Scanner", Radar], ["/intel", "Market Intelligence", Telescope], ["/news", "News & Events", Newspaper]]],
   ["Signals", [["/scalping", "Scalping Signal", Zap], ["/swing", "Swing Signal", TrendingUp], ["/pillars", "Five Pillars", Columns3], ["/validation", "Trade Validation", ShieldCheck]]],
   ["Strategies", [["/research", "Research & Edge", Microscope], ["/plan-a", "Plan A – Live", FlaskConical], ["/flush-short", "Flush Short", TrendingDown], ["/candle-runs", "Candle Runs", Layers], ["/delta-top3", "Delta Top 3", Trophy],
-    ["/elite-4-edge", "Elite 4 Edge", Gem], ["/option-picks", "Option Picks", Target], ["/real-account", "Real Account Tested", BadgeCheck], ["/straddle-bot", "Straddle Bot", Bot], ["/observer", "Strategy Observer", Telescope]]],
+    ["/elite-4-edge", "Elite 4 Edge", Gem], ["/option-picks", "Option Picks", Target], ["/saturday-sl2x", "Saturday SL 2x", CalendarDays], ["/real-account", "Real Account Tested", BadgeCheck], ["/straddle-bot", "Straddle Bot", Bot], ["/observer", "Strategy Observer", Telescope]]],
   ["Trading", [["/fund-manager", "Fund Manager", PieChart], ["/auto-trade", "Auto-Trade", Bot], ["/journal", "Trade Journal", BookOpen], ["/regime", "Regime Journal", BookOpen]]],
   ["System", [["/data-health", "Data Health", HeartPulse], ["/server", "Server", Server], ["/settings", "Settings", Settings], ["/audit", "System Audit", Stethoscope],
     ["/upgrades", "Upgrade Requests", Lightbulb], ["/account", "Account Settings", UserCircle], ["/users", "User Management", Users]]],
@@ -58,7 +62,7 @@ function NavList({ onNav, rail }) {
       {groups.map(([name, items]) => (
         <div key={name} className={rail ? "border-b border-line/60 pb-1 last:border-0" : "mb-2"}>
           {!rail && <div className="px-2 pb-1 pt-1.5 font-mono text-[10px] tracking-wide text-slate-500">{name}</div>}
-          {items.map(([to, label, Icon]) => (
+          {items.map(([to, name, Icon]) => { const label = navLabel(to, name, isAdmin); return (
             <NavLink key={to} to={to} end={to === "/"} onClick={onNav} title={rail ? label : undefined} data-testid={`nav-${label.toLowerCase().replace(/[^a-z]+/g, "-")}`}
               className={({ isActive }) => `group relative flex items-center gap-2.5 rounded-sm ${rail ? "justify-center px-0 py-2" : "px-2 py-[5px]"} text-[13px] transition-colors ${isActive
                 ? "bg-amber-500/[0.09] text-amber-300 before:absolute before:inset-y-1 before:left-0 before:w-[2px] before:bg-amber-400"
@@ -67,7 +71,7 @@ function NavList({ onNav, rail }) {
               {!rail && <span className="truncate">{label}</span>}
               {!rail && isAdmin && g.has(to) && <span title="Hidden for users" className="ml-auto"><EyeOff size={12} className="text-slate-600" /></span>}
             </NavLink>
-          ))}
+          ); })}
         </div>
       ))}
     </nav>
@@ -106,7 +110,7 @@ function MenuEditor({ onClose }) {
                 <div className="px-2 pb-0.5 pt-2 font-mono text-[10px] text-slate-500">{name}</div>
                 {list.map(([to, label, Icon]) => (
                   <div key={to} className="grid grid-cols-[1fr_auto_auto] items-center gap-x-3 rounded-sm px-2 py-1 hover:bg-raised/60">
-                    <span className="flex min-w-0 items-center gap-2 text-[13px] text-slate-200"><Icon size={14} className="shrink-0 text-slate-500" /><span className="truncate">{label}</span></span>
+                    <span className="flex min-w-0 items-center gap-2 text-[13px] text-slate-200"><Icon size={14} className="shrink-0 text-slate-500" /><span className="truncate">{navLabel(to, label, isAdmin)}</span></span>
                     {locked.has(to) ? <span className="flex w-[70px] justify-center text-slate-600" title="Always shown"><Lock size={13} /></span> : (
                       <button disabled={busy} onClick={() => toggle(mine, setHiddenUser, to)} data-testid={`menu-mine-${to}`}
                         className={`flex w-[70px] items-center justify-center gap-1 rounded-sm border py-0.5 font-mono text-[10.5px] ${mine.has(to) ? "border-line text-slate-500" : "border-teal-500/40 text-teal-300"}`}>

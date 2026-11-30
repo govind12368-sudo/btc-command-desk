@@ -1,0 +1,171 @@
+import React, { useMemo, useState } from "react";
+import { useFetch } from "@/hooks/useFetch";
+import { Card, PageHead, Note, Empty, usePaged } from "@/components/desk/ui";
+import { Btn } from "@/components/desk/forms";
+import { n, signedUsd } from "@/lib/fmt";
+import { LineChart, VIZ } from "@/components/desk/charts";
+
+// Saturday SL 2x (owner, 30 Nov 2026): the backtest journal at $4,000, fixed size, every entry listed. Read-only: nothing on
+// this page places an order. Users get dates, P&L and capital only (server: viewer.satfly_view); the rule is shown to the admin.
+const tone = (v) => (v > 0 ? "text-teal-300" : v < 0 ? "text-red-300" : "text-slate-300");
+const pct = (v, d = 1) => (v == null ? "—" : `${(v * 100).toFixed(d)}%`);
+const usd0 = (v) => (v == null ? "—" : `$${n(v, 0)}`);
+const usd2 = (v) => (v == null ? "—" : `$${n(v, 2)}`);
+const dmy = (iso) => (iso ? new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : "—");
+
+function Stat({ label, value, sub, cls = "text-slate-50", testid }) {
+  return (
+    <div className="rounded-lg border border-line bg-panel2/60 px-3 py-2.5" data-testid={testid}>
+      <div className="text-[11.5px] text-slate-400">{label}</div>
+      <div className={`font-mono text-lg font-bold ${cls}`}>{value}</div>
+      {sub && <div className="text-[11px] text-slate-500">{sub}</div>}
+    </div>
+  );
+}
+
+function Totals({ s, viewer }) {
+  return (
+    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5" data-testid="sat-totals">
+      <Stat testid="sat-net" label="Net profit, after fees" value={signedUsd(s.net)} cls={tone(s.net)} sub={`${signedUsd(s.net / Math.max(s.trades, 1))} a trade`} />
+      <Stat testid="sat-capital" label="Capital at the end" value={usd2(s.final_equity)} sub={`from ${usd0(s.capital)} · ${s.return >= 0 ? "+" : ""}${pct(s.return, 0)}`} />
+      <Stat label="Win ratio" value={pct(s.win_rate)} sub={`${s.wins} won · ${s.losses} lost`} />
+      <Stat label="Trades" value={s.trades} sub={viewer ? "one a week" : `one a week · ${s.stops} closed by the stop`} />
+      <Stat label="Gross profit" value={signedUsd(s.gross)} cls={tone(s.gross)} sub={`before fees · fees + GST ${signedUsd(-s.fees)}`} />
+      {!viewer && <>
+        <Stat testid="sat-worst" label="Worst trade" value={signedUsd(s.worst)} cls="text-red-300" sub={`best ${signedUsd(s.best)}`} />
+        <Stat testid="sat-dd" label="Max drawdown" value={usd2(s.max_dd)} cls="text-red-300" sub={`${pct(s.max_dd_pct)} of peak capital · lowest capital ${usd0(s.lowest_balance)}`} />
+        <Stat label="Average win" value={signedUsd(s.avg_win)} cls="text-teal-300" sub={`average loss ${signedUsd(s.avg_loss)}`} />
+        <Stat label="Reward ÷ risk" value={s.reward_risk == null ? "—" : s.reward_risk.toFixed(2)} sub="average win ÷ average loss" />
+        <Stat label="Win ratio to break even" value={pct(s.breakeven_win_rate)} sub={`largest size ${s.max_qty?.toFixed(3)} BTC per leg`} />
+      </>}
+    </div>
+  );
+}
+
+function Yearly({ rows, viewer }) {
+  return (
+    <Card title="Yearly" sub="Net after fees. Return = net of the year ÷ the $4,000 capital.">
+      <div className="overflow-x-auto scroll-thin"><table className="desk-table" data-testid="sat-yearly">
+        <thead><tr><th>Year</th><th className="num">Trades</th><th className="num">Win %</th><th className="num">Gross</th><th className="num">Fees</th><th className="num">Net</th>
+          <th className="num" title="Net of the year ÷ the $4,000 capital">Return</th>{!viewer && <th className="num" title="Worst trade of the year">Worst</th>}<th className="num" title="Capital at the end of the year">Capital</th></tr></thead>
+        <tbody>{rows.map((y) => (
+          <tr key={y.year} className={y.year === "Total" ? "border-t-2 border-line2 font-semibold" : ""}>
+            <td>{y.year}</td><td className="num">{y.trades}</td><td className="num">{pct(y.win_rate)}</td><td className={`num ${tone(y.gross)}`}>{signedUsd(y.gross, 0)}</td>
+            <td className="num">{signedUsd(-y.fees, 0)}</td><td className={`num font-semibold ${tone(y.net)}`}>{signedUsd(y.net, 0)}</td>
+            <td className={`num font-semibold ${tone(y.return)}`}>{y.return == null ? "—" : `${y.return >= 0 ? "+" : "−"}${Math.abs(y.return * 100).toFixed(1)}%`}</td>
+            {!viewer && <td className="num text-red-300">{signedUsd(y.worst, 0)}</td>}
+            <td className="num">{usd0(y.equity)}</td>
+          </tr>))}</tbody>
+      </table></div>
+    </Card>
+  );
+}
+
+function Monthly({ rows }) {
+  return (
+    <Card title="Monthly" sub="Newest first. Losing months are red.">
+      <div className="max-h-[330px] overflow-auto scroll-thin">
+        <table className="desk-table" data-testid="sat-monthly">
+          <thead className="sticky top-0 bg-panel2"><tr><th>Month</th><th className="num">Trades</th><th className="num">Win %</th><th className="num">Net</th><th className="num">Cumulative</th><th className="num">Capital</th></tr></thead>
+          <tbody>{[...rows].reverse().map((m) => (
+            <tr key={m.month} className={m.net < 0 ? "bg-red-500/10" : ""}><td className={`font-mono ${m.net < 0 ? "text-red-300" : ""}`}>{m.month}</td><td className="num">{m.trades}</td>
+              <td className="num">{pct(m.win_rate, 0)}</td><td className={`num font-semibold ${m.net < 0 ? "text-red-400" : tone(m.net)}`}>{signedUsd(m.net, 0)}</td>
+              <td className={`num ${tone(m.cumulative)}`}>{signedUsd(m.cumulative, 0)}</td><td className="num">{usd0(m.equity)}</td></tr>))}</tbody>
+        </table>
+      </div>
+    </Card>
+  );
+}
+
+const CSV_COLS = [["n", "#"], ["entry_ist", "Entry (IST)"], ["day", "Expiry day"], ["spot", "BTC index at entry"], ["body", "Body strike (sold put + call)"], ["wing_put", "Put wing (bought)"],
+  ["wing_call", "Call wing (bought)"], ["qty", "Size (BTC per leg)"], ["credit_usd", "Credit received ($)"], ["exit", "Exit"], ["exit_ist", "Exit time (IST)"], ["settle", "Settlement price"],
+  ["capital_before", "Capital before trade ($)"], ["gross", "Gross P&L ($)"], ["fees", "Fees + GST ($)"], ["net", "Net P&L ($)"], ["result", "Result"], ["cumulative", "Cumulative net profit ($)"],
+  ["equity", "Capital after trade ($)"], ["drawdown", "Drawdown from peak ($)"]];
+
+function downloadCsv(rows) {
+  const esc = (v) => (v == null ? "" : /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v));
+  const text = [CSV_COLS.map(([, h]) => esc(h)).join(","), ...rows.map((r) => CSV_COLS.map(([k]) => esc(r[k])).join(","))].join("\n");
+  const u = URL.createObjectURL(new Blob([text], { type: "text/csv" }));
+  const a = document.createElement("a");
+  a.href = u; a.download = "saturday_sl2x_4000_fixed_journal.csv"; a.click();
+  setTimeout(() => URL.revokeObjectURL(u), 2000);
+}
+
+function Journal({ trades, viewer }) {
+  const [order, setOrder] = useState("new");
+  const [only, setOnly] = useState("all");
+  const list = useMemo(() => {
+    const f = trades.filter((r) => (only === "all" ? true : only === "loss" ? r.net <= 0 : only === "stop" ? r.exit === "Stop" : r.net > 0));
+    return order === "new" ? [...f].reverse() : f;
+  }, [trades, order, only]);
+  const [shown, footer] = usePaged(list, 60, order + only);
+  const pill = (on) => `rounded-sm border px-2 py-1 text-[11.5px] ${on ? "border-amber-400/60 bg-amber-500/15 text-amber-300" : "border-line text-slate-400 hover:text-slate-100"}`;
+  const filters = [["all", "All"], ["win", "Wins"], ["loss", "Losses"], ...(viewer ? [] : [["stop", "Closed by the stop"]])];
+  return (
+    <Card title="Journal: every entry" sub={`${list.length} of ${trades.length} trades · ${order === "new" ? "newest first" : "oldest first"}`} testid="sat-journal" pad={false}
+      right={<div className="flex flex-wrap items-center gap-1.5">
+        {filters.map(([k, label]) => <button key={k} type="button" className={pill(only === k)} onClick={() => setOnly(k)} data-testid={`sat-filter-${k}`}>{label}</button>)}
+        <button type="button" className={pill(false)} onClick={() => setOrder(order === "new" ? "old" : "new")}>{order === "new" ? "Oldest first" : "Newest first"}</button>
+        {!viewer && <Btn tone="ghost" onClick={() => downloadCsv(trades)}>Download (CSV)</Btn>}
+      </div>}>
+      <div className="overflow-x-auto scroll-thin">
+        <table className="desk-table">
+          <thead><tr><th className="num">#</th>{!viewer && <th title="Friday, 21:30 IST">Entry</th>}<th title="Saturday, 17:30 IST">Expiry</th>
+            {!viewer && <><th className="num" title="BTC index at entry">BTC</th><th className="num" title="Strike of the put and call sold">Sold</th><th className="num" title="Strikes of the put and call bought">Wings put / call</th><th className="num" title="BTC per leg">Size</th><th className="num">Credit</th><th>Exit</th></>}
+            <th className="num">Gross</th><th className="num">Fees</th><th className="num">Net</th>{viewer && <th>Result</th>}<th className="num" title="Cumulative net profit">Cumulative</th><th className="num" title="Capital after the trade">Capital</th></tr></thead>
+          <tbody>{shown.map((r) => (
+            <tr key={r.n} className={r.net <= 0 ? "bg-red-500/[0.06]" : ""}>
+              <td className="num text-slate-500">{r.n}</td>
+              {!viewer && <td className="whitespace-nowrap font-mono">{r.entry_ist.slice(2, 10)}</td>}
+              <td className="whitespace-nowrap font-mono">{viewer ? dmy(r.day) : r.day.slice(2)}</td>
+              {!viewer && <>
+                <td className="num">{n(r.spot, 0)}</td><td className="num">{n(r.body, 0)}</td><td className="num whitespace-nowrap">{n(r.wing_put, 0)} / {n(r.wing_call, 0)}</td>
+                <td className="num">{r.qty.toFixed(3)}</td><td className="num">{usd2(r.credit_usd)}</td>
+                <td className="whitespace-nowrap text-[12px]">{r.exit === "Stop" ? <span className="text-amber-300">Stop {r.exit_ist.slice(5)}</span> : <span className="text-slate-400">Settled {n(r.settle, 0)}</span>}</td>
+              </>}
+              <td className={`num ${tone(r.gross)}`}>{signedUsd(r.gross)}</td><td className="num">{signedUsd(-r.fees)}</td>
+              <td className={`num font-semibold ${tone(r.net)}`}>{signedUsd(r.net)}</td>
+              {viewer && <td className={r.net > 0 ? "text-teal-300" : "text-red-300"}>{r.result}</td>}
+              <td className={`num ${tone(r.cumulative)}`}>{signedUsd(r.cumulative)}</td><td className="num">{usd2(r.equity)}</td>
+            </tr>))}</tbody>
+        </table>
+      </div>
+      {footer}
+    </Card>
+  );
+}
+
+export default function SaturdaySL2x() {
+  const { data: d, error } = useFetch("/saturday-sl2x");
+  if (error && !d) return <Empty>Could not load this page: {error}</Empty>;
+  if (!d) return <Empty>Loading…</Empty>;
+  const viewer = !!d.viewer;
+  const s = d.stats;
+  if (!s?.trades) return <Empty>No trades to show yet.</Empty>;
+  return (
+    <div className="space-y-4" data-testid="saturday-sl2x">
+      <PageHead title={d.name} sub={`${d.size_label} · backtest ${dmy(d.first_day)} → ${dmy(d.last_day)}`} />
+      <Note tone="amber">Backtest, not live trading: no paper or live trade of this strategy has been placed. {viewer ? "Past results do not promise future results." : (d.caveats || []).slice(1).join(" ")}</Note>
+      <Totals s={s} viewer={viewer} />
+      {d.curve?.length > 1 && (
+        <Card title="Capital after each trade" sub={`From ${usd0(d.capital)}, the same size every trade`}>
+          <LineChart series={[{ name: "Capital $", color: VIZ.s1, points: d.curve }]} xFmt={(v) => v} yFmt={(v) => n(v, 0)} unit=" $" height={170} testid="sat-curve" />
+        </Card>
+      )}
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[3fr_2fr]">
+        <Yearly rows={d.yearly} viewer={viewer} />
+        <Monthly rows={d.monthly} />
+      </div>
+      <Journal trades={d.trades} viewer={viewer} />
+      {!viewer && (
+        <Card title="The rule and how it was tested" sub="Shown to the admin only" testid="sat-rule">
+          <div className="space-y-2 text-[12.5px] leading-relaxed text-slate-300">
+            <p>{d.rule}</p>
+            <p>Size: {usd0(d.capital)} × {d.leverage}x ÷ BTC index at entry, rounded down to 0.001 BTC per leg. The size does not grow with the profit.</p>
+            <p className="text-slate-400">{d.method}</p>
+          </div>
+        </Card>
+      )}
+    </div>
+  );
+}

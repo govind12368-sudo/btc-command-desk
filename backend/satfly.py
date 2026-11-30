@@ -1,0 +1,131 @@
+"""Saturday SL 2x journal (owner, 30 Nov 2026).
+
+A backtest journal only: no paper or live orders, no keys, nothing here trades. The trade facts (per 1 BTC per leg, from Delta
+Exchange India mark prices, the official settlement index and Delta's fee record) are in satfly_history.json; this module
+prices them at one fixed size and adds the totals, the yearly and monthly tables and the running capital.
+
+Fixed size: every trade is sized from the starting capital, whatever the capital is after earlier trades:
+    BTC per leg = floor(capital x leverage / BTC index at entry / 0.001) x 0.001      (Delta's lot is 0.001 BTC)
+The owner's workbook (BTC_iron_fly_audit_and_Saturday_rule.xlsx, sheet "Saturday SL 2x $4,000 journal", column "$4,000 · Fixed")
+is the reference: tests/test_satfly.py checks these totals against it.
+"""
+import json
+import logging
+import math
+import os
+from collections import defaultdict
+
+log = logging.getLogger("satfly")
+
+HISTORY_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "satfly_history.json")
+NAME = "Saturday SL 2x"
+CAPITAL = 4000.0
+LEVERAGE = 10.0
+LOT = 0.001
+_HIST = {}
+
+
+def history():
+    if "doc" not in _HIST:
+        try:
+            with open(HISTORY_FILE) as f:
+                _HIST["doc"] = json.load(f)
+        except Exception as e:
+            log.warning("saturday history not loaded: %s", e)
+            _HIST["doc"] = {"trades": [], "from": None, "to": None}
+    return _HIST["doc"]
+
+
+def size(capital, leverage, spot):
+    return math.floor(capital * leverage / spot / LOT + 1e-9) * LOT
+
+
+def journal(capital=CAPITAL, leverage=LEVERAGE):
+    """Every trade at the fixed size, oldest first, with the running capital, peak and drawdown."""
+    rows, eq, pk = [], capital, capital
+    for i, t in enumerate(sorted(history().get("trades") or [], key=lambda t: t["entry_ist"]), 1):
+        q = size(capital, leverage, t["spot"])
+        gross, fees = t["gross_btc"] * q, t["fees_btc"] * q
+        net = gross - fees
+        before, eq = eq, eq + net
+        pk = max(pk, eq)
+        rows.append({"n": i, "day": t["day"], "entry_ist": t["entry_ist"], "spot": t["spot"], "body": t["body_put"], "wing_put": t["wing_put"],
+                     "wing_call": t["wing_call"], "credit": round(t["credit"], 2), "exit": t["exit"], "exit_ist": t["exit_ist"], "settle": round(t["settle"], 1),
+                     "cost_close": round(t["cost_close"], 2), "qty": round(q, 3), "credit_usd": round(t["credit"] * q, 2), "capital_before": round(before, 2),
+                     "gross": round(gross, 2), "fees": round(fees, 2), "net": round(net, 2), "result": "Win" if net > 0 else "Loss",
+                     "cumulative": round(eq - capital, 2), "equity": round(eq, 2), "drawdown": round(pk - eq, 2), "_net": net, "_gross": gross, "_fees": fees})
+    return rows
+
+
+def stats(rows, capital=CAPITAL):
+    n = len(rows)
+    if not n:
+        return {"trades": 0, "wins": 0, "losses": 0, "win_rate": None, "stops": 0, "gross": 0.0, "fees": 0.0, "net": 0.0, "return": None, "capital": capital,
+                "final_equity": capital, "best": None, "worst": None, "avg_win": None, "avg_loss": None, "reward_risk": None, "breakeven_win_rate": None,
+                "max_dd": 0.0, "max_dd_pct": None, "lowest_balance": capital, "max_qty": None}
+    eq = pk = low = capital
+    dd = ddp = 0.0
+    for r in rows:
+        eq += r["_net"]; pk = max(pk, eq); low = min(low, eq)
+        if pk - eq > dd:
+            dd, ddp = pk - eq, (pk - eq) / pk
+    wins = [r["_net"] for r in rows if r["_net"] > 0]
+    losses = [r["_net"] for r in rows if r["_net"] <= 0]
+    aw = sum(wins) / len(wins) if wins else None
+    al = sum(losses) / len(losses) if losses else None
+    net = sum(r["_net"] for r in rows)
+    return {"trades": n, "wins": len(wins), "losses": len(losses), "win_rate": len(wins) / n, "stops": sum(r["exit"] == "Stop" for r in rows),
+            "gross": round(sum(r["_gross"] for r in rows), 2), "fees": round(sum(r["_fees"] for r in rows), 2), "net": round(net, 2),
+            "return": net / capital if capital else None, "capital": capital, "final_equity": round(capital + net, 2),
+            "best": round(max(r["_net"] for r in rows), 2), "worst": round(min(r["_net"] for r in rows), 2),
+            "avg_win": round(aw, 2) if aw is not None else None, "avg_loss": round(al, 2) if al is not None else None,
+            "reward_risk": (aw / -al) if aw and al else None, "breakeven_win_rate": (-al / (aw - al)) if aw and al else None,
+            "max_dd": round(dd, 2), "max_dd_pct": ddp, "lowest_balance": round(low, 2), "max_qty": max(r["qty"] for r in rows)}
+
+
+def tables(rows, capital=CAPITAL):
+    """Yearly and monthly tables. Fixed size: return = net of the period / the starting capital."""
+    by_y, by_m = defaultdict(list), defaultdict(list)
+    for r in rows:
+        by_y[r["day"][:4]].append(r); by_m[r["day"][:7]].append(r)
+
+    def line(sub):
+        w = sum(r["_net"] > 0 for r in sub)
+        return {"trades": len(sub), "wins": w, "win_rate": w / len(sub), "gross": round(sum(r["_gross"] for r in sub), 2),
+                "fees": round(sum(r["_fees"] for r in sub), 2), "net": round(sum(r["_net"] for r in sub), 2), "_net": sum(r["_net"] for r in sub)}
+    cum, years = 0.0, []
+    for y in sorted(by_y):
+        s = line(by_y[y]); cum += s.pop("_net")
+        years.append({"year": y, **s, "return": s["net"] / capital if capital else None, "worst": round(min(r["_net"] for r in by_y[y]), 2),
+                      "cumulative": round(cum, 2), "equity": round(capital + cum, 2)})
+    if years:
+        t = line(rows); t.pop("_net")
+        years.append({"year": "Total", **t, "return": cum / capital if capital else None, "worst": round(min(r["_net"] for r in rows), 2),
+                      "cumulative": t["net"], "equity": round(capital + cum, 2)})
+    cum, months = 0.0, []
+    for m in sorted(by_m):
+        s = line(by_m[m]); cum += s.pop("_net")
+        months.append({"month": m, **s, "cumulative": round(cum, 2), "equity": round(capital + cum, 2)})
+    return years, months
+
+
+def overview():
+    h = history()
+    rows = journal()
+    st = stats(rows)
+    years, months = tables(rows)
+    pub = [{k: v for k, v in r.items() if not k.startswith("_")} for r in rows]
+    return {"name": NAME, "size_label": f"${CAPITAL:,.0f} · Fixed · same size every trade", "capital": CAPITAL, "leverage": LEVERAGE,
+            "from": h.get("from"), "to": h.get("to"), "first_day": rows[0]["day"] if rows else None, "last_day": rows[-1]["day"] if rows else None,
+            "stats": st, "yearly": years, "monthly": months, "trades": pub,
+            "curve": [{"t": r["day"], "v": r["equity"]} for r in rows],
+            "rule": ("Sell the at-the-money put and call and buy a put and a call about 5% away, on Friday 21:30 IST, for the option expiry on Saturday 17:30 IST. "
+                     "Every 5 minutes, if buying back all four legs would cost 2x the credit collected, close the trade; otherwise hold to settlement."),
+            "method": ("Backtest on Delta Exchange India: only strikes that were listed at the entry time, sold at the mark price less the larger of $0.10 or 1%, "
+                       "bought back at the mark plus the same, Delta's official settlement price, Delta's option fee with its cap, plus 18% GST. "
+                       "Every Saturday expiry in the period is in the journal, winning or losing."),
+            "caveats": ["This is a backtest. No paper or live trade of this strategy has been placed.",
+                        "The Saturday rule was seen in the whole-period results before it was written down, so it has not been tested on unseen data yet.",
+                        "A fast move can jump past the stop, so a loss can be larger than one credit.",
+                        "Delta's order-book depth at this size and the exact margin for the short legs were not checked."],
+            "paper_only": True}
