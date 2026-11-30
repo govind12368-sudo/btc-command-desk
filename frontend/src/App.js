@@ -33,6 +33,7 @@ const ServerHealth = lazy(() => import("@/pages/ServerHealth"));
 const OptionPicks = lazy(() => import("@/pages/OptionPicks"));
 const Research = lazy(() => import("@/pages/Research"));
 const SaturdaySL2x = lazy(() => import("@/pages/SaturdaySL2x"));
+const StrategyResults = lazy(() => import("@/pages/StrategyResults"));
 const FundManager = lazy(() => import("@/pages/FundManager"));
 const RealAccount = lazy(() => import("@/pages/RealAccount"));
 const StraddleBot = lazy(() => import("@/pages/StraddleBot"));
@@ -88,6 +89,7 @@ function Gate() {
         <Route path="/elite-4-edge" element={<EliteEdge />} />
         <Route path="/option-picks" element={<OptionPicks />} />
         <Route path="/saturday-sl2x" element={<SaturdaySL2x />} />
+        <Route path="/strategy-results" element={isAdmin ? <StrategyResults /> : <Navigate to="/" replace />} />
         <Route path="/research" element={<Research />} />
         <Route path="/fund-manager" element={<FundManager />} />
         <Route path="/observer" element={<StrategyObserver />} />

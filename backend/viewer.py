@@ -75,7 +75,7 @@ FLUSH_ROW = ("signal_id", "time_ist", "rule", "status", "result", "trade_side", 
 def flush_view(d):
     """The "All since 3 Nov" journal only: trades and results. No separate live view, no skipped signals, no RSI / ATR / trend
     readings, no reasons, no settings, no evidence text."""
-    out = _drop(d, ("settings", "evidence", "signals_checked", "live", "live_start_ist"))
+    out = _drop(d, ("settings", "evidence", "signals_checked", "live", "live_start_ist", "rules"))
     if d.get("rows") is not None:
         out["rows"] = [_keep(r, FLUSH_ROW) for r in d["rows"] if r.get("status") in ("OPEN", "CLOSED")]
     if d.get("market_now"):

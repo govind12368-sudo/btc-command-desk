@@ -4,7 +4,7 @@ import { NavLink, Outlet, useLocation, Link, Navigate } from "react-router-dom";
 import { BadgeCheck,
   LayoutDashboard, Activity, Zap, TrendingUp, Columns3, Radar, Telescope, Newspaper, BookOpen, ShieldCheck, Settings, Stethoscope, Lightbulb, Menu, X,
   RefreshCw, LogOut, WifiOff, UserCircle, Users, ChevronDown, FlaskConical, Bot, TrendingDown, Layers, Trophy, Gem, Server, Target, HeartPulse,
-  PanelLeftClose, PanelLeftOpen, SlidersHorizontal, Eye, EyeOff, Lock, Globe, PieChart, Microscope, CalendarDays } from "lucide-react";
+  PanelLeftClose, PanelLeftOpen, SlidersHorizontal, Eye, EyeOff, Lock, Globe, PieChart, Microscope, CalendarDays, ClipboardList } from "lucide-react";
 import { SiteFooter } from "@/components/brand/Branding";
 import Logo from "@/components/brand/Logo";
 import { APP_NAME, APP_SHORT } from "@/config/brand";
@@ -14,7 +14,7 @@ import { Chip } from "./ui";
 import { ago } from "@/lib/fmt";
 import { toast } from "sonner";
 
-export const ADMIN_ONLY = new Set(["/real-account", "/straddle-bot", "/auto-trade", "/settings", "/audit", "/upgrades", "/account", "/users", "/server", "/data-health"]);
+export const ADMIN_ONLY = new Set(["/real-account", "/straddle-bot", "/strategy-results", "/auto-trade", "/settings", "/audit", "/upgrades", "/account", "/users", "/server", "/data-health"]);
 
 // Menu, grouped the way a trading desk works: look at the market, read signals, run strategies, trade, run the system.
 // Site name with "BTC" in the brand gold (the plain name if it has no "BTC" in it).
@@ -32,7 +32,7 @@ const NAV_GROUPS_ALL = [
   ["Market", [["/", "BTC Dashboard", LayoutDashboard], ["/market", "Live Market", Activity], ["/scanner", "BTC Scanner", Radar], ["/intel", "Market Intelligence", Telescope], ["/news", "News & Events", Newspaper]]],
   ["Signals", [["/scalping", "Scalping Signal", Zap], ["/swing", "Swing Signal", TrendingUp], ["/pillars", "Five Pillars", Columns3], ["/validation", "Trade Validation", ShieldCheck]]],
   ["Strategies", [["/research", "Research & Edge", Microscope], ["/plan-a", "Plan A – Live", FlaskConical], ["/flush-short", "Flush Short", TrendingDown], ["/candle-runs", "Candle Runs", Layers], ["/delta-top3", "Delta Top 3", Trophy],
-    ["/elite-4-edge", "Elite 4 Edge", Gem], ["/option-picks", "Option Picks", Target], ["/saturday-sl2x", "Saturday SL 2x", CalendarDays], ["/real-account", "Real Account Tested", BadgeCheck], ["/straddle-bot", "Straddle Bot", Bot], ["/observer", "Strategy Observer", Telescope]]],
+    ["/elite-4-edge", "Elite 4 Edge", Gem], ["/option-picks", "Option Picks", Target], ["/saturday-sl2x", "Saturday SL 2x", CalendarDays], ["/real-account", "Real Account Tested", BadgeCheck], ["/straddle-bot", "Straddle Bot", Bot], ["/strategy-results", "Backtest Results", ClipboardList], ["/observer", "Strategy Observer", Telescope]]],
   ["Trading", [["/fund-manager", "Fund Manager", PieChart], ["/auto-trade", "Auto-Trade", Bot], ["/journal", "Trade Journal", BookOpen], ["/regime", "Regime Journal", BookOpen]]],
   ["System", [["/data-health", "Data Health", HeartPulse], ["/server", "Server", Server], ["/settings", "Settings", Settings], ["/audit", "System Audit", Stethoscope],
     ["/upgrades", "Upgrade Requests", Lightbulb], ["/account", "Account Settings", UserCircle], ["/users", "User Management", Users]]],

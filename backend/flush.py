@@ -32,6 +32,19 @@ DOWN_MARKET = -0.05                              # BTC 30-day change must be bel
 FEAT_V = "flush-f1"
 FEES = {"taker": 0.0005, "maker": 0.0002, "gst": 0.18}
 STATE = {"computed_at": None, "error": None, "data": None}
+# The rule as the page shows it. Sent to the admin only (server.py adds it; viewer.flush_view never passes it on).
+RULES = [
+    {"label": "Take a scalp signal only when all six hold at the signal candle's close",
+     "text": "1) the signal is SHORT; 2) RSI 15m is below 30; 3) it is not between 00:00 and 06:00 IST; 4) the stop is at least 0.6× the hourly ATR; "
+             "5) the 15m, 1h and 4h trends are all down; 6) BTC is in a down market: more than 5% lower than 30 days ago."},
+    {"label": "Up and range markets",
+     "text": "Flush Short stands aside. Over 26 months no rule built on the site's signals beat luck in those markets (10,656 rules tried; luck alone "
+             "produces as many \"winners\" as the search found)."},
+    {"label": "Trade",
+     "text": "SHORT at the signal entry with a post-only limit order (maker fee), stop 1R = the signal's stop distance, take profit 1.25R, close after 6 hours. "
+             "$10,000 position. Fees: 0.02% maker in and at target, 0.05% taker at stop or 6-hour exit, +18% GST. A minute touching both stop and target counts as the stop."},
+    {"label": "Alerts", "text": "An email when a trade is taken, when it closes, and when an entry never fills (follows the site's alert switches)."},
+]
 FLUSH_EVIDENCE = {
     "period": "21 Oct 2024 – 13 Nov 2026 (26-month replay of this site's scalp signals, Delta BTCUSD 5m candles)",
     "all": {"n": 45, "win": 0.71, "usd": 24.14}, "first_half": {"n": 16, "win": 0.56, "usd": 6.96}, "second_half": {"n": 29, "win": 0.79, "usd": 33.63},

@@ -8,6 +8,12 @@ Fixed size: every trade is sized from the starting capital, whatever the capital
     BTC per leg = floor(capital x leverage / BTC index at entry / 0.001) x 0.001      (Delta's lot is 0.001 BTC)
 The owner's workbook (BTC_iron_fly_audit_and_Saturday_rule.xlsx, sheet "Saturday SL 2x $4,000 journal", column "$4,000 · Fixed")
 is the reference: tests/test_satfly.py checks these totals against it.
+
+Limits of this backtest (kept here; the owner took the note off the page on 30 Nov 2026):
+  - no paper or live trade of this strategy has been placed;
+  - the Saturday rule was seen in the whole-period results before it was written down, so it is not tested on unseen data;
+  - a fast move can jump past the stop, so a loss can be larger than one credit;
+  - Delta's order-book depth at this size and the exact margin for the short legs were not checked.
 """
 import json
 import logging
@@ -23,6 +29,17 @@ CAPITAL = 4000.0
 LEVERAGE = 10.0
 LOT = 0.001
 _HIST = {}
+# The rule as the page shows it. Sent to the admin only (viewer.satfly_view keeps a fixed list of keys).
+RULES = [
+    {"label": "Entry", "text": "Friday 21:30 IST, for the option expiry on Saturday 17:30 IST: sell the at-the-money put and call (same strike, nearest to the BTC index) "
+                               "and buy a put and a call at the listed strikes nearest to 5% below and 5% above."},
+    {"label": "Stop", "text": "Every 5 minutes, if buying back all four legs would cost 2x the credit collected, close all four legs."},
+    {"label": "Exit", "text": "Otherwise hold to Saturday 17:30 IST; settled at Delta's official settlement price."},
+    {"label": "Size", "text": f"${CAPITAL:,.0f} × {LEVERAGE:g}x ÷ BTC index at entry, rounded down to 0.001 BTC per leg. The same size every trade: it does not grow with the profit."},
+    {"label": "How it was tested", "text": "Backtest on Delta Exchange India: only strikes that were listed at the entry time, sold at the mark price less the larger of $0.10 or 1%, "
+                                           "bought back at the mark plus the same, Delta's option fee with its cap, plus 18% GST. Every Saturday expiry in the period is in the journal, "
+                                           "winning or losing."},
+]
 
 
 def history():
@@ -119,13 +136,5 @@ def overview():
             "from": h.get("from"), "to": h.get("to"), "first_day": rows[0]["day"] if rows else None, "last_day": rows[-1]["day"] if rows else None,
             "stats": st, "yearly": years, "monthly": months, "trades": pub,
             "curve": [{"t": r["day"], "v": r["equity"]} for r in rows],
-            "rule": ("Sell the at-the-money put and call and buy a put and a call about 5% away, on Friday 21:30 IST, for the option expiry on Saturday 17:30 IST. "
-                     "Every 5 minutes, if buying back all four legs would cost 2x the credit collected, close the trade; otherwise hold to settlement."),
-            "method": ("Backtest on Delta Exchange India: only strikes that were listed at the entry time, sold at the mark price less the larger of $0.10 or 1%, "
-                       "bought back at the mark plus the same, Delta's official settlement price, Delta's option fee with its cap, plus 18% GST. "
-                       "Every Saturday expiry in the period is in the journal, winning or losing."),
-            "caveats": ["This is a backtest. No paper or live trade of this strategy has been placed.",
-                        "The Saturday rule was seen in the whole-period results before it was written down, so it has not been tested on unseen data yet.",
-                        "A fast move can jump past the stop, so a loss can be larger than one credit.",
-                        "Delta's order-book depth at this size and the exact margin for the short legs were not checked."],
+            "rules": RULES,
             "paper_only": True}

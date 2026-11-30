@@ -829,7 +829,21 @@ async def dashboard():
             "backtest": {k: ({**bt[k], "trades": bt[k]["trades"][:100], "trades_total": len(bt[k]["trades"])} if bt.get(k) else None) for k in ENABLED},
             "history_to": HISTORY_TO.isoformat(), "live": live, "live_stats": per_live, "compare": cmp_rows, "next_entry": nxt,
             "sizing": sizing, "size_label": size_label(sizing), "order_notional": notional, "not_checked": NOT_CHECKED,
-            "compounded": compounding(sizing), "recommended": RECOMMENDED}
+            "compounded": compounding(sizing), "recommended": RECOMMENDED, "rules": rules_text(sizing)}
+
+
+def rules_text(sizing):
+    """Pick 5's rule as the page shows it (admin only)."""
+    s = _strat_view(ENABLED[0], sizing)
+    return [
+        {"label": "Entry", "text": f"Sell the ATM put and ATM call (same strike, nearest to BTC futures) at the close of the 17:00 IST minute, filled {s['live_entry_ist']} IST, "
+                                   "at mark − max($0.10, 1%), for the expiry at 17:30 IST the same day."},
+        {"label": "Skip", "text": "No trade on a day when the put mark is below $20 (the +2% rise rule was removed on 27 Nov 2026)."},
+        {"label": "Stop", "text": "Each leg is bought back when its 1-minute mark high reaches 2× its sell price; the other leg stays open."},
+        {"label": "Exit", "text": "Legs still open settle at 17:30 IST at Delta's official settlement price."},
+        {"label": "Size", "text": ("Compounded: each leg gets its share of the balance after the last closed trade." if compounding(sizing)
+                                   else "Fixed capital on every trade.") + f" Now: {size_label(sizing)}."},
+    ]
 
 
 def trades_csv(key):

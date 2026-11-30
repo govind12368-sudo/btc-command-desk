@@ -3,7 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { api, errText } from "@/lib/api";
 import { useFetch } from "@/hooks/useFetch";
-import { Card, PageHead, Note, KpiStrip, Empty, Tabs, Chip } from "@/components/desk/ui";
+import { Card, PageHead, Note, KpiStrip, Empty, Tabs, Chip, RuleCard } from "@/components/desk/ui";
 import { Field, Input, Select, Btn } from "@/components/desk/forms";
 import { LineChart, VIZ } from "@/components/desk/charts";
 import { n, signedUsd, ist } from "@/lib/fmt";
@@ -454,9 +454,7 @@ export default function StraddleBot() {
       {tab === "live" && <>
         <LiveTrade d={d} />
         {d.rules && (
-          <Card title="Rules this bot runs" sub={op ? "Option Picks pick 5, the ★ Recommended setup: compounded capital. Same rules as its backtest." : "The owner's spec."} testid="straddle-rules">
-            <ul className="space-y-0.5 text-[12px] text-slate-300">{d.rules.map((r) => <li key={r}>• {r}</li>)}</ul>
-          </Card>
+          <RuleCard title={op ? "Strategy rule · Option Picks pick 5 (compounded capital, same rules as its backtest)" : "Strategy rule · your own straddle spec"} items={d.rules} testid="straddle-rules" />
         )}
         <Controls d={d} act={act} />
         <Rehearsal d={d} setPushed={setPushed} />

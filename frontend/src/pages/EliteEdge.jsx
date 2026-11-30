@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useFetch } from "@/hooks/useFetch";
 import { api, errText } from "@/lib/api";
-import { Card, PageHead, Note, Chip } from "@/components/desk/ui";
+import { Card, PageHead, Note, Chip, RuleCard } from "@/components/desk/ui";
 import { Btn, Field, Input } from "@/components/desk/forms";
 import { n, signedUsd, ist } from "@/lib/fmt";
 import { LineChart, VIZ } from "@/components/desk/charts";
@@ -17,7 +17,6 @@ const pctTxt = (v) => (v == null ? "—" : `${Math.round(v * 100)}%`);
 const RESULT_TONE = { Target: "text-teal-300", Stop: "text-red-300", "Time exit": "text-amber-300", Open: "text-sky-300" };
 const MODE_CHIP = { PAPER: "IDLE", TESTNET: "WAIT", LIVE: "BLOCKED" };
 const MODE_NAME = { PAPER: "Paper", TESTNET: "Testnet", LIVE: "Live (real money)" };
-const hold = (h) => (h === 168 ? "7 days" : `${h} h`);
 
 function Stat({ label, value, tone = "text-slate-50", sub, testid }) {
   return (
@@ -349,16 +348,12 @@ function EliteAdmin({ d }) {
       <PageHead title="Elite 4 Edge" sub={viewer ? `Paper trading journal, net after fees. Updated ${ist(d.computed_at)}` : `One trade at a time for the whole account. $10,000 at 10x, stop 2 x ATR(14), Delta fees. Journals updated ${ist(d.computed_at)}${d.last_candle_ist ? ` · last 5m candle ${d.last_candle_ist}` : ""}`}
         right={<span className="flex items-center gap-2"><Chip status={MODE_CHIP[lv.mode]} label={`${MODE_NAME[lv.mode].toUpperCase()}`} testid="elite-mode" /><Chip status={lv.halt ? "BLOCKED" : "PASS"} label={lv.halt ? "STOPPED" : lv.open_trade ? "IN TRADE" : "WAITING FOR SIGNAL"} testid="elite-status" /></span>} />
       {d.error && <Note tone="red">{viewer ? "The latest update is delayed. It retries automatically." : `Last update failed: ${d.error}. It retries every 20 seconds.`}</Note>}
-      {!viewer && <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3" data-testid="elite-rules">
-        {strategies.map((s) => (
-          <div key={s.key} className="rounded-lg border border-line bg-panel2/60 px-3 py-2 text-[12px]">
-            <div className="font-semibold text-slate-100">{s.priority}. {s.wb} <span className="font-normal text-slate-400">· {s.name}</span></div>
-            <div className="text-slate-400">checked at each {s.tf} close · stop 2 x ATR(14) · time exit {hold(s.hold_h)}</div>
-            <div className="text-slate-300">{s.rule}</div>
-          </div>
-        ))}
-      </div>}
-      {!viewer && <div className="text-[11.5px] text-slate-400">While a trade is open every new signal is skipped. Two signals on the same candle: the higher priority is taken. Market type = BTC now vs 30 days ago: Up above +5%, Down below −5%, otherwise Range.</div>}
+      {!viewer && (
+        <RuleCard title="Strategy rules" testid="elite-rules"
+          items={[...strategies.map((s) => ({ label: `${s.priority}. ${s.wb} · ${s.name}`, text: `${s.signal_rule || ""} Market filter: ${s.rule}.` })),
+            { label: "One trade at a time", text: "While a trade is open every new signal is skipped. Two signals on the same candle: the higher priority is taken. Market type = BTC now vs 30 days ago: Up above +5%, Down below −5%, otherwise Range." },
+            { label: "Size", text: "$10,000 position at 10x for the whole account. Delta fees 0.05% taker each side + 18% GST." }]} />
+      )}
       <div className="flex flex-wrap gap-2">
         <button className={btn(tab === "A")} onClick={() => setTab("A")} data-testid="elite-tab-A">A · 1 Jan 2023 → today</button>
         <button className={btn(tab === "C")} onClick={() => setTab("C")} data-testid="elite-tab-C">B · Live paper trading</button>

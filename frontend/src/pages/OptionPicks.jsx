@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import { useFetch } from "@/hooks/useFetch";
 import { api, errText } from "@/lib/api";
-import { Card, PageHead, Note } from "@/components/desk/ui";
+import { Card, PageHead, Note, RuleCard } from "@/components/desk/ui";
 import { Btn, Field, Input } from "@/components/desk/forms";
 import { n, signedUsd } from "@/lib/fmt";
 import { LineChart, VIZ } from "@/components/desk/charts";
@@ -254,11 +254,10 @@ export default function OptionPicks() {
       {!viewer && <Note>This page is paper only: no orders are sent and no alerts. The same rules run as the <Link to="/straddle-bot?bot=op" className="text-amber-300 underline">Option Picks bot</Link> (paper by default; real orders only after its Live checklist and only when you switch them on).</Note>}
       {d.error && <Note tone="red">{viewer ? "The latest update is delayed. It retries automatically." : `Last update failed: ${d.error}`}</Note>}
       {s && !viewer && (
-        <div className="rounded-lg border border-line bg-panel2/60 px-3 py-2 text-[12px]">
+        <RuleCard items={d.rules}>
           <div className="font-semibold text-slate-100">Pick {s.pick} · {s.name} <span className="font-mono text-[11px] font-normal text-slate-500">{s.code}</span>
             {s.recommended && <span className={`ml-2 rounded px-1.5 py-0.5 text-[11px] font-semibold ${s.recommended_active ? "bg-amber-500/20 text-amber-300" : "border border-amber-500/40 text-amber-300/80"}`} data-testid="opt-recommended">{s.recommended}{s.recommended_active ? "" : " (now set to fixed capital)"}</span>}</div>
-          <div className="text-slate-300">Sell the ATM put and ATM call (same strike, nearest to BTC futures) at the close of the 17:00 IST minute, filled {s.live_entry_ist} IST, at mark − max($0.10, 1%). Skip the day if the put mark is below $20 (the +2% rise rule was removed on 27 Nov 2026). Each leg is bought back when its 1-minute mark high reaches 2× its sell price; the other leg stays open; otherwise both settle at 17:30 IST. {d.compounded ? "Size: compounded, each leg gets its share of the balance after the last closed trade." : "Size: fixed capital on every trade."}</div>
-        </div>
+        </RuleCard>
       )}
       {d.is_admin && <Sizing d={d} reload={reload} />}
       {!viewer && (

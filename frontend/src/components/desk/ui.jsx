@@ -73,6 +73,27 @@ export function Card({ title, right, children, className = "", testid, sub, pad 
   );
 }
 
+/** The strategy's rule on its own page. Admin only: pages render it only when the server sent `items`, and the server never
+ *  sends rules to users. items: [{ label, text }] or plain strings. */
+export function RuleCard({ title = "Strategy rule", items, children, testid = "strategy-rule" }) {
+  const list = (items || []).filter(Boolean);
+  if (!list.length && !children) return null;
+  return (
+    <section data-testid={testid} className="rounded-sm border border-amber-500/35 bg-amber-500/[0.04]">
+      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-500/25 px-3 py-1.5">
+        <h3 className="text-[13px] font-semibold tracking-tight text-slate-100">{title}</h3>
+        <span className="rounded-sm border border-amber-400/50 px-1.5 py-0.5 font-mono text-[10.5px] text-amber-300">Admin only · users cannot see this</span>
+      </header>
+      <div className="space-y-1.5 px-3 py-2.5 text-[12.5px] leading-relaxed text-slate-300">
+        {children}
+        {list.map((it, i) => (typeof it === "string"
+          ? <p key={i}>{it}</p>
+          : <p key={it.label || i}>{it.label && <b className="font-semibold text-slate-100">{it.label}: </b>}{it.text}</p>))}
+      </div>
+    </section>
+  );
+}
+
 export function KV({ k, v, mono = true, testid, className = "" }) {
   return (
     <div className={`flex items-baseline justify-between gap-3 border-b border-line/50 py-[5px] last:border-0 ${className}`}>

@@ -52,6 +52,7 @@ import viewer
 import real_account
 import straddle
 import research
+import results
 import satfly
 from strategy import sided_ok
 from urllib.parse import urlparse
@@ -1028,7 +1029,7 @@ async def flush_short_get(u=Depends(viewer.page("/flush-short"))):
     if st["data"] is None and plan_a.STATE.get("rows"):
         await flush.compute()
     out = {**(st["data"] or {"name": flush.NAME, "paper_only": True}), "error": st["error"], "computed_at": st["computed_at"], "is_admin": viewer.is_admin(u)}
-    return out if viewer.is_admin(u) else viewer.flush_view(out)
+    return {**out, "rules": flush.RULES} if viewer.is_admin(u) else viewer.flush_view(out)
 
 
 @api.get("/saturday-sl2x")
@@ -1036,6 +1037,12 @@ async def saturday_sl2x_get(u=Depends(viewer.page("/saturday-sl2x"))):
     """Saturday SL 2x: the backtest journal at $4,000 fixed size. Read-only; nothing here places an order."""
     out = {**satfly.overview(), "is_admin": u["role"] == "admin"}
     return out if viewer.is_admin(u) else viewer.satfly_view(out)
+
+
+@api.get("/strategy-results")
+async def strategy_results_get(u=Depends(admin_user)):
+    """Backtest Results (admin only): every strategy's backtest totals, worst trade and max drawdown in one table."""
+    return await results.overview()
 
 
 @api.get("/research")
