@@ -348,18 +348,19 @@ function EliteAdmin({ d }) {
       <PageHead title="Elite 4 Edge" sub={viewer ? `Paper trading journal, net after fees. Updated ${ist(d.computed_at)}` : `One trade at a time for the whole account. $10,000 at 10x, stop 2 x ATR(14), Delta fees. Journals updated ${ist(d.computed_at)}${d.last_candle_ist ? ` · last 5m candle ${d.last_candle_ist}` : ""}`}
         right={<span className="flex items-center gap-2"><Chip status={MODE_CHIP[lv.mode]} label={`${MODE_NAME[lv.mode].toUpperCase()}`} testid="elite-mode" /><Chip status={lv.halt ? "BLOCKED" : "PASS"} label={lv.halt ? "STOPPED" : lv.open_trade ? "IN TRADE" : "WAITING FOR SIGNAL"} testid="elite-status" /></span>} />
       {d.error && <Note tone="red">{viewer ? "The latest update is delayed. It retries automatically." : `Last update failed: ${d.error}. It retries every 20 seconds.`}</Note>}
-      {!viewer && (
-        <RuleCard title="Strategy rules" testid="elite-rules"
-          items={[...strategies.map((s) => ({ label: `${s.priority}. ${s.wb} · ${s.name}`, text: `${s.signal_rule || ""} Market filter: ${s.rule}.` })),
-            { label: "One trade at a time", text: "While a trade is open every new signal is skipped. Two signals on the same candle: the higher priority is taken. Market type = BTC now vs 30 days ago: Up above +5%, Down below −5%, otherwise Range." },
-            { label: "Size", text: "$10,000 position at 10x for the whole account. Delta fees 0.05% taker each side + 18% GST." }]} />
-      )}
       <div className="flex flex-wrap gap-2">
         <button className={btn(tab === "A")} onClick={() => setTab("A")} data-testid="elite-tab-A">A · 1 Jan 2023 → today</button>
         <button className={btn(tab === "C")} onClick={() => setTab("C")} data-testid="elite-tab-C">B · Live paper trading</button>
       </div>
       {tab === "A" && <Journal j={d.A} title="1 Jan 2023 → today" strategies={strategies} note={aNote} viewer={viewer} />}
       {tab === "C" && <Live lv={lv} isAdmin={d.is_admin} reload={reload} />}
+      {/* The strategy rule sits at the bottom of the page (owner, 1 Dec 2026). Admin only. */}
+      {!viewer && (
+        <RuleCard title="Strategy rules" testid="elite-rules"
+          items={[...strategies.map((s) => ({ label: `${s.priority}. ${s.wb} · ${s.name}`, text: `${s.signal_rule || ""} Market filter: ${s.rule}.` })),
+            { label: "One trade at a time", text: "While a trade is open every new signal is skipped. Two signals on the same candle: the higher priority is taken. Market type = BTC now vs 30 days ago: Up above +5%, Down below −5%, otherwise Range." },
+            { label: "Size", text: "$10,000 position at 10x for the whole account. Delta fees 0.05% taker each side + 18% GST." }]} />
+      )}
     </div>
   );
 }

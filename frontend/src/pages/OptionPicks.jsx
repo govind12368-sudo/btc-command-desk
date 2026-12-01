@@ -253,12 +253,6 @@ export default function OptionPicks() {
       <PageHead title="Option Picks" sub={sub} />
       {!viewer && <Note>This page is paper only: no orders are sent and no alerts. The same rules run as the <Link to="/straddle-bot?bot=op" className="text-amber-300 underline">Option Picks bot</Link> (paper by default; real orders only after its Live checklist and only when you switch them on).</Note>}
       {d.error && <Note tone="red">{viewer ? "The latest update is delayed. It retries automatically." : `Last update failed: ${d.error}`}</Note>}
-      {s && !viewer && (
-        <RuleCard items={d.rules}>
-          <div className="font-semibold text-slate-100">Pick {s.pick} · {s.name} <span className="font-mono text-[11px] font-normal text-slate-500">{s.code}</span>
-            {s.recommended && <span className={`ml-2 rounded px-1.5 py-0.5 text-[11px] font-semibold ${s.recommended_active ? "bg-amber-500/20 text-amber-300" : "border border-amber-500/40 text-amber-300/80"}`} data-testid="opt-recommended">{s.recommended}{s.recommended_active ? "" : " (now set to fixed capital)"}</span>}</div>
-        </RuleCard>
-      )}
       {d.is_admin && <Sizing d={d} reload={reload} />}
       {!viewer && (
         <div className="flex flex-wrap gap-2">
@@ -269,6 +263,13 @@ export default function OptionPicks() {
       {/* Users get journal A only (as Elite 4 Edge); live paper trading is not sent to them. */}
       {s && (viewer || tab === "A") && <JournalA d={d} s={s} viewer={viewer} />}
       {!viewer && tab === "C" && <Live d={d} viewer={viewer} />}
+      {/* The strategy rule sits at the bottom of the page (owner, 1 Dec 2026). Admin only. */}
+      {s && !viewer && (
+        <RuleCard items={d.rules}>
+          <div className="font-semibold text-slate-100">Pick {s.pick} · {s.name} <span className="font-mono text-[11px] font-normal text-slate-500">{s.code}</span>
+            {s.recommended && <span className={`ml-2 rounded px-1.5 py-0.5 text-[11px] font-semibold ${s.recommended_active ? "bg-amber-500/20 text-amber-300" : "border border-amber-500/40 text-amber-300/80"}`} data-testid="opt-recommended">{s.recommended}{s.recommended_active ? "" : " (now set to fixed capital)"}</span>}</div>
+        </RuleCard>
+      )}
     </div>
   );
 }

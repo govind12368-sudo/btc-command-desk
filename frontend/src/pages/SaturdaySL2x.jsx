@@ -145,7 +145,6 @@ export default function SaturdaySL2x() {
   return (
     <div className="space-y-4" data-testid="saturday-sl2x">
       <PageHead title={d.name} sub={`${d.size_label} · backtest ${dmy(d.first_day)} → ${dmy(d.last_day)}`} />
-      {!viewer && <RuleCard items={d.rules} testid="sat-rule" />}
       <Totals s={s} viewer={viewer} />
       {d.curve?.length > 1 && (
         <Card title="Capital after each trade" sub={`From ${usd0(d.capital)}, the same size every trade`}>
@@ -157,6 +156,8 @@ export default function SaturdaySL2x() {
         <Monthly rows={d.monthly} />
       </div>
       <Journal trades={d.trades} viewer={viewer} />
+      {/* The strategy rule sits at the bottom of the page (owner, 1 Dec 2026). Admin only. */}
+      {!viewer && <RuleCard items={d.rules} testid="sat-rule" />}
     </div>
   );
 }

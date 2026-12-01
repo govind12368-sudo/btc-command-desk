@@ -453,9 +453,6 @@ export default function StraddleBot() {
       <Tabs items={[["live", "Live"], ["compare", "Backtest vs live"], ["monthly", "Monthly"], ["journal", "Journals"], ["settings", "Settings"]]} value={tab} onChange={setTab} testid="straddle-tab" />
       {tab === "live" && <>
         <LiveTrade d={d} />
-        {d.rules && (
-          <RuleCard title={op ? "Strategy rule · Option Picks pick 5 (compounded capital, same rules as its backtest)" : "Strategy rule · your own straddle spec"} items={d.rules} testid="straddle-rules" />
-        )}
         <Controls d={d} act={act} />
         <Rehearsal d={d} setPushed={setPushed} />
         <Card title="Event log" sub="Every decision: pre-flight, entry, size cuts, stop, expiry, skips and why, halts, errors." testid="straddle-events" pad={false}>
@@ -468,6 +465,8 @@ export default function StraddleBot() {
       {tab === "monthly" && (bt ? <Monthly bt={bt} live={d.live} mode={d.mode} variant={variant} setVariant={setVariant} op={op} /> : <Empty>Loading the backtest…</Empty>)}
       {tab === "journal" && <Journal key={bot} mode={d.mode} bot={bot} bt={bt} />}
       {tab === "settings" && <SettingsTab d={d} act={act} onImported={setBt} />}
+      {/* The strategy rule sits at the bottom of the page (owner, 1 Dec 2026). Admin only. */}
+      {d.rules && <RuleCard title={op ? "Strategy rule · Option Picks pick 5 (compounded capital, same rules as its backtest)" : "Strategy rule · your own straddle spec"} items={d.rules} testid="straddle-rules" />}
     </div>
   );
 }

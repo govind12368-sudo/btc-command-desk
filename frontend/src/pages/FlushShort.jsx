@@ -71,7 +71,6 @@ export default function FlushShort() {
   return (
     <div className="space-y-4" data-testid="flush-page">
       <PageHead title="Flush Short v3 – Journal" sub={`Paper trades only (no real orders). ${viewer ? "" : "Takes a SHORT breakdown signal only in a down market, when all six rules agree. "}Updated ${ist(d.computed_at)} · BTC ${n(d.live_price, 1)}`} />
-      {!viewer && d.rules && <RuleCard items={d.rules.map((r) => ({ ...r, text: soften(r.text) })).filter((r) => r.text)} />}
       {d.error && <Note tone="red">{viewer ? "The latest update is delayed. It retries automatically." : `Last update failed: ${d.error}. It retries every 2 minutes.`}</Note>}
       {!d.rows && !d.error && <Note>Working out the journal… this takes a couple of minutes after a restart.</Note>}
       {viewer ? <div className="font-mono text-[11.5px] text-slate-400">All trades since 3 Nov</div> : (
@@ -149,6 +148,8 @@ export default function FlushShort() {
           </div>
         </Card>
       )}
+      {/* The strategy rule sits at the bottom of the page (owner, 1 Dec 2026). Admin only. */}
+      {!viewer && d.rules && <RuleCard items={d.rules.map((r) => ({ ...r, text: soften(r.text) })).filter((r) => r.text)} />}
     </div>
   );
 }
