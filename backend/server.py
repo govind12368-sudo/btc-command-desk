@@ -51,6 +51,7 @@ import fundmgr
 import viewer
 import real_account
 import straddle
+import lotcalc
 import research
 import results
 import satfly
@@ -1037,6 +1038,29 @@ async def saturday_sl2x_get(u=Depends(viewer.page("/saturday-sl2x"))):
     """Saturday SL 2x: the backtest journal at $4,000 fixed size. Read-only; nothing here places an order."""
     out = {**satfly.overview(), "is_admin": u["role"] == "admin"}
     return out if viewer.is_admin(u) else viewer.satfly_view(out)
+
+
+@api.get("/lot-calculator")
+async def lot_calculator_meta(u=Depends(admin_user)):
+    """Capital & Lot Calculator (admin only): the fixed choices. The page only calculates; nothing here places an order."""
+    rate, cap = lotcalc.fee_rates()
+    return {"strategies": [{"key": k, "name": v, "default_leverage": lotcalc.DEFAULT_LEVERAGE[k]} for k, v in lotcalc.NAMES.items()], "leverages": lotcalc.LEVERAGES,
+            "fee_rate": rate, "fee_cap": cap, "gst": lotcalc.GST, "lot": lotcalc.LOT}
+
+
+@api.post("/lot-calculator/calc")
+async def lot_calculator_calc(body: dict, u=Depends(admin_user)):
+    return lotcalc.calc(body or {})
+
+
+@api.get("/lot-calculator/live")
+async def lot_calculator_live(strategy: str = "saturday", u=Depends(admin_user)):
+    """Reference price, strikes, marks and best bids from Delta's public API (no keys, read-only)."""
+    try:
+        return await lotcalc.live(strategy)
+    except Exception as e:
+        logging.getLogger("lotcalc").warning("lot calculator live fetch: %s", e)
+        return {"ok": False, "strategy": strategy, "note": "Delta did not answer just now. Type the prices in, or try again."}
 
 
 @api.get("/strategy-results")
