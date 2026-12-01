@@ -88,19 +88,25 @@ export default function LotCalculator() {
     return () => clearTimeout(t);
   }, [body]);
 
-  const fetchLive = async () => {
+  // Live prices from Delta. Runs by itself when the page opens and when the strategy changes, so the figures are never blank;
+  // the button fetches again. A reply for an older request (or after the example was loaded) is ignored.
+  const liveSeq = useRef(0);
+  const fetchLive = async (strat = strategy) => {
+    const id = ++liveSeq.current;
     setBusy(true);
     try {
-      const r = (await api.get("/lot-calculator/live", { params: { strategy } })).data;
+      const r = (await api.get("/lot-calculator/live", { params: { strategy: strat } })).data;
+      if (id !== liveSeq.current) return;
       setLive(r);
       const s = (x) => (x == null ? "" : String(x));
-      const upd = { price: s(r.price) };
+      const upd = r.price != null ? { price: s(r.price) } : {};
       if (r.ok) ["body_strike", "put_wing_strike", "call_wing_strike", "put_mark", "call_mark", "put_wing_mark", "call_wing_mark", "put_bid", "call_bid"].forEach((k) => { upd[k] = s(r[k]); });
       setV((st) => ({ ...st, ...upd }));
-    } catch (e) { setLive({ ok: false, note: errText(e) }); }
-    setBusy(false);
+    } catch (e) { if (id === liveSeq.current) setLive({ ok: false, note: `Could not fetch from Delta: ${errText(e)}. Type the prices in, or try again.` }); }
+    if (id === liveSeq.current) setBusy(false);
   };
-  const loadExample = () => { setMode("fixed"); setLive(null); setV((s) => ({ ...s, ...EXAMPLE[strategy], custom: "" })); };
+  useEffect(() => { fetchLive(strategy); }, [strategy]); // eslint-disable-line react-hooks/exhaustive-deps
+  const loadExample = () => { liveSeq.current += 1; setBusy(false); setMode("fixed"); setLive(null); setV((s) => ({ ...s, ...EXAMPLE[strategy], custom: "" })); };
 
   if (error && !meta) return <Empty>Could not load this page: {error}</Empty>;
   if (!meta) return <Empty>Loading…</Empty>;
@@ -114,6 +120,7 @@ export default function LotCalculator() {
   const maxLoss = sat ? (o.max_loss == null ? "—" : usd(o.max_loss)) : "Not capped";
   const fees = o.fees;
   const m = o.margin || {};
+  const sized = o.price > 0 && o.capital > 0 && o.btc != null;      // a size needs only the capital, the leverage and the BTC price
 
   return (
     <div className="space-y-4" data-testid="lot-calculator">
@@ -140,7 +147,7 @@ export default function LotCalculator() {
         <div className="mt-4 border-t border-line pt-3">
           <div className="mb-2 flex flex-wrap items-center gap-2">
             <span className="text-[12.5px] font-semibold text-slate-200">{sat ? "Friday 21:30 IST prices (expiry Saturday 17:30 IST)" : "17:00 IST prices (expiry 17:30 IST the same day)"}</span>
-            <Btn tone="teal" onClick={fetchLive} disabled={busy} data-testid="calc-fetch">{busy ? "Fetching…" : "Fetch live from Delta"}</Btn>
+            <Btn tone="teal" onClick={() => fetchLive()} disabled={busy} data-testid="calc-fetch">{busy ? "Fetching…" : "Fetch live from Delta"}</Btn>
             <Btn tone="ghost" onClick={loadExample} data-testid="calc-example">Load the journal example</Btn>
           </div>
           {live?.note && <div className={`mb-2 text-[12px] ${live.ok ? "text-teal-300" : "text-amber-300"}`} data-testid="calc-live-note">{live.note}</div>}
@@ -166,14 +173,15 @@ export default function LotCalculator() {
       {calcErr && <Note tone="red">Could not calculate: {calcErr}</Note>}
       {reds.map((w) => <Note key={w.text} tone="red"><b data-testid="calc-warn-red">{w.text}</b></Note>)}
       {ambers.map((w) => <Note key={w.text} tone="amber"><span data-testid="calc-warn-amber">{w.text}</span></Note>)}
-      {!!o.missing?.length && !o.no_trade && <Note>Enter {o.missing.join(", ")} to see the money figures.</Note>}
+      {busy && !sized && <Note>Fetching the live prices from Delta…</Note>}
+      {!busy && !!o.missing?.length && !o.no_trade && <Note>Enter {o.missing.join(", ")} to see {sized ? "the money figures" : "the size and the money figures"}.</Note>}
 
       <Summary items={[
         { label: "Strategy", value: o.name || "—", sub: mode === "fixed" ? "Fixed capital" : "Compounded" },
         { label: mode === "fixed" ? "Capital" : "Account balance", value: usd(o.capital, 0), sub: sat ? inr(o.capital) : `${usd(o.capital_per_leg, 0)} to each leg` },
-        { label: "Leverage", value: o.leverage ? `${n(o.leverage, 0)}x` : "—", cls: o.leverage > o.default_leverage ? "text-red-300" : "text-slate-50", sub: `notional ${usd(o.notional, 0)} a leg` },
-        { label: "BTC per leg", value: o.btc != null ? o.btc.toFixed(3) : "—", cls: o.btc > 0 ? "text-amber-300" : "text-red-300" },
-        { label: "Lots per leg", value: o.lots != null ? n(o.lots, 0) : "—", cls: o.lots > 0 ? "text-amber-300" : "text-red-300", sub: "1 lot = 0.001 BTC" },
+        { label: "Leverage", value: o.leverage ? `${n(o.leverage, 0)}x` : "—", cls: o.leverage > o.default_leverage ? "text-red-300" : "text-slate-50", sub: sized ? `notional ${usd(o.notional, 0)} a leg` : null },
+        { label: "BTC per leg", value: sized ? o.btc.toFixed(3) : "—", cls: !sized ? "text-slate-400" : o.btc > 0 ? "text-amber-300" : "text-red-300" },
+        { label: "Lots per leg", value: sized ? n(o.lots, 0) : "—", cls: !sized ? "text-slate-400" : o.lots > 0 ? "text-amber-300" : "text-red-300", sub: "1 lot = 0.001 BTC" },
         { label: sat ? "Total credit" : "Premium collected", value: usd(o.total), cls: o.total > 0 ? "text-teal-300" : "text-slate-50", sub: inr(o.total) || (o.credit_per_btc != null ? `$${n(o.credit_per_btc, 2)} a BTC` : null) },
         { label: sat ? "Stop: cost to close" : "Stop levels (mark)", value: stopText, sub: sat ? "2 × the total credit" : "2 × each sell price" },
         { label: "Planned loss", value: o.total ? usd(-o.planned_loss) : "—", cls: "text-red-300", sub: sat ? "about 1 × the credit" : "if both legs are stopped" },
@@ -192,7 +200,7 @@ export default function LotCalculator() {
                 <td className="font-semibold">{l.leg}</td>
                 <td className={l.used ? (l.side === "SELL" ? "font-semibold text-red-300" : "font-semibold text-teal-300") : ""}>{l.used ? l.side : "not used"}</td>
                 <td className="num">{l.strike != null ? n(l.strike, 0) : "—"}</td><td className="num">{l.mark != null ? `$${n(l.mark, 2)}` : "—"}</td>
-                <td className="num">{l.fill != null ? `$${n(l.fill, 2)}` : "—"}</td><td className="num">{l.used ? l.btc.toFixed(3) : "0"}</td><td className="num font-semibold">{n(l.lots, 0)}</td>
+                <td className="num">{l.fill != null ? `$${n(l.fill, 2)}` : "—"}</td><td className="num">{!l.used ? "0" : sized ? l.btc.toFixed(3) : "—"}</td><td className="num font-semibold">{!l.used ? "0" : sized ? n(l.lots, 0) : "—"}</td>
                 <td className="num">{l.value != null ? usd(l.value) : "—"}</td>{o.usd_inr && <td className="num">{l.value != null ? inr(l.value) : "—"}</td>}
               </tr>))}</tbody>
           </table>

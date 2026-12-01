@@ -238,5 +238,9 @@ async def live(strategy):
     if not vals:
         return {**base, "ok": False, "price": index if strategy == "saturday" else fut,
                 "note": f"Delta has not listed the options for {d.strftime('%a %-d %b %Y')} yet. The BTC price is filled in; type the strikes and marks when they are listed."}
-    return {**base, "ok": True, **vals, "note": f"Live from Delta at {now.strftime('%H:%M:%S')} IST for the expiry on {d.strftime('%a %-d %b %Y')}. "
-            + ("The trade is entered on Friday 21:30 IST: fetch again then." if strategy == "saturday" else "The trade is entered at the close of the 17:00 IST minute: fetch again then.")}
+    entry = datetime(d.year, d.month, d.day, 17, 0, tzinfo=IST) - (timedelta(hours=19, minutes=30) if strategy == "saturday" else timedelta(0))
+    early = (entry - now).total_seconds() / 3600
+    when = "Friday 21:30 IST" if strategy == "saturday" else "the close of the 17:00 IST minute"
+    return {**base, "ok": True, **vals, "hours_to_entry": round(early, 2),
+            "note": f"Live from Delta at {now.strftime('%H:%M:%S')} IST for the expiry on {d.strftime('%a %-d %b %Y')}. The trade is entered at {when}: fetch again then."
+            + (f" That is about {early:.0f} hours away, so the premium shown now is larger than it will be at the entry." if early >= 1 else "")}
