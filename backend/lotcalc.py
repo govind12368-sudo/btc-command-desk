@@ -109,7 +109,7 @@ def calc(inp, day=None):
     out["capital_left"] = round(capital - out["capital_used"], 2)
     for sc in out["scenarios"]:
         sc["pct"] = sc["pnl"] / capital
-    for p in out["curve"]:
+    for p in out["curve"] + [out["now"]]:
         p["pct"] = round(p["pnl"] / capital, 5)
     return out
 
@@ -150,6 +150,7 @@ def _picks(inp, out, prem, usable, k, margin, fee1, warn):
 
     # the chart reaches a little past the further SL, so both stops are always in view
     out["curve"] = [point(m) for m in _moves(inp, min(max(1.6 * SL_MULT * max(p, c) / k, 0.004), 0.06), 60)]
+    out["now"] = point(out["price"] / k - 1)                    # if BTC ends exactly where it is now
     if p < PUT_MIN:
         warn.append({"level": "red", "text": f"Rule: skip today, the put is under ${PUT_MIN:.0f}"})
     _bid_check(inp, {"put": p, "call": c}, warn)
@@ -204,6 +205,7 @@ def _saturday(inp, out, prem, usable, k, margin, fee1, warn):
         return {"move": round(move, 6), "btc": round(s, 2), "pnl": round(pnl, 2), "cost": round(fv, 2), "what": what, "sl": bool(hit)}
 
     out["curve"] = [point(m) for m in _moves(inp, min(max(1.3 * wing / k, 0.03), 0.15), 70)]
+    out["now"] = point(price / k - 1)                           # if BTC ends exactly where it is now
     cap = out["capital"]
     if cap > 0 and -far / cap >= 0.4:
         warn.append({"level": "red" if -far / cap >= 0.75 else "amber", "text": f"One Saturday beyond the far wing would cost {-far / cap:.0%} of the capital"})

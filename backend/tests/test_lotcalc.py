@@ -26,6 +26,8 @@ def test_option_picks_equals_the_workbook():
     assert at(o, -0.0015)["pnl"] == 98.41 and at(o, 0.00075)["pnl"] == 133.38 and at(o, 0)["pnl"] == 168.35 and at(o, 0)["what"] == "Target on both legs"
     assert at(o, 0.015)["pnl"] == -14.28 and at(o, 0.015)["sl"] and "SL on the call" in at(o, 0.015)["what"]      # beyond the SL the loss is the SL loss, not more
     assert at(o, 0)["pct"] == round(168.35 / 4000, 5)
+    # "if BTC ends where it is now": BTC 50,900 is $100 under the 51,000 strike, so the put ends worth $100 = its premium
+    assert (o["now"]["btc"], o["now"]["put"], o["now"]["call"], o["now"]["pnl"]) == (50900.0, round(-0.878 * 2 * min(5.09, 3.5) * 1.18, 2), 84.17, round(84.17 - 0.878 * 2 * 3.5 * 1.18, 2))
     # the chart itself: 121 points, the strike in the middle, both SLs inside the picture
     g = lc.calc({**PICKS, "moves": None}, D)["curve"]
     assert len(g) == 121 and g[60]["btc"] == 51000 and g[60]["pnl"] == 168.35 and g[0]["sl"] and g[-1]["sl"] and not g[30]["sl"]
@@ -46,6 +48,7 @@ def test_saturday_equals_the_workbook():
     assert any("43% of the capital" in w["text"] and w["level"] == "amber" for w in o["warnings"])
     assert any(w["level"] == "red" for w in lc.calc({**SAT, "keep_free": 0, "leverage": 50}, D)["warnings"])            # 50x: one bad Saturday is most of the pot
     assert o["sl_reachable"] and [s["key"] for s in o["scenarios"]] == ["target", "sl", "far"]
+    assert o["now"]["cost"] == 100 and o["now"]["pnl"] == round((620 - 100) * 0.865 - 24.35, 2) and o["now"]["pct"] == round(o["now"]["pnl"] / 4000, 5)
     g = lc.calc({**SAT, "moves": None}, D)["curve"]
     assert len(g) == 141 and g[70]["pnl"] == 524.12 and g[0]["btc"] < 48400 and g[-1]["btc"] > 53400                    # the chart shows both wings
 

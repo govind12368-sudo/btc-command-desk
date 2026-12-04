@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Area, ComposedChart, ReferenceArea, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Area, ComposedChart, ReferenceArea, ReferenceDot, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useFetch } from "@/hooks/useFetch";
 import { api, errText } from "@/lib/api";
 import { Card, PageHead, Note, Empty, Expand } from "@/components/desk/ui";
@@ -24,6 +24,16 @@ const TEAL = "#5eead4", RED = "#fca5a5", AMBER = "#fbbf24", GRID = "#273042", IN
 
 const load = () => { try { return JSON.parse(window.localStorage.getItem(STORE) || "{}"); } catch { return {}; } };
 const save = (v) => { try { window.localStorage.setItem(STORE, JSON.stringify(v)); } catch { /* private mode: nothing to remember */ } };
+
+/** Money / price box. Scrolling the page with the wheel must never change a typed number. */
+const NumIn = (p) => <Input type="number" min="0" step="any" inputMode="decimal" onWheel={(e) => e.currentTarget.blur()} {...p} />;
+
+const untilEntry = (h, label) => {
+  if (h == null) return null;
+  if (h <= 0) return `entry time ${label} has passed`;
+  const m = Math.round(h * 60);
+  return `entry ${label} in ${m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`}`;
+};
 
 function Seg({ value, onChange, options, testid }) {
   return (
@@ -105,8 +115,9 @@ function Payoff({ res }) {
           {res.breakeven?.filter(inside).map((x) => <ReferenceLine key={x} x={x} stroke={TEAL} strokeOpacity={0.55} strokeDasharray="2 4" />)}
           <ReferenceLine x={res.strike} stroke={INK} strokeDasharray="4 4" label={lab("Strike", INK)} />
           {inside(res.price) && <ReferenceLine x={res.price} stroke={AMBER} label={lab("BTC now", AMBER, res.price > k ? "insideBottomLeft" : "insideBottomRight")} />}
-          <Tooltip content={<Tip res={res} />} cursor={{ stroke: "#e2e8f0", strokeOpacity: 0.5, strokeDasharray: "3 3" }} isAnimationActive={false} />
+          <Tooltip content={<Tip res={res} />} cursor={{ stroke: "#e2e8f0", strokeOpacity: 0.5, strokeDasharray: "3 3" }} isAnimationActive={false} offset={18} />
           <Area type="linear" dataKey="pnl" stroke="url(#pnlLine)" strokeWidth={2} fill="url(#pnlFill)" baseValue={0} dot={false} activeDot={{ r: 4, stroke: "#0d1118", strokeWidth: 2, fill: "#e2e8f0" }} isAnimationActive={false} />
+          {inside(res.price) && res.now && <ReferenceDot x={res.price} y={res.now.pnl} r={4.5} fill={AMBER} stroke="#0d1118" strokeWidth={2} />}
         </ComposedChart>
       </ResponsiveContainer>
     </div>
@@ -114,6 +125,13 @@ function Payoff({ res }) {
       <span>BTC price at expiry →</span>{key(INK, "Strike", "4 3")}{key(AMBER, "BTC now")}{key(TEAL, "No loss between", "2 3")}
       {(slL != null || slR != null) && <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-4 rounded-[2px] bg-red-300/20" />SL closes the trade</span>}
     </div>
+    {res.now && (
+      <div className="mt-2 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 rounded-sm border border-line bg-panel2/50 px-2.5 py-1.5 text-[12px]" data-testid="calc-now">
+        <span className="inline-block h-2 w-2 rounded-full bg-amber-400" /><span className="text-slate-400">If BTC ends where it is now (${n(res.price, 0)}):</span>
+        <span className={`font-mono font-bold ${tone(res.now.pnl)}`}>{signedUsd(res.now.pnl)}</span>
+        <span className={`font-mono ${tone(res.now.pnl)}`}>{res.now.pct > 0 ? "+" : ""}{pct(res.now.pct, 2)} of the capital</span>
+        <span className="text-slate-500">· {res.now.what}</span>
+      </div>)}
     </>
   );
 }
@@ -173,6 +191,8 @@ export default function LotCalculator() {
   const q = quote[strategy];
   const set = (k, manual = false) => (e) => { const v = e.target.value; setForms((s) => ({ ...s, [strategy]: { ...s[strategy], [k]: v } })); if (manual) setLive(false); };
   const keep = f.keep_free === "" ? (num(f.capital) || 0) * KEEP_PCT : num(f.keep_free) || 0;
+  // Delta's listed strikes stay in use while the BTC price in the box is still the live one (within 0.5%); a "what if" price gets rounded strikes
+  const nearLive = !!(q?.ok && q.price && num(f.price) && Math.abs(num(f.price) / q.price - 1) < 0.005);
 
   // remember only the owner's own choices; prices always come fresh
   useEffect(() => {
@@ -205,13 +225,13 @@ export default function LotCalculator() {
   useEffect(() => {
     const id = ++calcSeq.current;
     const body = { strategy, capital: num(f.capital), keep_free: keep, leverage: num(f.leverage), price: num(f.price), put: num(f.put), call: num(f.call), put_wing: num(f.put_wing), call_wing: num(f.call_wing),
-      ...(live && q?.ok ? { strike: q.strike, put_wing_strike: q.put_wing_strike, call_wing_strike: q.call_wing_strike, put_bid: q.put_bid, call_bid: q.call_bid } : {}) };
+      ...(nearLive ? { strike: q.strike, put_wing_strike: q.put_wing_strike, call_wing_strike: q.call_wing_strike } : {}), ...(live && q?.ok ? { put_bid: q.put_bid, call_bid: q.call_bid } : {}) };
     const t = setTimeout(async () => {
       try { const r = (await api.post("/lot-calculator/calc", body)).data; if (id === calcSeq.current) { setRes(r); setErr(null); } }
       catch (e) { if (id === calcSeq.current) setErr(errText(e)); }
     }, 180);
     return () => clearTimeout(t);
-  }, [strategy, f, keep, live, q]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [strategy, f, keep, live, q, nearLive]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const sat = strategy === "saturday";
   const levs = (meta?.leverages || [1, 2, 3, 5, 10, 15, 20, 25]).map((x) => ({ value: String(x), label: `${x}x` }));
@@ -227,11 +247,16 @@ export default function LotCalculator() {
         <div className="space-y-3">
           <Card title="Your numbers" testid="calc-inputs">
             <div className="grid grid-cols-2 gap-x-3 gap-y-2.5">
-              <Field label="Capital ($)"><Input data-testid="calc-capital" type="number" min="0" inputMode="decimal" value={f.capital} onChange={set("capital")} /></Field>
-              <Field label="Keep free ($)" hint={f.keep_free === "" ? "10% of the capital" : undefined}>
-                <Input data-testid="calc-keep" type="number" min="0" inputMode="decimal" value={f.keep_free} placeholder={r2(keep)} onChange={set("keep_free")} /></Field>
+              <Field label="Capital ($)"><NumIn data-testid="calc-capital" value={f.capital} onChange={set("capital")} /></Field>
+              <Field label="Keep free ($)">
+                <NumIn data-testid="calc-keep" value={f.keep_free} placeholder={r2(keep)} onChange={set("keep_free")} />
+                <div className="mt-1 flex gap-1" data-testid="calc-keep-quick">
+                  {[0, 10, 20].map((x) => { const v = x === 10 ? "" : r2((num(f.capital) || 0) * x / 100); const on = f.keep_free === v || (x !== 10 && f.keep_free !== "" && num(f.keep_free) === num(v));
+                    return <button key={x} type="button" onClick={() => setForms((s) => ({ ...s, [strategy]: { ...s[strategy], keep_free: v } }))}
+                      className={`rounded-sm border px-1.5 py-0.5 font-mono text-[10.5px] ${on ? "border-amber-400/60 bg-amber-500/15 text-amber-300" : "border-line text-slate-400 hover:text-slate-100"}`}>{x}%</button>; })}
+                </div></Field>
               <Field label="Leverage"><Select data-testid="calc-leverage" value={String(f.leverage)} onChange={set("leverage")} options={levs} /></Field>
-              <Field label="BTC price ($)" hint={live ? "live from Delta" : "typed"}><Input data-testid="calc-price" type="number" min="0" inputMode="decimal" value={f.price} onChange={set("price", true)} /></Field>
+              <Field label="BTC price ($)" hint={live ? "live from Delta" : "typed by you"}><NumIn data-testid="calc-price" value={f.price} onChange={set("price", true)} /></Field>
             </div>
           </Card>
           <Card title="Premium of each leg" sub="$ per 1 BTC" testid="calc-premiums"
@@ -239,14 +264,15 @@ export default function LotCalculator() {
               <span className={`h-1.5 w-1.5 rounded-full ${live ? (busy ? "animate-pulse bg-teal-300" : "bg-teal-300") : "bg-amber-300"}`} />{live ? `LIVE${q?.fetched_ist ? ` ${q.fetched_ist}` : ""}` : "MANUAL"}</span>}>
             <div className="grid grid-cols-2 gap-x-3 gap-y-2.5">
               {LEGS[strategy].map(([k, label]) => (
-                <Field key={k} label={label} hint={[strikeOf[k] && live ? `strike ${n(strikeOf[k], 0)}` : null, bidOf[k] != null && live ? `bid $${n(bidOf[k], 1)}` : null].filter(Boolean).join(" · ") || undefined}>
-                  <Input data-testid={`calc-${k}`} type="number" min="0" inputMode="decimal" value={f[k]} onChange={set(k, true)} /></Field>))}
+                <Field key={k} label={label} hint={[strikeOf[k] && nearLive ? `strike ${n(strikeOf[k], 0)}` : null, bidOf[k] != null && live ? `bid $${n(bidOf[k], 1)}` : null].filter(Boolean).join(" · ") || undefined}>
+                  <NumIn data-testid={`calc-${k}`} value={f[k]} onChange={set(k, true)} /></Field>))}
             </div>
             <div className="mt-3 flex items-center justify-between gap-2">
-              <span className="min-w-0 truncate text-[11px] text-slate-500">{live ? (q?.expiry_label ? `Expiry ${q.expiry_label}` : "Fetching from Delta…") : "You typed a price: live update is paused."}</span>
+              <span className="min-w-0 text-[11px] leading-snug text-slate-500" data-testid="calc-expiry">{live ? (q?.expiry_label ? [`Expiry ${q.expiry_label}`, untilEntry(q.hours_to_entry, q.entry_label)].filter(Boolean).join(" · ") : "Fetching from Delta…") : "You typed a price: live update is paused."}</span>
               {live ? <Btn tone="ghost" data-testid="calc-refresh" disabled={busy} onClick={() => fetchLive(strategy)}>Refresh</Btn> : <Btn data-testid="calc-go-live" onClick={() => setLive(true)}>Back to live</Btn>}
             </div>
-            {live && q?.note && <Note tone={q.ok ? "slate" : "amber"} className="mt-2">{q.note}</Note>}
+            {live && q && !q.ok && q.note && <Note tone="amber" className="mt-2">{q.note}</Note>}
+            {live && q?.ok && q.hours_to_entry >= 1 && <p className="mt-2 text-[11px] leading-snug text-amber-200/80" data-testid="calc-early">Premiums now are higher than they will be at the entry time. Check again then.</p>}
           </Card>
         </div>
         {/* ---------------- right: the answer */}
