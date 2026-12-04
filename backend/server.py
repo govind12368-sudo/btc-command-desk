@@ -55,6 +55,7 @@ import lotcalc
 import research
 import results
 import satfly
+import combined
 from strategy import sided_ok
 from urllib.parse import urlparse
 import uuid
@@ -1061,6 +1062,13 @@ async def lot_calculator_live(strategy: str = "saturday", u=Depends(admin_user))
     except Exception as e:
         logging.getLogger("lotcalc").warning("lot calculator live fetch: %s", e)
         return {"ok": False, "strategy": strategy, "note": "Delta did not answer just now. Type the prices in, or try again."}
+
+
+@api.get("/combined-10k")
+async def combined_10k_get(u=Depends(admin_user)):
+    """Combined $10,000 25x (admin only): the fixed-capital backtest journal of Option Picks + Saturday SL 2x from one pot.
+    Static: priced once per process from a file; no database, no Delta call. Nothing here places an order."""
+    return combined.overview()
 
 
 @api.get("/strategy-results")
