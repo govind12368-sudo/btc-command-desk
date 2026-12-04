@@ -110,3 +110,18 @@ def test_live_pick_and_dates():
     assert lc.next_saturday(tue) == date(2026, 12, 5) and lc.picks_day(tue) == date(2026, 12, 1)
     assert lc.next_saturday(datetime(2026, 12, 5, 12, 0, tzinfo=lc.IST)) == date(2026, 12, 5) and lc.next_saturday(datetime(2026, 12, 5, 18, 0, tzinfo=lc.IST)) == date(2026, 12, 12)
     assert lc.picks_day(datetime(2026, 12, 1, 17, 31, tzinfo=lc.IST)) == date(2026, 12, 2)
+
+
+def test_open_trade_of_4_dec_until_its_expiry():
+    """The owner's four fills of 4 Dec 2026 (his Delta Positions screen): cash flows 78.35 + 71.71 - 22.82 - 7.47 = 119.77."""
+    o = lc.open_trade_static(datetime(2026, 12, 4, 21, 40, tzinfo=lc.IST))
+    assert o["active"] and (o["lots"], o["strike"], o["put_wing_strike"], o["call_wing_strike"]) == (83, 51200, 48800, 53800)
+    assert all(abs(l["cash"] - x) <= 0.011 for l, x in zip(o["legs"], (-22.82, 78.35, 71.71, -7.47))) and (o["credit_per_btc"], o["credit"]) == (1443, 119.77)
+    assert [l["symbol"] for l in o["legs"]] == ["P-BTC-48800-051226", "P-BTC-51200-051226", "C-BTC-51200-051226", "C-BTC-53800-051226"]
+    assert o["breakeven"] == [49757.0, 52643.0] and round(o["best"] + o["entry_fees"], 2) == 119.77
+    assert -83 < o["worst_down"] < -79.4 and -99.5 < o["worst_up"] < -96.0                     # (2,400 - 1,443) x 0.083 and (2,600 - 1,443) x 0.083, plus fees
+    c = o["curve"]
+    assert len(c) == 141 and c[70]["btc"] == 51200 and c[70]["pnl"] == o["best"] == max(p["pnl"] for p in c) and min(p["pnl"] for p in c) == c[-1]["pnl"]
+    assert c[0]["pnl"] == o["worst_down"] and c[-1]["pnl"] == o["worst_up"] and c[0]["btc"] < 48800 and c[-1]["btc"] > 53800
+    assert o["_point"](50200)["pnl"] > 0 > o["_point"](49500)["pnl"] and o["hours_left"] == 19.83
+    assert lc.open_trade_static(datetime(2026, 12, 5, 17, 30, tzinfo=lc.IST)) == {"active": False}       # after the expiry the page is the regular calculator again

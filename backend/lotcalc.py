@@ -294,3 +294,83 @@ async def _live(strategy):
     early = (entry - now).total_seconds() / 3600
     return {**base, "ok": True, **vals, "hours_to_entry": round(early, 2), "entry_label": "Friday 21:30 IST" if strategy == "saturday" else "17:00 IST",
             "note": (f"Entry is about {early:.0f} h away: premiums now are higher than they will be at the entry." if early >= 1 else "")}
+
+
+# ---------------------------------------------------------------- temporary: the owner's open trade, shown on the calculator until it expires
+# Owner, 4 Dec 2026 21:36 IST: "check in Lot Calculator in chart P&L, just temporary, until tomorrow expiry; after that the regular method".
+# The four legs are typed here from his Delta Positions screen (this site holds no keys and reads no account). After the expiry this block answers
+# {"active": False} and the page shows the regular calculator only; the block can then be deleted.
+OPEN_TRADE = {
+    "name": "Saturday SL 2x", "opened": "Fri 4 Dec 2026, 21:30 IST", "expiry": "2026-12-05", "capital": 1000.0, "leverage": 10, "lots": 83, "entry_index": 51200.0,
+    "legs": [{"key": "put_wing", "label": "Buy put wing", "side": "BUY", "type": "P", "strike": 48800.0, "entry": 275.0},
+             {"key": "put", "label": "Sell ATM put", "side": "SELL", "type": "P", "strike": 51200.0, "entry": 944.0},
+             {"key": "call", "label": "Sell ATM call", "side": "SELL", "type": "C", "strike": 51200.0, "entry": 864.0},
+             {"key": "call_wing", "label": "Buy call wing", "side": "BUY", "type": "C", "strike": 53800.0, "entry": 90.0}],
+}
+
+
+def open_trade_static(now=None, trade=None):
+    """The open trade held to expiry: credit, best and worst case, and the profit or loss for every BTC price at expiry."""
+    t = trade or OPEN_TRADE
+    now = now or datetime.now(IST)
+    d = date.fromisoformat(t["expiry"])
+    expiry = datetime(d.year, d.month, d.day, 17, 30, tzinfo=IST)
+    if now >= expiry:
+        return {"active": False}
+    rate, cap = fee_rates(d)
+    q = t["lots"] * LOT
+    fee1 = lambda idx, px: min(rate * idx, cap * max(px, 0.0)) * (1 + GST)
+    sign = lambda l: 1 if l["side"] == "SELL" else -1
+    intrinsic = lambda l, s: max(l["strike"] - s, 0.0) if l["type"] == "P" else max(s - l["strike"], 0.0)
+    entry_fees = sum(q * fee1(t["entry_index"], l["entry"]) for l in t["legs"])
+    g = sum(sign(l) * l["entry"] for l in t["legs"])                                  # net credit per 1 BTC
+    k = next(l["strike"] for l in t["legs"] if l["key"] == "put")
+    kp = next(l["strike"] for l in t["legs"] if l["key"] == "put_wing")
+    kc = next(l["strike"] for l in t["legs"] if l["key"] == "call_wing")
+    capital = t["capital"]
+
+    def point(s):
+        fees = entry_fees + sum(q * fee1(s, intrinsic(l, s)) for l in t["legs"])     # a leg that ends in the money pays the fee again at settlement
+        pnl = sum(sign(l) * q * (l["entry"] - intrinsic(l, s)) for l in t["legs"]) - fees
+        what = "Largest loss on the down side: BTC at or under the put wing" if s <= kp else "Largest loss on the up side: BTC at or over the call wing" if s >= kc else \
+            "Best case: BTC at the strike" if abs(s - k) < 1e-9 else "Profit: BTC inside the no-loss range" if pnl > 0 else "Loss: BTC outside the no-loss range, inside the wings"
+        return {"move": round(s / k - 1, 6), "btc": round(s, 2), "pnl": round(pnl, 2), "pct": round(pnl / capital, 5), "cost": round(sum(sign(l) * intrinsic(l, s) for l in t["legs"]), 2), "what": what, "sl": False}
+
+    span = max(1.3 * max(k - kp, kc - k) / k, 0.03)
+    curve = [point(k * (1 + span * i / 70)) for i in range(-70, 71)]
+    legs = [{"key": l["key"], "label": l["label"], "side": l["side"], "symbol": f"{l['type']}-BTC-{l['strike']:.0f}-{d.strftime('%d%m%y')}", "strike": l["strike"], "lots": t["lots"], "btc": round(q, 3), "entry": l["entry"],
+             "cash": round(sign(l) * q * l["entry"], 2)} for l in t["legs"]]
+    return {"active": True, "name": t["name"], "opened": t["opened"], "expiry": t["expiry"], "expiry_label": d.strftime("%a %-d %b %Y") + ", 17:30 IST", "hours_left": round((expiry - now).total_seconds() / 3600, 2),
+            "capital": capital, "leverage": t["leverage"], "lots": t["lots"], "btc": round(q, 3), "strike": k, "put_wing_strike": kp, "call_wing_strike": kc, "legs": legs,
+            "credit_per_btc": round(g, 2), "credit": round(q * g, 2), "entry_fees": round(entry_fees, 2), "best": point(k)["pnl"],
+            "worst_down": curve[0]["pnl"], "worst_up": curve[-1]["pnl"],              # beyond a wing the loss is flat (a settlement fee on the wing is the only change)
+            "breakeven": [round(k - g, 2), round(k + g, 2)], "curve": curve, "_point": point}
+
+
+async def open_trade():
+    """The open trade plus Delta's live BTC index and the mark of each leg (public API, no keys): what it is worth if closed now."""
+    out = open_trade_static()
+    point = out.pop("_point", None)
+    if not out.get("active"):
+        return out
+    hit = _LIVE.get("open")
+    if hit and time.monotonic() - hit[0] < LIVE_TTL:
+        return hit[1]
+    try:
+        import optpicks as op
+        t = (await op._json("/v2/tickers/BTCUSD")).get("result") or {}
+        index = _num(t.get("spot_price")) or _num(t.get("mark_price"))
+        chain = await op.chain(date.fromisoformat(out["expiry"]))
+        marks = {(v["type"], v["k"]): v for v in chain.values()}
+        q, upnl, ok = out["btc"], 0.0, True
+        for leg, src in zip(out["legs"], OPEN_TRADE["legs"]):
+            m = (marks.get((src["type"], src["strike"])) or {}).get("mark")
+            leg["mark"] = round(m, 2) if m is not None else None
+            leg["pnl_now"] = round((1 if leg["side"] == "SELL" else -1) * q * (leg["entry"] - m), 2) if m is not None else None
+            ok = ok and m is not None
+            upnl += leg["pnl_now"] or 0.0
+        out.update(price=index, fetched_ist=datetime.now(IST).strftime("%H:%M:%S"), now=point(index) if index else None, close_now=round(upnl - out["entry_fees"], 2) if ok else None, live_ok=bool(ok and index))
+    except Exception as e:
+        out.update(price=None, now=None, close_now=None, live_ok=False, note=f"Delta did not answer: {type(e).__name__}")
+    _LIVE["open"] = (time.monotonic(), out)
+    return out

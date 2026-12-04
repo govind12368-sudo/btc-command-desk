@@ -177,19 +177,60 @@ function Scenarios({ res }) {
   );
 }
 
+/** Temporary (owner, 4 Dec 2026): his open Saturday trade on the same chart until it expires. The server stops sending it after the expiry. */
+function OpenTrade({ t }) {
+  const res = { curve: t.curve, strike: t.strike, price: t.price, breakeven: t.breakeven, now: t.now };
+  const h = Math.floor(t.hours_left), m = Math.round((t.hours_left - h) * 60);
+  return (
+    <div className="space-y-3" data-testid="open-trade">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-400/30 bg-amber-500/[0.06] px-3 py-2 text-[12.5px]">
+        <span className="text-slate-200"><span className="font-semibold text-amber-300">{t.name}</span> · opened {t.opened} · {t.lots} lots ({t.btc.toFixed(3)} BTC) per leg · {t.leverage}x · expires {t.expiry_label} (in {h} h {m} min)</span>
+        <span className={`inline-flex items-center gap-1.5 font-mono text-[10.5px] ${t.live_ok ? "text-teal-300" : "text-amber-300"}`}><span className={`h-1.5 w-1.5 rounded-full ${t.live_ok ? "bg-teal-300" : "bg-amber-300"}`} />{t.live_ok ? `LIVE ${t.fetched_ist}` : "NO LIVE PRICE"}</span>
+      </div>
+      {t.note && <Note tone="amber">{t.note}</Note>}
+      <div className="grid grid-cols-2 gap-2 md:grid-cols-3 2xl:grid-cols-6" data-testid="open-summary">
+        <Tile label="BTC now" value={t.price ? `$${n(t.price, 0)}` : "—"} sub={`strike ${n(t.strike, 0)}`} cls="text-amber-300" />
+        <Tile testid="open-close-now" label="If closed now" value={t.close_now == null ? "—" : signedUsd(t.close_now)} cls={tone(t.close_now)} sub="at Delta's mark prices, before closing costs" />
+        <Tile testid="open-now" label="If BTC ends where it is now" value={t.now ? signedUsd(t.now.pnl) : "—"} cls={tone(t.now?.pnl)} sub={t.now ? `${pct(t.now.pct)} of $${n(t.capital, 0)} · held to expiry` : ""} />
+        <Tile label="Best case" value={signedUsd(t.best)} cls="text-teal-300" sub={`BTC ends at ${n(t.strike, 0)}`} />
+        <Tile label="Worst case" value={signedUsd(Math.min(t.worst_down, t.worst_up))} cls="text-red-300" sub={`down ${signedUsd(t.worst_down, 0)} · up ${signedUsd(t.worst_up, 0)}`} />
+        <Tile label="No loss between" value={`${n(t.breakeven[0], 0)} – ${n(t.breakeven[1], 0)}`} sub={`net credit ${usd(t.credit)} received`} />
+      </div>
+      <Card title="Profit or loss of the open trade by where BTC ends at expiry" sub="Move the pointer over the chart" testid="open-chart-card"><Payoff res={res} /></Card>
+      <Card title="The four legs" pad={false} sub="Entry prices from your Delta Positions screen · marks live from Delta">
+        <div className="overflow-x-auto scroll-thin"><table className="desk-table" data-testid="open-legs">
+          <thead><tr><th>Leg</th><th>Symbol</th><th className="num">Lots</th><th className="num">Entry price</th><th className="num">Mark now</th><th className="num" title="Received for a sold leg, paid for a bought leg">Premium $</th><th className="num">P&L now</th></tr></thead>
+          <tbody>
+            {t.legs.map((l) => (
+              <tr key={l.key}><td className="whitespace-nowrap font-semibold"><span className={l.side === "SELL" ? "text-amber-300" : "text-sky-300"}>{l.side === "SELL" ? "Sell" : "Buy"}</span> {l.label.replace(/^(Sell|Buy) /, "")}</td>
+                <td className="whitespace-nowrap font-mono text-[12px] text-slate-400">{l.symbol}</td><td className="num">{l.lots}</td><td className="num">{usd(l.entry)}</td><td className="num">{l.mark == null ? "—" : usd(l.mark)}</td>
+                <td className={`num ${tone(l.cash)}`}>{signedUsd(l.cash)}</td><td className={`num font-semibold ${tone(l.pnl_now)}`}>{l.pnl_now == null ? "—" : signedUsd(l.pnl_now)}</td></tr>))}
+            <tr className="border-t-2 border-line2 font-semibold"><td>All four legs</td><td /><td /><td className="num">{usd(t.credit_per_btc)}</td><td /><td className={`num ${tone(t.credit)}`}>{signedUsd(t.credit)}</td>
+              <td className={`num ${tone(t.close_now)}`}>{t.close_now == null ? "—" : signedUsd(t.close_now)}</td></tr>
+          </tbody>
+        </table></div>
+      </Card>
+      <p className="text-[11.5px] leading-relaxed text-slate-500">The legs were typed in from your Delta Positions screen (4 Dec, 21:36 IST). This site holds no keys and does not read your Delta account, so a stop, a close or any change made on Delta does not show here.
+        The chart is the trade held to expiry with all four legs open. This view goes away by itself after the expiry.</p>
+    </div>
+  );
+}
+
 export default function LotCalculator() {
   const { data: meta } = useFetch("/lot-calculator");
   const saved = useRef(load()).current;
   const [strategy, setStrategy] = useState(saved.strategy === "saturday" ? "saturday" : "picks");
+  const [open, setOpen] = useState(null);                 // the owner's open trade, while one is on (temporary)
+  const calcKey = strategy === "open" ? "saturday" : strategy;
   const [forms, setForms] = useState(() => ({ picks: { ...BLANK, ...saved.picks }, saturday: { ...BLANK, ...saved.saturday } }));
   const [live, setLive] = useState(true);
   const [quote, setQuote] = useState({});                 // the last answer from Delta, per strategy
   const [res, setRes] = useState(null);
   const [err, setErr] = useState(null);
   const [busy, setBusy] = useState(false);
-  const f = forms[strategy];
-  const q = quote[strategy];
-  const set = (k, manual = false) => (e) => { const v = e.target.value; setForms((s) => ({ ...s, [strategy]: { ...s[strategy], [k]: v } })); if (manual) setLive(false); };
+  const f = forms[calcKey];
+  const q = quote[calcKey];
+  const set = (k, manual = false) => (e) => { const v = e.target.value; setForms((s) => ({ ...s, [calcKey]: { ...s[calcKey], [k]: v } })); if (manual) setLive(false); };
   const keep = f.keep_free === "" ? (num(f.capital) || 0) * KEEP_PCT : num(f.keep_free) || 0;
   // Delta's listed strikes stay in use while the BTC price in the box is still the live one (within 0.5%); a "what if" price gets rounded strikes
   const nearLive = !!(q?.ok && q.price && num(f.price) && Math.abs(num(f.price) / q.price - 1) < 0.005);
@@ -197,8 +238,27 @@ export default function LotCalculator() {
   // remember only the owner's own choices; prices always come fresh
   useEffect(() => {
     const own = (x) => ({ capital: x.capital, keep_free: x.keep_free, leverage: x.leverage });
-    save({ strategy, picks: own(forms.picks), saturday: own(forms.saturday) });
+    save({ strategy: calcKey, picks: own(forms.picks), saturday: own(forms.saturday) });
   }, [strategy, forms]);
+
+  // the open trade: asked once on arrival (it opens on that tab), then refreshed while that tab is in front
+  const openFirst = useRef(true);
+  useEffect(() => {
+    let dead = false;
+    const get = async () => {
+      try {
+        const r = (await api.get("/lot-calculator/open-trade")).data;
+        if (dead) return;
+        setOpen(r);
+        if (openFirst.current && r.active) setStrategy("open");
+        if (!r.active) setStrategy((x) => (x === "open" ? "saturday" : x));
+        openFirst.current = false;
+      } catch { /* the regular calculator still works */ }
+    };
+    get();
+    const t = setInterval(() => { if (strategy === "open" && document.visibilityState === "visible") get(); }, POLL_MS);
+    return () => { dead = true; clearInterval(t); };
+  }, [strategy]);
 
   // live BTC price, strikes and premiums from Delta
   const liveSeq = useRef(0);
@@ -214,7 +274,7 @@ export default function LotCalculator() {
     if (id === liveSeq.current) setBusy(false);
   };
   useEffect(() => {
-    if (!live) return undefined;
+    if (!live || strategy === "open") return undefined;
     fetchLive(strategy);
     const t = setInterval(() => { if (document.visibilityState === "visible") fetchLive(strategy); }, POLL_MS);
     return () => { clearInterval(t); liveSeq.current += 1; };
@@ -223,6 +283,7 @@ export default function LotCalculator() {
   // the arithmetic is the server's (one tested implementation); typing is debounced
   const calcSeq = useRef(0);
   useEffect(() => {
+    if (strategy === "open") return undefined;
     const id = ++calcSeq.current;
     const body = { strategy, capital: num(f.capital), keep_free: keep, leverage: num(f.leverage), price: num(f.price), put: num(f.put), call: num(f.call), put_wing: num(f.put_wing), call_wing: num(f.call_wing),
       ...(nearLive ? { strike: q.strike, put_wing_strike: q.put_wing_strike, call_wing_strike: q.call_wing_strike } : {}), ...(live && q?.ok ? { put_bid: q.put_bid, call_bid: q.call_bid } : {}) };
@@ -233,16 +294,17 @@ export default function LotCalculator() {
     return () => clearTimeout(t);
   }, [strategy, f, keep, live, q, nearLive]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const sat = strategy === "saturday";
+  const sat = calcKey === "saturday";
   const levs = (meta?.leverages || [1, 2, 3, 5, 10, 15, 20, 25]).map((x) => ({ value: String(x), label: `${x}x` }));
-  const ok = res?.ok && res.strategy === strategy;
+  const ok = res?.ok && res.strategy === calcKey;
   const strikeOf = { put: q?.strike, call: q?.strike, put_wing: q?.put_wing_strike, call_wing: q?.call_wing_strike };
   const bidOf = { put: q?.put_bid, call: q?.call_bid };
   return (
     <div className="space-y-3" data-testid="lot-calculator">
       <PageHead title="Lot Calculator" sub="Lots, capital, SL and target for one trade, by Delta's margin rule. It only calculates: no order is placed."
-        right={<Seg testid="calc-strategy" value={strategy} onChange={setStrategy} options={[["picks", "Option Picks"], ["saturday", "Saturday SL 2x"]]} />} />
-      <div className="grid gap-3 xl:grid-cols-[330px_minmax(0,1fr)]">
+        right={<Seg testid="calc-strategy" value={strategy} onChange={setStrategy} options={[...(open?.active ? [["open", "My open trade"]] : []), ["picks", "Option Picks"], ["saturday", "Saturday SL 2x"]]} />} />
+      {strategy === "open" && open?.active && <OpenTrade t={open} />}
+      <div className={`grid gap-3 xl:grid-cols-[330px_minmax(0,1fr)] ${strategy === "open" ? "hidden" : ""}`}>
         {/* ---------------- left: the few numbers the owner changes */}
         <div className="space-y-3">
           <Card title="Your numbers" testid="calc-inputs">
@@ -252,7 +314,7 @@ export default function LotCalculator() {
                 <NumIn data-testid="calc-keep" value={f.keep_free} placeholder={r2(keep)} onChange={set("keep_free")} />
                 <div className="mt-1 flex gap-1" data-testid="calc-keep-quick">
                   {[0, 10, 20].map((x) => { const v = x === 10 ? "" : r2((num(f.capital) || 0) * x / 100); const on = f.keep_free === v || (x !== 10 && f.keep_free !== "" && num(f.keep_free) === num(v));
-                    return <button key={x} type="button" onClick={() => setForms((s) => ({ ...s, [strategy]: { ...s[strategy], keep_free: v } }))}
+                    return <button key={x} type="button" onClick={() => setForms((s) => ({ ...s, [calcKey]: { ...s[calcKey], keep_free: v } }))}
                       className={`rounded-sm border px-1.5 py-0.5 font-mono text-[10.5px] ${on ? "border-amber-400/60 bg-amber-500/15 text-amber-300" : "border-line text-slate-400 hover:text-slate-100"}`}>{x}%</button>; })}
                 </div></Field>
               <Field label="Leverage"><Select data-testid="calc-leverage" value={String(f.leverage)} onChange={set("leverage")} options={levs} /></Field>
@@ -263,13 +325,13 @@ export default function LotCalculator() {
             right={<span className={`inline-flex items-center gap-1.5 font-mono text-[10.5px] ${live ? "text-teal-300" : "text-amber-300"}`} data-testid="calc-live-state">
               <span className={`h-1.5 w-1.5 rounded-full ${live ? (busy ? "animate-pulse bg-teal-300" : "bg-teal-300") : "bg-amber-300"}`} />{live ? `LIVE${q?.fetched_ist ? ` ${q.fetched_ist}` : ""}` : "MANUAL"}</span>}>
             <div className="grid grid-cols-2 gap-x-3 gap-y-2.5">
-              {LEGS[strategy].map(([k, label]) => (
+              {LEGS[calcKey].map(([k, label]) => (
                 <Field key={k} label={label} hint={[strikeOf[k] && nearLive ? `strike ${n(strikeOf[k], 0)}` : null, bidOf[k] != null && live ? `bid $${n(bidOf[k], 1)}` : null].filter(Boolean).join(" · ") || undefined}>
                   <NumIn data-testid={`calc-${k}`} value={f[k]} onChange={set(k, true)} /></Field>))}
             </div>
             <div className="mt-3 flex items-center justify-between gap-2">
               <span className="min-w-0 text-[11px] leading-snug text-slate-500" data-testid="calc-expiry">{live ? (q?.expiry_label ? [`Expiry ${q.expiry_label}`, untilEntry(q.hours_to_entry, q.entry_label)].filter(Boolean).join(" · ") : "Fetching from Delta…") : "You typed a price: live update is paused."}</span>
-              {live ? <Btn tone="ghost" data-testid="calc-refresh" disabled={busy} onClick={() => fetchLive(strategy)}>Refresh</Btn> : <Btn data-testid="calc-go-live" onClick={() => setLive(true)}>Back to live</Btn>}
+              {live ? <Btn tone="ghost" data-testid="calc-refresh" disabled={busy} onClick={() => fetchLive(calcKey)}>Refresh</Btn> : <Btn data-testid="calc-go-live" onClick={() => setLive(true)}>Back to live</Btn>}
             </div>
             {live && q && !q.ok && q.note && <Note tone="amber" className="mt-2">{q.note}</Note>}
             {live && q?.ok && q.hours_to_entry >= 1 && <p className="mt-2 text-[11px] leading-snug text-amber-200/80" data-testid="calc-early">Premiums now are higher than they will be at the entry time. Check again then.</p>}

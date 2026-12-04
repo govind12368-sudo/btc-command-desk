@@ -1054,6 +1054,12 @@ async def lot_calculator_calc(body: dict, u=Depends(admin_user)):
     return lotcalc.calc(body or {})
 
 
+@api.get("/lot-calculator/open-trade")
+async def lot_calculator_open_trade(u=Depends(admin_user)):
+    """Temporary (owner, 4 Dec 2026): his open Saturday trade on the calculator's chart until it expires. Read-only; the legs are typed in lotcalc.OPEN_TRADE."""
+    return await lotcalc.open_trade()
+
+
 @api.get("/lot-calculator/live")
 async def lot_calculator_live(strategy: str = "picks", u=Depends(admin_user)):
     """Reference price, strikes, marks and best bids from Delta's public API (no keys, read-only)."""
