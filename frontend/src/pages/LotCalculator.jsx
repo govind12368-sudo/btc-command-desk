@@ -1,249 +1,293 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { Area, ComposedChart, ReferenceArea, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useFetch } from "@/hooks/useFetch";
 import { api, errText } from "@/lib/api";
-import { Card, PageHead, Note, Empty } from "@/components/desk/ui";
+import { Card, PageHead, Note, Empty, Expand } from "@/components/desk/ui";
 import { Field, Input, Select, Btn } from "@/components/desk/forms";
-import { n } from "@/lib/fmt";
+import { n, signedUsd } from "@/lib/fmt";
 
-// Capital & Lot Calculator (owner's spec, 1 Dec 2026; admin only). Capital, leverage, strategy and capital mode are changeable;
-// the server does the arithmetic (backend/lotcalc.py, tested against both worked examples). The page places no orders.
+// Lot Calculator (admin only), rebuilt 4 Dec 2026 from the owner's workbook sheet "Lot calculator".
+// The owner changes capital, capital to keep free, leverage and the premium of each leg; BTC price, strikes and premiums are filled
+// live from Delta's public API. The server does the arithmetic (backend/lotcalc.py, tested against the workbook to the cent).
+// It only calculates: nothing on this page places an order.
 const usd = (v, d = 2) => (v == null ? "—" : `${v < 0 ? "−" : ""}$${n(Math.abs(v), d)}`);
-const pct = (v, d = 1) => (v == null ? "—" : `${(v * 100).toFixed(d)}%`);
-const num = (v) => (v === "" || v == null ? null : Number(v));
-const BLANK = { price: "", body_strike: "", put_wing_strike: "", call_wing_strike: "", put_mark: "", call_mark: "", put_wing_mark: "", call_wing_mark: "", put_bid: "", call_bid: "" };
-const EXAMPLE = {
-  saturday: { capital: "4000", leverage: "10", price: "59105", body_strike: "59200", put_wing_strike: "57600", call_wing_strike: "62000", put_mark: "895.25833012", call_mark: "799.78765345",
-    put_wing_mark: "380.90279815", call_wing_mark: "72.38057343", put_bid: "", call_bid: "" },
-  picks: { capital: "4000", leverage: "25", price: "60951", body_strike: "61000", put_mark: "86.0252", call_mark: "60.5135", put_wing_strike: "", call_wing_strike: "", put_wing_mark: "", call_wing_mark: "", put_bid: "", call_bid: "" },
-};
+const pct = (v, d = 1) => (v == null ? "—" : `${v < 0 ? "−" : ""}${Math.abs(v * 100).toFixed(d)}%`);
+const tone = (v) => (v > 0 ? "text-teal-300" : v < 0 ? "text-red-300" : "text-slate-200");
+const num = (v) => (v === "" || v == null || Number.isNaN(Number(v)) ? null : Number(v));
+const r2 = (v) => (v == null ? "" : String(Math.round(v * 100) / 100));
+const KEEP_PCT = 0.10;                       // the workbook's default: keep 10% of the capital free
+const POLL_MS = 20000;                       // live prices from Delta while the page is open and in front
+const STORE = "lotcalc.v2";
+const BLANK = { capital: "4000", keep_free: "", leverage: "25", price: "", put: "", call: "", put_wing: "", call_wing: "" };
+const LEGS = { picks: [["put", "ATM put (sell)"], ["call", "ATM call (sell)"]], saturday: [["put", "ATM put (sell)"], ["call", "ATM call (sell)"], ["call_wing", "Call wing +5% (buy)"], ["put_wing", "Put wing −5% (buy)"]] };
+const TEAL = "#5eead4", RED = "#fca5a5", AMBER = "#fbbf24", GRID = "#273042", INK = "#94a3b8";
+
+const load = () => { try { return JSON.parse(window.localStorage.getItem(STORE) || "{}"); } catch { return {}; } };
+const save = (v) => { try { window.localStorage.setItem(STORE, JSON.stringify(v)); } catch { /* private mode: nothing to remember */ } };
 
 function Seg({ value, onChange, options, testid }) {
   return (
     <div className="inline-flex overflow-hidden rounded-sm border border-line" data-testid={testid}>
       {options.map(([k, label]) => (
-        <button key={k} type="button" onClick={() => onChange(k)} data-testid={`${testid}-${k}`}
+        <button key={k} type="button" onClick={() => onChange(k)} data-testid={`${testid}-${k}`} aria-pressed={value === k}
           className={`px-3 py-1.5 text-[12.5px] font-semibold transition-colors ${value === k ? "bg-amber-500 text-[#080a0d]" : "bg-panel2 text-slate-300 hover:bg-raised"}`}>{label}</button>
       ))}
     </div>
   );
 }
 
-function Summary({ items }) {
+function Tile({ label, value, sub, cls = "text-slate-50", testid }) {
   return (
-    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-6" data-testid="calc-summary">
-      {items.map((it) => (
-        <div key={it.label} className="rounded-lg border border-line bg-panel2/60 px-3 py-2.5">
-          <div className="text-[11.5px] text-slate-400">{it.label}</div>
-          <div className={`font-mono text-[17px] font-bold leading-snug ${it.cls || "text-slate-50"}`}>{it.value}</div>
-          {it.sub && <div className="text-[11px] text-slate-500">{it.sub}</div>}
-        </div>
-      ))}
+    <div className="min-w-0 rounded-lg border border-line bg-panel2/60 px-3 py-2" data-testid={testid}>
+      <div className="truncate text-[11px] text-slate-400">{label}</div>
+      <div className={`truncate font-mono text-[17px] font-bold leading-snug ${cls}`}>{value}</div>
+      <div className="truncate text-[10.5px] text-slate-500">{sub || " "}</div>
     </div>
   );
 }
 
-function Num({ label, hint, value, onChange, testid, step = "any", placeholder }) {
+/** Hover card of the chart: where BTC ends, how far that is, and what the trade makes or loses there. */
+function Tip({ active, payload, res }) {
+  const p = active && payload?.[0]?.payload;
+  if (!p) return null;
+  const vsNow = res.price ? p.btc / res.price - 1 : null;
+  const row = (k, v, cls = "text-slate-100") => <div className="flex justify-between gap-6"><span className="text-slate-400">{k}</span><span className={`font-mono ${cls}`}>{v}</span></div>;
   return (
-    <Field label={label} hint={hint}>
-      <Input type="number" inputMode="decimal" step={step} min="0" value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} data-testid={testid} />
-    </Field>
+    <div className="min-w-[230px] rounded-md border border-line2 bg-[#0d1118]/95 px-3 py-2 text-[12px] shadow-xl" data-testid="calc-tip">
+      <div className="mb-1 flex items-baseline justify-between gap-4">
+        <span className="font-mono text-[14px] font-bold text-slate-50">BTC ${n(p.btc, 0)}</span>
+        <span className={`font-mono text-[14px] font-bold ${tone(p.pnl)}`}>{signedUsd(p.pnl)}</span>
+      </div>
+      {row("Result, % of capital", `${p.pct > 0 ? "+" : ""}${pct(p.pct, 2)}`, tone(p.pnl))}
+      {row("Move from the strike", `${p.move > 0 ? "+" : ""}${pct(p.move, 2)}`)}
+      {vsNow != null && row("Move from BTC now", `${vsNow > 0 ? "+" : ""}${pct(vsNow, 2)}`)}
+      {p.put != null && row("Put leg", signedUsd(p.put), tone(p.put))}
+      {p.call != null && row("Call leg", signedUsd(p.call), tone(p.call))}
+      {p.cost != null && row("Cost to close, per BTC", usd(p.cost, 0))}
+      <div className={`mt-1 border-t border-line pt-1 text-[11.5px] ${p.sl ? "text-red-300" : p.pnl > 0 ? "text-teal-300" : "text-slate-300"}`}>{p.what}</div>
+    </div>
+  );
+}
+
+function Payoff({ res }) {
+  const d = res.curve;
+  const { lo, hi, off, slL, slR } = useMemo(() => {
+    const ys = d.map((p) => p.pnl); const mx = Math.max(...ys, 0), mn = Math.min(...ys, 0);
+    let a = 0; while (a < d.length && d[a].sl) a += 1;
+    let b = d.length - 1; while (b >= 0 && d[b].sl) b -= 1;
+    return { lo: d[0].btc, hi: d[d.length - 1].btc, off: mx - mn > 0 ? mx / (mx - mn) : 0.5, slL: a > 0 ? d[a - 1].btc : null, slR: b < d.length - 1 ? d[b + 1].btc : null };
+  }, [d]);
+  const inside = (x) => x != null && x > lo && x < hi;
+  const lab = (value, fill, position = "top") => ({ value, fill, fontSize: 10.5, position });
+  const k = res.strike, w = (hi - k) / 3;
+  const ticks = [-3, -2, -1, 0, 1, 2, 3].map((j) => Math.round(k + j * w));
+  const key = (color, text, dash) => (
+    <span className="inline-flex items-center gap-1.5"><svg width="16" height="8" aria-hidden="true"><line x1="0" y1="4" x2="16" y2="4" stroke={color} strokeWidth="2" strokeDasharray={dash} /></svg>{text}</span>);
+  return (
+    <>
+    <div className="h-[280px] w-full" data-testid="calc-chart">
+      <ResponsiveContainer>
+        <ComposedChart data={d} margin={{ top: 18, right: 14, bottom: 2, left: 0 }}>
+          <defs>
+            <linearGradient id="pnlFill" x1="0" y1="0" x2="0" y2="1">
+              <stop offset={0} stopColor={TEAL} stopOpacity={0.32} /><stop offset={off} stopColor={TEAL} stopOpacity={0.04} />
+              <stop offset={off} stopColor={RED} stopOpacity={0.04} /><stop offset={1} stopColor={RED} stopOpacity={0.32} />
+            </linearGradient>
+            <linearGradient id="pnlLine" x1="0" y1="0" x2="0" y2="1">
+              <stop offset={off} stopColor={TEAL} /><stop offset={off} stopColor={RED} />
+            </linearGradient>
+          </defs>
+          <XAxis dataKey="btc" type="number" domain={[lo, hi]} ticks={ticks} tickFormatter={(v) => n(v, 0)} tick={{ fill: INK, fontSize: 10.5 }} stroke={GRID} tickLine={false} />
+          <YAxis width={58} tickFormatter={(v) => `${v < 0 ? "−" : ""}$${n(Math.abs(v), 0)}`} tick={{ fill: INK, fontSize: 10.5 }} stroke={GRID} tickLine={false} />
+          {slL != null && <ReferenceArea x1={lo} x2={slL} fill={RED} fillOpacity={0.07} stroke="none" />}
+          {slR != null && <ReferenceArea x1={slR} x2={hi} fill={RED} fillOpacity={0.07} stroke="none" />}
+          <ReferenceLine y={0} stroke={INK} strokeOpacity={0.6} />
+          {res.breakeven?.filter(inside).map((x) => <ReferenceLine key={x} x={x} stroke={TEAL} strokeOpacity={0.55} strokeDasharray="2 4" />)}
+          <ReferenceLine x={res.strike} stroke={INK} strokeDasharray="4 4" label={lab("Strike", INK)} />
+          {inside(res.price) && <ReferenceLine x={res.price} stroke={AMBER} label={lab("BTC now", AMBER, res.price > k ? "insideBottomLeft" : "insideBottomRight")} />}
+          <Tooltip content={<Tip res={res} />} cursor={{ stroke: "#e2e8f0", strokeOpacity: 0.5, strokeDasharray: "3 3" }} isAnimationActive={false} />
+          <Area type="linear" dataKey="pnl" stroke="url(#pnlLine)" strokeWidth={2} fill="url(#pnlFill)" baseValue={0} dot={false} activeDot={{ r: 4, stroke: "#0d1118", strokeWidth: 2, fill: "#e2e8f0" }} isAnimationActive={false} />
+        </ComposedChart>
+      </ResponsiveContainer>
+    </div>
+    <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 pl-[58px] text-[11px] text-slate-400" data-testid="calc-chart-key">
+      <span>BTC price at expiry →</span>{key(INK, "Strike", "4 3")}{key(AMBER, "BTC now")}{key(TEAL, "No loss between", "2 3")}
+      {(slL != null || slR != null) && <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-4 rounded-[2px] bg-red-300/20" />SL closes the trade</span>}
+    </div>
+    </>
+  );
+}
+
+function LegsTable({ res }) {
+  const sat = res.strategy === "saturday";
+  return (
+    <div className="overflow-x-auto scroll-thin"><table className="desk-table" data-testid="calc-legs">
+      <thead><tr><th>Leg</th><th className="num">Strike</th><th className="num" title="Per 1 BTC">Premium</th><th className="num">Lots</th><th className="num" title="Margin Delta blocks for a sold leg; the full premium for a bought leg">Capital used</th>
+        <th className="num" title="Received for a sold leg, paid for a bought leg">Premium $</th><th className="num" title="Open + close, with GST">Fees</th>{!sat && <th className="num">SL price</th>}{!sat && <th className="num">Loss if SL</th>}
+        <th className="num" title="Target price is $0: the leg is held to expiry">{sat ? "At target ($0)" : "Profit at target ($0)"}</th></tr></thead>
+      <tbody>
+        {res.legs.map((l) => (
+          <tr key={l.key}>
+            <td className="whitespace-nowrap font-semibold"><span className={l.side === "SELL" ? "text-amber-300" : "text-sky-300"}>{l.side === "SELL" ? "Sell" : "Buy"}</span> {l.label.replace(/^(Sell|Buy) /, "")}</td>
+            <td className="num">{n(l.strike, 0)}</td><td className="num">{usd(l.premium)}</td><td className="num font-semibold">{n(l.lots, 0)}</td><td className="num">{usd(l.capital)}</td>
+            <td className={`num ${tone(l.cash)}`}>{signedUsd(l.cash)}</td><td className="num">{usd(l.fees)}</td>
+            {!sat && <td className="num">{usd(l.sl_price)}</td>}{!sat && <td className="num text-red-300">{signedUsd(l.sl_loss)}</td>}
+            <td className={`num font-semibold ${tone(l.target_profit)}`}>{signedUsd(l.target_profit)}</td>
+          </tr>))}
+        <tr className="border-t-2 border-line2 font-semibold">
+          <td>{sat ? "All four legs" : "Both legs"}</td><td /><td className="num">{usd(res.credit_per_btc)}</td><td /><td className="num">{usd(res.capital_used)}</td>
+          <td className={`num ${tone(res.credit)}`}>{signedUsd(res.credit)}</td><td className="num">{usd(res.fees)}</td>
+          {!sat && <td />}{!sat && <td className="num text-red-300">{signedUsd(res.worst)}</td>}
+          <td className={`num ${tone(res.best)}`}>{signedUsd(res.best)}</td>
+        </tr>
+      </tbody>
+    </table></div>
+  );
+}
+
+function Scenarios({ res }) {
+  return (
+    <div className="overflow-x-auto scroll-thin"><table className="desk-table" data-testid="calc-scenarios">
+      <thead><tr><th>What happens</th><th className="hidden sm:table-cell">How</th><th className="num">Profit / loss</th><th className="num">% of capital</th></tr></thead>
+      <tbody>{res.scenarios.map((s) => (
+        <tr key={s.key}><td className="font-semibold sm:whitespace-nowrap">{s.label}<div className="text-[11px] font-normal leading-snug text-slate-500 sm:hidden">{s.note}</div></td><td className="hidden text-[12px] text-slate-400 sm:table-cell">{s.note}</td>
+          <td className={`num font-semibold ${tone(s.pnl)}`} data-testid={`calc-sc-${s.key}`}>{signedUsd(s.pnl)}</td><td className={`num ${tone(s.pnl)}`}>{s.pnl > 0 ? "+" : ""}{pct(s.pct)}</td></tr>))}
+        <tr><td className="font-semibold sm:whitespace-nowrap">No loss at expiry between</td><td className="hidden text-[12px] text-slate-400 sm:table-cell">Strike − premium received and strike + premium received, before fees</td>
+          <td className="num" colSpan={2}>${n(res.breakeven[0], 0)} – ${n(res.breakeven[1], 0)}</td></tr>
+      </tbody>
+    </table></div>
   );
 }
 
 export default function LotCalculator() {
-  const { data: meta, error } = useFetch("/lot-calculator");
-  const [strategy, setStrategy] = useState("saturday");
-  const [mode, setMode] = useState("fixed");
-  const [v, setV] = useState({ capital: "4000", balance: "", leverage: "10", custom: "", usd_inr: "", margin_required: "", free_balance: "", ...BLANK });
-  const [out, setOut] = useState(null);
-  const [calcErr, setCalcErr] = useState("");
-  const [live, setLive] = useState(null);
+  const { data: meta } = useFetch("/lot-calculator");
+  const saved = useRef(load()).current;
+  const [strategy, setStrategy] = useState(saved.strategy === "saturday" ? "saturday" : "picks");
+  const [forms, setForms] = useState(() => ({ picks: { ...BLANK, ...saved.picks }, saturday: { ...BLANK, ...saved.saturday } }));
+  const [live, setLive] = useState(true);
+  const [quote, setQuote] = useState({});                 // the last answer from Delta, per strategy
+  const [res, setRes] = useState(null);
+  const [err, setErr] = useState(null);
   const [busy, setBusy] = useState(false);
-  const seq = useRef(0);
-  const set = (k) => (val) => setV((s) => ({ ...s, [k]: val }));
-  const sat = strategy === "saturday";
-  const lev = v.leverage === "custom" ? v.custom : v.leverage;
+  const f = forms[strategy];
+  const q = quote[strategy];
+  const set = (k, manual = false) => (e) => { const v = e.target.value; setForms((s) => ({ ...s, [strategy]: { ...s[strategy], [k]: v } })); if (manual) setLive(false); };
+  const keep = f.keep_free === "" ? (num(f.capital) || 0) * KEEP_PCT : num(f.keep_free) || 0;
 
-  const pickStrategy = (k) => {
-    if (k === strategy) return;
-    const d = (meta?.strategies || []).find((s) => s.key === k)?.default_leverage || (k === "picks" ? 25 : 10);
-    setStrategy(k); setLive(null);
-    setV((s) => ({ ...s, ...BLANK, leverage: String(d), custom: "" }));      // prices belong to one strategy: clear them, keep capital
-  };
-
-  const body = useMemo(() => {
-    const b = { strategy, mode, leverage: num(lev) };
-    ["capital", "balance", "usd_inr", "margin_required", "free_balance", ...Object.keys(BLANK)].forEach((k) => { b[k] = num(v[k]); });
-    return b;
-  }, [strategy, mode, lev, v]);
-
+  // remember only the owner's own choices; prices always come fresh
   useEffect(() => {
-    const id = ++seq.current;
-    const t = setTimeout(async () => {
-      try {
-        const r = await api.post("/lot-calculator/calc", body);
-        if (id === seq.current) { setOut(r.data); setCalcErr(""); }
-      } catch (e) { if (id === seq.current) setCalcErr(errText(e)); }
-    }, 180);
-    return () => clearTimeout(t);
-  }, [body]);
+    const own = (x) => ({ capital: x.capital, keep_free: x.keep_free, leverage: x.leverage });
+    save({ strategy, picks: own(forms.picks), saturday: own(forms.saturday) });
+  }, [strategy, forms]);
 
-  // Live prices from Delta. Runs by itself when the page opens and when the strategy changes, so the figures are never blank;
-  // the button fetches again. A reply for an older request (or after the example was loaded) is ignored.
+  // live BTC price, strikes and premiums from Delta
   const liveSeq = useRef(0);
-  const fetchLive = async (strat = strategy) => {
-    const id = ++liveSeq.current;
-    setBusy(true);
+  const fetchLive = async (strat) => {
+    const id = ++liveSeq.current; setBusy(true);
     try {
       const r = (await api.get("/lot-calculator/live", { params: { strategy: strat } })).data;
       if (id !== liveSeq.current) return;
-      setLive(r);
-      const s = (x) => (x == null ? "" : String(x));
-      const upd = r.price != null ? { price: s(r.price) } : {};
-      if (r.ok) ["body_strike", "put_wing_strike", "call_wing_strike", "put_mark", "call_mark", "put_wing_mark", "call_wing_mark", "put_bid", "call_bid"].forEach((k) => { upd[k] = s(r[k]); });
-      setV((st) => ({ ...st, ...upd }));
-    } catch (e) { if (id === liveSeq.current) setLive({ ok: false, note: `Could not fetch from Delta: ${errText(e)}. Type the prices in, or try again.` }); }
+      setQuote((s) => ({ ...s, [strat]: r }));
+      setForms((s) => ({ ...s, [strat]: { ...s[strat], ...(r.price ? { price: r2(r.price) } : {}),
+        ...(r.ok ? { put: r2(r.put), call: r2(r.call), ...(strat === "saturday" ? { put_wing: r2(r.put_wing), call_wing: r2(r.call_wing) } : {}) } : {}) } }));
+    } catch (e) { if (id === liveSeq.current) setQuote((s) => ({ ...s, [strat]: { ok: false, note: `Delta did not answer: ${errText(e)}` } })); }
     if (id === liveSeq.current) setBusy(false);
   };
-  useEffect(() => { fetchLive(strategy); }, [strategy]); // eslint-disable-line react-hooks/exhaustive-deps
-  const loadExample = () => { liveSeq.current += 1; setBusy(false); setMode("fixed"); setLive(null); setV((s) => ({ ...s, ...EXAMPLE[strategy], custom: "" })); };
+  useEffect(() => {
+    if (!live) return undefined;
+    fetchLive(strategy);
+    const t = setInterval(() => { if (document.visibilityState === "visible") fetchLive(strategy); }, POLL_MS);
+    return () => { clearInterval(t); liveSeq.current += 1; };
+  }, [live, strategy]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (error && !meta) return <Empty>Could not load this page: {error}</Empty>;
-  if (!meta) return <Empty>Loading…</Empty>;
-  const o = out || {};
-  const inr = (x) => (o.usd_inr && x != null ? `₹${n(Math.abs(x) * o.usd_inr, 0)}` : null);
-  const both = (x, d = 2) => (x == null ? "—" : inr(x) ? `${usd(x, d)} · ${inr(x)}` : usd(x, d));
-  const reds = (o.warnings || []).filter((w) => w.level === "red");
-  const ambers = (o.warnings || []).filter((w) => w.level !== "red");
-  const levOptions = [...(meta.leverages || []).map((x) => ({ value: String(x), label: `${x}x${x === o.default_leverage ? " (backtested)" : ""}` })), { value: "custom", label: "Custom…" }];
-  const stopText = !o.total ? "—" : sat ? usd(o.stop_cost) : `Put $${n(o.put_stop, 1)} · Call $${n(o.call_stop, 1)}`;
-  const maxLoss = sat ? (o.max_loss == null ? "—" : usd(o.max_loss)) : "Not capped";
-  const fees = o.fees;
-  const m = o.margin || {};
-  const sized = o.price > 0 && o.capital > 0 && o.btc != null;      // a size needs only the capital, the leverage and the BTC price
+  // the arithmetic is the server's (one tested implementation); typing is debounced
+  const calcSeq = useRef(0);
+  useEffect(() => {
+    const id = ++calcSeq.current;
+    const body = { strategy, capital: num(f.capital), keep_free: keep, leverage: num(f.leverage), price: num(f.price), put: num(f.put), call: num(f.call), put_wing: num(f.put_wing), call_wing: num(f.call_wing),
+      ...(live && q?.ok ? { strike: q.strike, put_wing_strike: q.put_wing_strike, call_wing_strike: q.call_wing_strike, put_bid: q.put_bid, call_bid: q.call_bid } : {}) };
+    const t = setTimeout(async () => {
+      try { const r = (await api.post("/lot-calculator/calc", body)).data; if (id === calcSeq.current) { setRes(r); setErr(null); } }
+      catch (e) { if (id === calcSeq.current) setErr(errText(e)); }
+    }, 180);
+    return () => clearTimeout(t);
+  }, [strategy, f, keep, live, q]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const sat = strategy === "saturday";
+  const levs = (meta?.leverages || [1, 2, 3, 5, 10, 15, 20, 25]).map((x) => ({ value: String(x), label: `${x}x` }));
+  const ok = res?.ok && res.strategy === strategy;
+  const strikeOf = { put: q?.strike, call: q?.strike, put_wing: q?.put_wing_strike, call_wing: q?.call_wing_strike };
+  const bidOf = { put: q?.put_bid, call: q?.call_bid };
   return (
-    <div className="space-y-4" data-testid="lot-calculator">
-      <PageHead title="Capital & Lot Calculator" sub="Size, lots and money figures for one trade · admin only · this page only calculates, it places no orders" />
-
-      <Card title="Inputs" testid="calc-inputs">
-        <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
-          <Field label="Strategy"><Seg value={strategy} onChange={pickStrategy} testid="calc-strategy" options={(meta.strategies || []).map((s) => [s.key, s.name])} /></Field>
-          <Field label="Capital mode"><Seg value={mode} onChange={setMode} testid="calc-mode" options={[["fixed", "Fixed"], ["compounded", "Compounded"]]} /></Field>
-          <div className="w-40">
-            {mode === "fixed"
-              ? <Num label="Capital ($)" value={v.capital} onChange={set("capital")} testid="calc-capital" hint="The same capital every trade" />
-              : <Num label="Current account balance ($)" value={v.balance} onChange={set("balance")} testid="calc-balance" hint="Compounded: size from the balance now" />}
-          </div>
-          <div className="w-44">
-            <Field label="Leverage" hint={`Backtested: ${o.default_leverage || (sat ? 10 : 25)}x`}>
-              <Select value={v.leverage} onChange={(e) => set("leverage")(e.target.value)} options={levOptions} data-testid="calc-leverage" />
-            </Field>
-          </div>
-          {v.leverage === "custom" && <div className="w-28"><Num label="Custom leverage (x)" value={v.custom} onChange={set("custom")} testid="calc-leverage-custom" /></div>}
-          <div className="w-32"><Num label="USD/INR rate (optional)" value={v.usd_inr} onChange={set("usd_inr")} testid="calc-inr" placeholder="e.g. 89.5" /></div>
-        </div>
-
-        <div className="mt-4 border-t border-line pt-3">
-          <div className="mb-2 flex flex-wrap items-center gap-2">
-            <span className="text-[12.5px] font-semibold text-slate-200">{sat ? "Friday 21:30 IST prices (expiry Saturday 17:30 IST)" : "17:00 IST prices (expiry 17:30 IST the same day)"}</span>
-            <Btn tone="teal" onClick={() => fetchLive()} disabled={busy} data-testid="calc-fetch">{busy ? "Fetching…" : "Fetch live from Delta"}</Btn>
-            <Btn tone="ghost" onClick={loadExample} data-testid="calc-example">Load the journal example</Btn>
-          </div>
-          {live?.note && <div className={`mb-2 text-[12px] ${live.ok ? "text-teal-300" : "text-amber-300"}`} data-testid="calc-live-note">{live.note}</div>}
-          <div className="grid grid-cols-2 gap-x-4 gap-y-3 lg:grid-cols-4">
-            <Num label={sat ? "BTC index price" : "BTC futures price"} value={v.price} onChange={set("price")} testid="calc-price" hint={o.price_label} />
-            <Num label={sat ? "Body strike (sell put + call)" : "Strike (sell put + call)"} value={v.body_strike} onChange={set("body_strike")} testid="calc-body"
-              hint={o.targets ? `Listed strike nearest ${n(o.targets.body, 0)}` : "Nearest listed strike"} />
-            <Num label="Put mark ($)" value={v.put_mark} onChange={set("put_mark")} testid="calc-put-mark" />
-            <Num label="Call mark ($)" value={v.call_mark} onChange={set("call_mark")} testid="calc-call-mark" />
-            {sat ? <>
-              <Num label="Put wing strike (buy)" value={v.put_wing_strike} onChange={set("put_wing_strike")} testid="calc-pw" hint={o.targets ? `Nearest index × 0.95 = ${n(o.targets.put_wing, 0)}` : ""} />
-              <Num label="Put wing mark ($)" value={v.put_wing_mark} onChange={set("put_wing_mark")} testid="calc-pw-mark" />
-              <Num label="Call wing strike (buy)" value={v.call_wing_strike} onChange={set("call_wing_strike")} testid="calc-cw" hint={o.targets ? `Nearest index × 1.05 = ${n(o.targets.call_wing, 0)}` : ""} />
-              <Num label="Call wing mark ($)" value={v.call_wing_mark} onChange={set("call_wing_mark")} testid="calc-cw-mark" />
-            </> : <>
-              <Num label="Put best bid ($, optional)" value={v.put_bid} onChange={set("put_bid")} testid="calc-put-bid" hint="Price check, under test" />
-              <Num label="Call best bid ($, optional)" value={v.call_bid} onChange={set("call_bid")} testid="calc-call-bid" hint="Price check, under test" />
-            </>}
-          </div>
-        </div>
-      </Card>
-
-      {calcErr && <Note tone="red">Could not calculate: {calcErr}</Note>}
-      {reds.map((w) => <Note key={w.text} tone="red"><b data-testid="calc-warn-red">{w.text}</b></Note>)}
-      {ambers.map((w) => <Note key={w.text} tone="amber"><span data-testid="calc-warn-amber">{w.text}</span></Note>)}
-      {busy && !sized && <Note>Fetching the live prices from Delta…</Note>}
-      {!busy && !!o.missing?.length && !o.no_trade && <Note>Enter {o.missing.join(", ")} to see {sized ? "the money figures" : "the size and the money figures"}.</Note>}
-
-      <Summary items={[
-        { label: "Strategy", value: o.name || "—", sub: mode === "fixed" ? "Fixed capital" : "Compounded" },
-        { label: mode === "fixed" ? "Capital" : "Account balance", value: usd(o.capital, 0), sub: sat ? inr(o.capital) : `${usd(o.capital_per_leg, 0)} to each leg` },
-        { label: "Leverage", value: o.leverage ? `${n(o.leverage, 0)}x` : "—", cls: o.leverage > o.default_leverage ? "text-red-300" : "text-slate-50", sub: sized ? `notional ${usd(o.notional, 0)} a leg` : null },
-        { label: "BTC per leg", value: sized ? o.btc.toFixed(3) : "—", cls: !sized ? "text-slate-400" : o.btc > 0 ? "text-amber-300" : "text-red-300" },
-        { label: "Lots per leg", value: sized ? n(o.lots, 0) : "—", cls: !sized ? "text-slate-400" : o.lots > 0 ? "text-amber-300" : "text-red-300", sub: "1 lot = 0.001 BTC" },
-        { label: sat ? "Total credit" : "Premium collected", value: usd(o.total), cls: o.total > 0 ? "text-teal-300" : "text-slate-50", sub: inr(o.total) || (o.credit_per_btc != null ? `$${n(o.credit_per_btc, 2)} a BTC` : null) },
-        { label: sat ? "Stop: cost to close" : "Stop levels (mark)", value: stopText, sub: sat ? "2 × the total credit" : "2 × each sell price" },
-        { label: "Planned loss", value: o.total ? usd(-o.planned_loss) : "—", cls: "text-red-300", sub: sat ? "about 1 × the credit" : "if both legs are stopped" },
-        { label: sat ? "Max loss, no stop" : "Max loss", value: maxLoss, cls: "text-red-300", sub: sat ? (o.max_loss_pct != null ? `${pct(o.max_loss_pct)} of the capital` : null) : "no wings" },
-        { label: "Fees, entry", value: fees ? usd(fees.entry) : "—", sub: "estimate, with GST" },
-        { label: "Margin required", value: m.required != null ? usd(m.required) : "From Delta", sub: m.free_after != null ? `free after: ${usd(m.free_after)}` : "type it below" },
-      ]} />
-
-      <Card title="Legs" sub={sat ? "Sell the body, buy both wings: the same size on all four legs" : "Sell the put and the call: half the capital to each leg. No bought legs."} pad={false} testid="calc-legs">
-        <div className="overflow-x-auto scroll-thin">
-          <table className="desk-table">
-            <thead><tr><th>Leg</th><th>Side</th><th className="num">Strike</th><th className="num">Mark</th><th className="num">{sat ? "Fill price" : "Sell price"}</th><th className="num">BTC</th><th className="num">Lots</th>
-              <th className="num">{sat ? "$ value" : "Premium $"}</th>{o.usd_inr && <th className="num">₹ value</th>}</tr></thead>
-            <tbody>{(o.legs || []).map((l) => (
-              <tr key={l.leg} className={l.used ? "" : "text-slate-500"}>
-                <td className="font-semibold">{l.leg}</td>
-                <td className={l.used ? (l.side === "SELL" ? "font-semibold text-red-300" : "font-semibold text-teal-300") : ""}>{l.used ? l.side : "not used"}</td>
-                <td className="num">{l.strike != null ? n(l.strike, 0) : "—"}</td><td className="num">{l.mark != null ? `$${n(l.mark, 2)}` : "—"}</td>
-                <td className="num">{l.fill != null ? `$${n(l.fill, 2)}` : "—"}</td><td className="num">{!l.used ? "0" : sized ? l.btc.toFixed(3) : "—"}</td><td className="num font-semibold">{!l.used ? "0" : sized ? n(l.lots, 0) : "—"}</td>
-                <td className="num">{l.value != null ? usd(l.value) : "—"}</td>{o.usd_inr && <td className="num">{l.value != null ? inr(l.value) : "—"}</td>}
-              </tr>))}</tbody>
-          </table>
-        </div>
-      </Card>
-
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-        <Card title="Stop, loss and order of entry" testid="calc-risk">
-          <div className="space-y-2 text-[12.5px] leading-relaxed text-slate-300">
-            {sat ? <>
-              <p><b className="text-slate-100">Order: </b><span className="text-amber-300">{o.order_rule}</span></p>
-              <p><b className="text-slate-100">Stop: </b>{o.total ? <>Stop when cost to close reaches <b className="text-slate-100" data-testid="calc-stop">{both(o.stop_cost)}</b>. </> : null}{o.stop_rule}</p>
-              <p><b className="text-slate-100">Planned loss at the stop: </b>about {both(o.total ? o.planned_loss : null)} (1 × the total credit). A fast move can cost more.</p>
-              <p><b className="text-slate-100">Max loss without the stop: </b>{both(o.max_loss)}{o.max_loss_pct != null ? `, ${pct(o.max_loss_pct)} of the capital` : ""}. This is the wider wing distance less the credit.</p>
-            </> : <>
-              <p><b className="text-slate-100">Stop: </b>{o.total ? <><b className="text-slate-100" data-testid="calc-stop">Put stop at ${n(o.put_stop, 1)}, call stop at ${n(o.call_stop, 1)}</b>. </> : null}{o.stop_rule}</p>
-              <p><b className="text-slate-100">Planned loss: </b>if the put is stopped about {both(o.total ? o.planned_loss_put : null)}; if the call is stopped about {both(o.total ? o.planned_loss_call : null)}; if both are stopped about {both(o.total ? o.planned_loss : null)}.</p>
-              <p><b className="text-slate-100">Max loss without the stop: </b><b className="text-red-300">Not capped (no wings)</b></p>
-              <p><b className="text-slate-100">Skip rule: </b>no trade when the put's mark is below $20.</p>
-            </>}
-            <p className="text-slate-500">Assumed fills: sell at the mark less the larger of $0.10 or 1%{sat ? "; buy at the mark plus the same." : ", rounded down to Delta's $0.10 tick, as in the journal."}</p>
-          </div>
-        </Card>
-
-        <Card title="Fees and margin" testid="calc-fees">
-          <div className="space-y-2 text-[12.5px] leading-relaxed text-slate-300">
-            {fees ? <>
-              <p><b className="text-slate-100">Entry: </b>{both(fees.entry)} for {sat ? "the four legs" : "the two legs"}.</p>
-              {sat ? <p><b className="text-slate-100">If stopped: </b>up to {both(fees.stop_max)} more to close the four legs.</p>
-                : <p><b className="text-slate-100">If stopped: </b>about {both(fees.stop_put)} more for the put, {both(fees.stop_call)} for the call.</p>}
-              <p><b className="text-slate-100">At settlement: </b>up to {both(fees.settle_max)} a leg. {fees.settle_note}</p>
-            </> : <p className="text-slate-500">Enter the prices to see the fee estimate.</p>}
-            <p className="text-slate-500">Per leg per side: the smaller of {(o.fee_rate * 100 || 0).toFixed(3)}% of the BTC value and {(o.fee_cap * 100 || 0).toFixed(1)}% of the leg's premium, plus 18% GST (Delta's rates from 11 Dec 2025).</p>
-            <div className="border-t border-line pt-2">
-              <p className="mb-2">Margin is not calculated here: Delta has no API that gives the margin for a position before it is placed. Read it from Delta's order ticket and type it in.</p>
-              <div className="grid grid-cols-2 gap-3 sm:max-w-md">
-                <Num label="Margin required, from Delta ($)" value={v.margin_required} onChange={set("margin_required")} testid="calc-margin" />
-                <Num label="Free balance on Delta ($)" value={v.free_balance} onChange={set("free_balance")} testid="calc-free" />
-              </div>
-              {m.free_after != null && <p className="mt-2"><b className="text-slate-100">Free margin after entry: </b><span className={m.free_after < 2 * m.required ? "font-semibold text-red-300" : "font-semibold text-teal-300"} data-testid="calc-free-after">{both(m.free_after)}</span></p>}
+    <div className="space-y-3" data-testid="lot-calculator">
+      <PageHead title="Lot Calculator" sub="Lots, capital, SL and target for one trade, by Delta's margin rule. It only calculates: no order is placed."
+        right={<Seg testid="calc-strategy" value={strategy} onChange={setStrategy} options={[["picks", "Option Picks"], ["saturday", "Saturday SL 2x"]]} />} />
+      <div className="grid gap-3 xl:grid-cols-[330px_minmax(0,1fr)]">
+        {/* ---------------- left: the few numbers the owner changes */}
+        <div className="space-y-3">
+          <Card title="Your numbers" testid="calc-inputs">
+            <div className="grid grid-cols-2 gap-x-3 gap-y-2.5">
+              <Field label="Capital ($)"><Input data-testid="calc-capital" type="number" min="0" inputMode="decimal" value={f.capital} onChange={set("capital")} /></Field>
+              <Field label="Keep free ($)" hint={f.keep_free === "" ? "10% of the capital" : undefined}>
+                <Input data-testid="calc-keep" type="number" min="0" inputMode="decimal" value={f.keep_free} placeholder={r2(keep)} onChange={set("keep_free")} /></Field>
+              <Field label="Leverage"><Select data-testid="calc-leverage" value={String(f.leverage)} onChange={set("leverage")} options={levs} /></Field>
+              <Field label="BTC price ($)" hint={live ? "live from Delta" : "typed"}><Input data-testid="calc-price" type="number" min="0" inputMode="decimal" value={f.price} onChange={set("price", true)} /></Field>
             </div>
-          </div>
-        </Card>
+          </Card>
+          <Card title="Premium of each leg" sub="$ per 1 BTC" testid="calc-premiums"
+            right={<span className={`inline-flex items-center gap-1.5 font-mono text-[10.5px] ${live ? "text-teal-300" : "text-amber-300"}`} data-testid="calc-live-state">
+              <span className={`h-1.5 w-1.5 rounded-full ${live ? (busy ? "animate-pulse bg-teal-300" : "bg-teal-300") : "bg-amber-300"}`} />{live ? `LIVE${q?.fetched_ist ? ` ${q.fetched_ist}` : ""}` : "MANUAL"}</span>}>
+            <div className="grid grid-cols-2 gap-x-3 gap-y-2.5">
+              {LEGS[strategy].map(([k, label]) => (
+                <Field key={k} label={label} hint={[strikeOf[k] && live ? `strike ${n(strikeOf[k], 0)}` : null, bidOf[k] != null && live ? `bid $${n(bidOf[k], 1)}` : null].filter(Boolean).join(" · ") || undefined}>
+                  <Input data-testid={`calc-${k}`} type="number" min="0" inputMode="decimal" value={f[k]} onChange={set(k, true)} /></Field>))}
+            </div>
+            <div className="mt-3 flex items-center justify-between gap-2">
+              <span className="min-w-0 truncate text-[11px] text-slate-500">{live ? (q?.expiry_label ? `Expiry ${q.expiry_label}` : "Fetching from Delta…") : "You typed a price: live update is paused."}</span>
+              {live ? <Btn tone="ghost" data-testid="calc-refresh" disabled={busy} onClick={() => fetchLive(strategy)}>Refresh</Btn> : <Btn data-testid="calc-go-live" onClick={() => setLive(true)}>Back to live</Btn>}
+            </div>
+            {live && q?.note && <Note tone={q.ok ? "slate" : "amber"} className="mt-2">{q.note}</Note>}
+          </Card>
+        </div>
+        {/* ---------------- right: the answer */}
+        <div className="min-w-0 space-y-3">
+          {err && <Note tone="red">Could not calculate: {err}</Note>}
+          {res?.warnings?.map((w) => <Note key={w.text} tone={w.level === "red" ? "red" : "amber"}>{w.text}</Note>)}
+          {!ok ? (
+            <Card><Empty>{live && !q ? "Getting the BTC price and the premiums from Delta…" : res?.missing?.length ? `Still needed: ${res.missing.join(", ")}.` : res && !res.ok ? "This capital does not buy 1 lot at this leverage." : "Calculating…"}</Empty></Card>
+          ) : (
+            <>
+              <div className="grid grid-cols-2 gap-2 md:grid-cols-3 2xl:grid-cols-6" data-testid="calc-summary">
+                <Tile testid="calc-lots" label="Lots per leg" value={n(res.lots, 0)} sub={`${res.btc.toFixed(3)} BTC on each of ${res.legs.length} legs`} cls="text-amber-300" />
+                <Tile label="Capital used" value={usd(res.capital_used)} sub={`${usd(res.capital_left)} left free`} />
+                <Tile label={sat ? "Net credit" : "Premium received"} value={usd(res.credit)} sub={`${pct(res.credit / res.capital, 2)} of the capital`} cls="text-teal-300" />
+                <Tile testid="calc-sl" label={sat ? "SL price (put + call − wings)" : "SL price (2× premium)"} value={sat ? usd(res.sl_price) : `${usd(res.legs[0].sl_price, 0)} · ${usd(res.legs[1].sl_price, 0)}`} sub={sat ? (res.sl_reachable ? "one SL for all four legs" : "above the wing width: never reached") : "put · call, each on its own"} />
+                {sat && res.sl_loss == null
+                  ? <Tile testid="calc-loss" label="Largest loss (beyond the far wing)" value={signedUsd(res.far_wing_loss)} sub={`${pct(res.far_wing_loss / res.capital)} · the SL cannot be reached`} cls="text-red-300" />
+                  : <Tile testid="calc-loss" label="Loss if SL is hit" value={signedUsd(sat ? res.sl_loss : res.worst)} cls="text-red-300"
+                      sub={sat ? `${pct(res.sl_loss / res.capital)} · far wing ${signedUsd(res.far_wing_loss, 0)}` : `both legs · put ${signedUsd(res.legs[0].sl_loss, 0)} · call ${signedUsd(res.legs[1].sl_loss, 0)}`} />}
+                <Tile testid="calc-target" label="Profit at target" value={signedUsd(res.best)} sub={`${pct(res.best / res.capital)} · hold to expiry`} cls="text-teal-300" />
+              </div>
+              {sat && !res.sl_reachable && <Note tone="slate">{res.sl_note}</Note>}
+              <Card title="Profit or loss by where BTC ends at expiry" testid="calc-chart-card"
+                sub="Move the pointer over the chart">
+                <Payoff res={res} />
+              </Card>
+              <Card title={sat ? "The four legs" : "The two legs"} pad={false} sub={`${res.leverage}x · Delta blocks $${n(res.margin_per_btc, 0)} per 1 BTC sold${sat ? ` · one SL for the whole trade${res.sl_reachable ? ` at $${n(res.sl_price, 0)}` : ""}` : ""}`}><LegsTable res={res} /></Card>
+              <Card title="If SL or target is hit" pad={false}><Scenarios res={res} /></Card>
+              <Expand label="How it is calculated" testid="calc-how">
+                <ul className="list-disc space-y-1 pl-5 text-[12px] leading-relaxed text-slate-400">
+                  <li>Capital that can be used = capital − capital kept free. {sat ? "All four legs get the same number of lots; the wings are paid in full." : "Half goes to each leg, with the same number of lots on both."} Lots are rounded down (1 lot = 0.001 BTC).</li>
+                  <li>A sold leg needs BTC price ÷ leverage for every 1 BTC, plus the fee for opening and closing. This matched the “Funds req.” on seven Delta order tickets of 4 Dec 2026 to the cent.</li>
+                  <li>{res.sl_note}</li>
+                  <li>{res.target_note}</li>
+                  {sat && <li>Not known from the tickets: whether Delta lowers the margin of the sold legs once the wings are bought. The calculator assumes it does not, so the lot count is on the safe side.</li>}
+                  <li>The SL loss includes 1% slippage and fees ({pct(res.fee_rate, 2)} of position value per side, capped at {pct(res.fee_cap)} of the premium, plus {pct(res.gst, 0)} GST). A fast move can fill a real stop worse.</li>
+                </ul>
+              </Expand>
+            </>
+          )}
+        </div>
       </div>
     </div>
   );

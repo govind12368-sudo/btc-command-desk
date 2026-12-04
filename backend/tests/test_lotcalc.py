@@ -1,73 +1,95 @@
-"""Capital & Lot Calculator (owner's spec, 1 Dec 2026). Both worked examples of the spec must reproduce exactly."""
+"""Capital & Lot Calculator, rebuilt 4 Dec 2026: every figure equals the owner's workbook sheet "Lot calculator"
+(Lot_and_capital_calculator_Option_Picks_Saturday_SL2x.xlsx: $4,000 capital, $400 kept free, 25x, BTC 50,900),
+and the margin rule reproduces the owner's seven Delta order tickets."""
 from datetime import date, datetime
 
 import lotcalc as lc
 
-D = date(2026, 11, 20)
-SAT = {"strategy": "saturday", "mode": "fixed", "capital": 4000, "leverage": 10, "price": 59105, "body_strike": 59200, "put_wing_strike": 57600, "call_wing_strike": 62000,
-       "put_mark": 895.25833012, "call_mark": 799.78765345, "put_wing_mark": 380.90279815, "call_wing_mark": 72.38057343}      # the journal's marks, Fri 20 Nov 2026 21:30 IST
-OP = {"strategy": "picks", "mode": "fixed", "capital": 4000, "leverage": 25, "price": 60951, "body_strike": 61000, "put_mark": 86.0252, "call_mark": 60.5135}   # journal, 22 Nov 2026 17:00
+D = date(2026, 12, 4)
+PICKS = {"strategy": "picks", "capital": 4000, "keep_free": 400, "leverage": 25, "price": 50900, "put": 100, "call": 100, "moves": [-0.003, -0.0015, -0.00075, 0, 0.00075, 0.0015, 0.003, 0.015]}
+SAT = {"strategy": "saturday", "capital": 4000, "keep_free": 400, "leverage": 25, "price": 50900, "put": 335, "call": 335, "put_wing": 25, "call_wing": 25,
+       "moves": [-0.06, -0.03, -0.02, -0.01, 0, 0.01, 0.02, 0.03, 0.06]}
+at = lambda o, move: next(p for p in o["curve"] if abs(p["move"] - move) < 1e-9)
 
 
-def test_saturday_worked_example():
+def test_option_picks_equals_the_workbook():
+    o = lc.calc(PICKS, D)
+    assert o["ok"] and (o["lots"], o["btc"], o["strike"]) == (878, 0.878, 51000)
+    assert (o["capital_used"], o["capital_left"], o["credit"], o["fees"]) == (3589.72, 410.28, 175.6, 14.5)
+    put, call = o["legs"]
+    assert (put["capital"], put["cash"], put["fees"], put["sl_price"], put["sl_loss"], put["target_price"], put["target_profit"]) == (1794.86, 87.8, 7.25, 200.0, -98.46, 0.0, 84.17)
+    assert call["sl_loss"] == put["sl_loss"] and call["lots"] == put["lots"]
+    assert {s["key"]: s["pnl"] for s in o["scenarios"]} == {"target": 168.35, "sl_put": -14.28, "sl_call": -14.28, "sl_both": -196.91}
+    assert o["breakeven"] == [50800.0, 51200.0]
+    # "Where BTC ends at 17:30": the same rows as the sheet
+    assert (at(o, -0.003)["btc"], at(o, -0.003)["put"], at(o, -0.003)["call"], at(o, -0.003)["pnl"]) == (50847.0, -55.43, 84.17, 28.74)
+    assert at(o, -0.0015)["pnl"] == 98.41 and at(o, 0.00075)["pnl"] == 133.38 and at(o, 0)["pnl"] == 168.35 and at(o, 0)["what"] == "Target on both legs"
+    assert at(o, 0.015)["pnl"] == -14.28 and at(o, 0.015)["sl"] and "SL on the call" in at(o, 0.015)["what"]      # beyond the SL the loss is the SL loss, not more
+    assert at(o, 0)["pct"] == round(168.35 / 4000, 5)
+    # the chart itself: 121 points, the strike in the middle, both SLs inside the picture
+    g = lc.calc({**PICKS, "moves": None}, D)["curve"]
+    assert len(g) == 121 and g[60]["btc"] == 51000 and g[60]["pnl"] == 168.35 and g[0]["sl"] and g[-1]["sl"] and not g[30]["sl"]
+
+
+def test_saturday_equals_the_workbook():
     o = lc.calc(SAT, D)
-    assert (o["btc"], o["lots"]) == (0.676, 676) and o["trade"] is True
-    assert o["warnings"] == [{"level": "amber", "text": "Size large vs typical wing liquidity – use limit orders"}]      # the spec's rule: above 0.5 BTC per leg
-    assert (o["credit_per_btc"], o["total"], o["stop_cost"], o["planned_loss"], o["max_loss"]) == (1220.28, 824.91, 1649.82, 824.91, 1067.89)
-    assert round(o["max_loss_pct"], 4) == 0.267 and o["notional"] == round(0.676 * 59105, 2)
-    assert [(l["leg"], l["side"], l["strike"], l["lots"]) for l in o["legs"]] == [("Put", "SELL", 59200, 676), ("Call", "SELL", 59200, 676), ("Put wing", "BUY", 57600, 676), ("Call wing", "BUY", 62000, 676)]
-    assert o["legs"][0]["fill"] == round(895.25833012 * 0.99, 2) and o["legs"][3]["fill"] == round(72.38057343 * 1.01, 2)      # sell 1% below, buy 1% above
-    assert "wings FIRST" in o["order_rule"]
+    assert o["ok"] and (o["lots"], o["strike"], o["put_wing_strike"], o["call_wing_strike"]) == (865, 51000, 48400, 53400)
+    assert [l["capital"] for l in o["legs"]] == [1771.53, 1771.53, 23.41, 23.41] and [l["cash"] for l in o["legs"]] == [289.77, 289.77, -21.62, -21.62]
+    assert (o["capital_used"], o["capital_left"], o["credit_per_btc"], o["credit"], o["fees"]) == (3589.88, 410.12, 620, 536.3, 24.35)
+    assert (o["sl_price"], o["sl_loss"], o["best"], o["far_wing_loss"]) == (1240.0, -571.38, 524.12, -1737.05)          # one stop for the whole trade
+    assert all(l["sl_price"] is None for l in o["legs"])                                                          # never a stop per leg: that is a different, untested strategy
+    assert [l["target_profit"] for l in o["legs"]] == [284.58, 284.58, -22.52, -22.52]
+    assert o["breakeven"] == [50380.0, 51620.0] and o["sl_zone"] == [49760.0, 52240.0]
+    rows = {m: at(o, m) for m in (-0.06, -0.03, -0.02, -0.01, 0, 0.01, 0.02, 0.03, 0.06)}
+    assert [rows[m]["cost"] for m in rows] == [2600, 1530, 1020, 510, 0, 510, 1020, 1530, 2400]
+    assert [rows[m]["pnl"] for m in rows] == [-571.38, -571.38, -370.35, 70.8, 524.12, 70.8, -370.35, -571.38, -571.38]
+    assert any("43% of the capital" in w["text"] and w["level"] == "amber" for w in o["warnings"])
+    assert any(w["level"] == "red" for w in lc.calc({**SAT, "keep_free": 0, "leverage": 50}, D)["warnings"])            # 50x: one bad Saturday is most of the pot
+    assert o["sl_reachable"] and [s["key"] for s in o["scenarios"]] == ["target", "sl", "far"]
+    g = lc.calc({**SAT, "moves": None}, D)["curve"]
+    assert len(g) == 141 and g[70]["pnl"] == 524.12 and g[0]["btc"] < 48400 and g[-1]["btc"] > 53400                    # the chart shows both wings
 
 
-def test_option_picks_worked_example():
-    o = lc.calc(OP, D)
-    assert (o["btc"], o["lots"], o["capital_per_leg"]) == (0.82, 820, 2000) and o["trade"] is True and o["warnings"] == []
-    assert (o["legs"][0]["fill"], o["legs"][1]["fill"]) == (85.1, 59.9) and o["total"] == 118.90
-    assert (o["put_stop"], o["call_stop"]) == (170.2, 119.8) and o["max_loss"] is None and o["max_loss_text"] == "Not capped (no wings)"
-    assert [(l["lots"], l["used"]) for l in o["legs"][2:]] == [(0, False), (0, False)]                                           # no bought legs
-    assert (o["planned_loss_put"], o["planned_loss_call"], o["planned_loss"]) == (69.78, 49.12, 118.90)
+def test_saturday_stop_above_the_wing_width_is_never_reached():
+    """Live premiums of 4 Dec 2026, 16:22 IST: net credit $1,744, so 2x = $3,489, but the wings are only $2,400 and $2,600 wide."""
+    o = lc.calc({"strategy": "saturday", "capital": 4000, "keep_free": 400, "leverage": 25, "price": 51310.2, "strike": 51400, "put_wing_strike": 48800, "call_wing_strike": 53800,
+                 "put": 1384.27, "call": 1305.97, "put_wing": 592.68, "call_wing": 353.2}, D)
+    assert o["ok"] and o["lots"] == 704 and not o["sl_reachable"] and o["sl_loss"] is None and "cannot be reached" in o["sl_note"]
+    assert [s["key"] for s in o["scenarios"]] == ["target", "far"] and not any(p["sl"] for p in o["curve"])
+    assert o["worst"] == o["far_wing_loss"] == min(p["pnl"] for p in o["curve"])                                         # the wings, not the stop, set the largest loss
 
 
-def test_size_rounds_down_and_other_capitals():
-    assert lc.size_btc(4000, 10, 59105) == 0.676 and lc.size_btc(1000, 10, 59105) == 0.169 and lc.size_btc(2000, 25, 60951) == 0.82
-    assert lc.size_btc(4000, 10, 40000) == 1.0 and lc.size_btc(3.5, 10, 70000) == 0.0 and lc.size_btc(0, 10, 59105) == 0.0
-    o = lc.calc({**SAT, "capital": 1000}, D)
-    assert (o["btc"], o["lots"], o["total"]) == (0.169, 169, round(1220.2793184385 * 0.169, 2))
-    o = lc.calc({**SAT, "mode": "compounded", "balance": 19716.61}, D)                # compounded: the size comes from the balance, not the capital
-    assert o["capital"] == 19716.61 and o["btc"] == lc.size_btc(19716.61, 10, 59105) == 3.335
-    assert any("wing liquidity" in w["text"] for w in o["warnings"])                  # above 0.5 BTC per leg
+def test_margin_rule_reproduces_the_delta_tickets():
+    """Funds req. on the owner's order tickets of 4 Dec 2026 = lots x 0.001 x (index / leverage + 2 x fee with GST)."""
+    for lev, index, prem, lots, funds in ((25, 50909.1, 170, 242, 495.71), (25, 50904.3, 170, 485, 993.37), (10, 50928.4, 177, 195, 995.45), (25, 50916.7, 196, 242, 495.78),
+                                          (25, 50922.1, 196, 485, 993.72), (10, 51103.4, 196, 194, 993.75), (10, 51138.4, 196, 97, 497.21)):
+        need = index / lev + 2 * min(0.0001 * index, 0.035 * prem) * 1.18
+        assert round(lots * 0.001 * need, 2) == funds
+    # the 50% button on $997.37 at 25x gave 242 lots per leg: the calculator gives the same
+    o = lc.calc({"strategy": "picks", "capital": 997.37, "keep_free": 0, "leverage": 25, "price": 50909.1, "put": 170, "call": 196}, D)
+    assert o["lots"] == 242 and o["capital_used"] <= 997.37
 
 
-def test_warnings():
-    texts = lambda o: [w["text"] for w in o["warnings"]]
-    assert "Above the backtested leverage – not tested" in texts(lc.calc({**SAT, "leverage": 15}, D)) and "Above the backtested leverage – not tested" not in texts(lc.calc({**OP, "leverage": 25}, D))
-    assert "Above the backtested leverage – not tested" in texts(lc.calc({**OP, "leverage": 30}, D))
-    o = lc.calc({**SAT, "capital": 3}, D)
-    assert o["trade"] is False and o["no_trade"] == "Capital too small for 1 lot" and o["lots"] == 0
-    o = lc.calc({**SAT, "put_wing_mark": 900, "call_wing_mark": 900}, D)
-    assert o["trade"] is False and "No credit – do not trade" in texts(o)
-    o = lc.calc({**OP, "put_mark": 19.9}, D)
-    assert o["trade"] is False and o["no_trade"] == "Skip today (put mark below $20)"
-    o = lc.calc({**OP, "put_bid": 77.0, "call_bid": 58.0}, D)                           # put bid 10.5% below its mark; call bid 4% below
-    assert texts(o) == ["Put: bid too far below mark – skip (under test)"] and o["trade"] is True
-    o = lc.calc({**SAT, "put_mark": None}, D)
-    assert o["trade"] is False and o["missing"] == ["the four mark prices"] and "total" not in o
+def test_lots_follow_capital_leverage_and_premium():
+    base = lc.calc(PICKS, D)
+    assert lc.calc({**PICKS, "capital": 8000, "keep_free": 800}, D)["lots"] in (2 * base["lots"], 2 * base["lots"] + 1)
+    assert lc.calc({**PICKS, "leverage": 10}, D)["lots"] < base["lots"] * 0.41
+    assert lc.calc({**PICKS, "keep_free": 0}, D)["lots"] > base["lots"] and lc.calc({**PICKS, "keep_free": 99999}, D)["keep_free"] == 4000
+    o = lc.calc({**PICKS, "put": 250, "call": 60}, D)
+    assert o["legs"][0]["lots"] == o["legs"][1]["lots"] and (o["legs"][0]["sl_price"], o["legs"][1]["sl_price"]) == (500, 120)      # SL follows the premium typed
+    assert lc.calc({**PICKS, "strike": 50800}, D)["strike"] == 50800                                                              # a live strike from Delta wins over the rounded one
 
 
-def test_fees_and_margin():
-    o = lc.calc(SAT, D)                                                                # after 11 Dec 2025: 0.01% of the BTC value, capped at 3.5% of the premium, + 18% GST
-    assert (o["fee_rate"], o["fee_cap"]) == (0.0001, 0.035)
-    per_leg = 0.0001 * 0.676 * 59105 * 1.18
-    cap_call_wing = 0.035 * (72.38057343 * 1.01) * 0.676 * 1.18
-    assert o["fees"]["entry"] == round(3 * per_leg + min(per_leg, cap_call_wing), 2) and o["fees"]["stop_max"] == round(4 * per_leg, 2)
+def test_missing_and_warnings():
+    o = lc.calc({"strategy": "picks", "capital": 4000, "leverage": 25}, D)
+    assert not o["ok"] and o["missing"] == ["the BTC price", "the put premium", "the call premium"] and o["curve"] == []
+    assert lc.calc({**SAT, "put_wing": ""}, D)["missing"] == ["the put wing premium"]
+    o = lc.calc({**PICKS, "capital": 50, "keep_free": 0, "leverage": 1}, D)
+    assert not o["ok"] and o["lots"] == 0 and o["warnings"][-1] == {"level": "red", "text": "Capital too small for 1 lot"}
+    assert any("skip today" in w["text"] for w in lc.calc({**PICKS, "put": 19.9}, D)["warnings"])
+    assert any("Put: best bid" in w["text"] for w in lc.calc({**PICKS, "put_bid": 89}, D)["warnings"]) and not lc.calc({**PICKS, "put_bid": 91}, D)["warnings"]
+    assert any("No net credit" in w["text"] for w in lc.calc({**SAT, "put_wing": 400, "call_wing": 400}, D)["warnings"])
     assert lc.fee_rates(date(2025, 12, 10)) == (0.00015, 0.05) and lc.fee_rates(date(2025, 12, 11)) == (0.0001, 0.035)
-    assert o["margin"] == {"required": None, "free_balance": None, "free_after": None}        # never computed here
-    o = lc.calc({**SAT, "margin_required": 1500, "free_balance": 4000}, D)
-    assert o["margin"]["free_after"] == 2500 and any("less than 2 ×" in w["text"] for w in o["warnings"])
-    o = lc.calc({**SAT, "margin_required": 1000, "free_balance": 4000}, D)
-    assert o["margin"]["free_after"] == 3000 and not any("less than 2 ×" in w["text"] for w in o["warnings"])
-    assert lc.calc({**SAT, "usd_inr": 89.5}, D)["usd_inr"] == 89.5 and lc.calc(SAT, D)["usd_inr"] is None
 
 
 def test_live_pick_and_dates():
@@ -76,10 +98,10 @@ def test_live_pick_and_dates():
         ch[f"P-{k}"] = {"k": float(k), "type": "P", "mark": pm, "bid": pm * 0.98}
         ch[f"C-{k}"] = {"k": float(k), "type": "C", "mark": cm, "bid": cm * 0.98}
     v = lc.pick_live("saturday", ch, 59105.0, 59120.0)
-    assert (v["body_strike"], v["put_wing_strike"], v["call_wing_strike"]) == (59200, 57600, 62000)    # nearest to the index, to index x 0.95 = 56,150 and to index x 1.05 = 62,060
-    assert (v["put_mark"], v["call_mark"], v["put_wing_mark"], v["call_wing_mark"], v["price"]) == (895.3, 799.8, 380.9, 72.4, 59105.0)
+    assert (v["strike"], v["put_wing_strike"], v["call_wing_strike"]) == (59200, 57600, 62000)    # nearest to the index, to index x 0.95 = 56,150 and to index x 1.05 = 62,060
+    assert (v["put"], v["call"], v["put_wing"], v["call_wing"], v["price"]) == (895.3, 799.8, 380.9, 72.4, 59105.0)
     v = lc.pick_live("picks", ch, 59105.0, 59080.0)
-    assert (v["body_strike"], v["price"], v["put_mark"]) == (59000, 59080.0, 800)
+    assert (v["strike"], v["price"], v["put"]) == (59000, 59105.0, 800)                           # strike by the futures price (the rule), margin on the index (Delta's ticket)
     assert lc.pick_live("saturday", {}, 59105.0, 59120.0) is None
     tue = datetime(2026, 12, 1, 16, 50, tzinfo=lc.IST)
     assert lc.next_saturday(tue) == date(2026, 12, 5) and lc.picks_day(tue) == date(2026, 12, 1)

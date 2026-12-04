@@ -1046,7 +1046,7 @@ async def lot_calculator_meta(u=Depends(admin_user)):
     """Capital & Lot Calculator (admin only): the fixed choices. The page only calculates; nothing here places an order."""
     rate, cap = lotcalc.fee_rates()
     return {"strategies": [{"key": k, "name": v, "default_leverage": lotcalc.DEFAULT_LEVERAGE[k]} for k, v in lotcalc.NAMES.items()], "leverages": lotcalc.LEVERAGES,
-            "fee_rate": rate, "fee_cap": cap, "gst": lotcalc.GST, "lot": lotcalc.LOT}
+            "fee_rate": rate, "fee_cap": cap, "gst": lotcalc.GST, "lot": lotcalc.LOT, "sl_mult": lotcalc.SL_MULT, "buffer": lotcalc.BUFFER}
 
 
 @api.post("/lot-calculator/calc")
@@ -1055,7 +1055,7 @@ async def lot_calculator_calc(body: dict, u=Depends(admin_user)):
 
 
 @api.get("/lot-calculator/live")
-async def lot_calculator_live(strategy: str = "saturday", u=Depends(admin_user)):
+async def lot_calculator_live(strategy: str = "picks", u=Depends(admin_user)):
     """Reference price, strikes, marks and best bids from Delta's public API (no keys, read-only)."""
     try:
         return await lotcalc.live(strategy)

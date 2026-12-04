@@ -1,65 +1,49 @@
-"""Capital & Lot Calculator (owner's spec, 1 Dec 2026; admin only).
+"""Capital & Lot Calculator (admin only). Rebuilt 4 Dec 2026 from the owner's workbook sheet "Lot calculator"
+(Lot_and_capital_calculator_Option_Picks_Saturday_SL2x.xlsx); tests/test_lotcalc.py checks this module against that sheet.
 
-Sizes one trade of Saturday SL 2x (iron fly, 4 legs) or Option Picks (short straddle, 2 legs) for a capital and a leverage, and shows
-lots, premium, stop level, planned loss, largest loss and a fee estimate. It only calculates: nothing here places an order or touches
-an account. Margin is NOT calculated here: Delta has no public API that returns the margin for a position before it is placed, so the
-owner types the figure from Delta's order ticket and the page only subtracts it from the free balance.
+It sizes one trade of Option Picks (sell the ATM put and call) or Saturday SL 2x (sell the ATM put and call, buy a put and a call
+about 5% away) for a capital, a capital to keep free, a leverage and the premium of each leg, and shows lots, capital per leg, the SL
+and the target by the strategy rule, what each outcome pays, and the profit or loss for every BTC price at expiry (the chart).
+It only calculates: nothing here places an order or touches an account.
 
-Rules (the same as the two journals):
-  size          BTC per leg = capital x leverage / reference price, rounded DOWN to 0.001 BTC (1 lot). Option Picks gives half the
-                capital to each leg.
-  fills         sell = mark - max($0.10, 1% of mark); buy = mark + max($0.10, 1% of mark).
-                Option Picks sell prices are rounded down to Delta's $0.10 tick, as in its journal (that is how $85.1 and $59.9 come out).
-  fees          per leg per side: min(rate x BTC x reference price, cap x premium of the leg), + 18% GST.
+Margin rule (read from seven of the owner's Delta order tickets on 4 Dec 2026, reproduced to the cent):
+    funds to SELL 1 BTC of an option = BTC index / leverage + the fee for opening and closing (with GST)
+    a bought option (the Saturday wings) is paid in full, plus the fee
+Not known from those tickets: whether Delta lowers the margin of the sold legs once the wings are bought. This module assumes it does
+not, so the Saturday lot count is on the safe side.
+
+Rules:
+  lots            Option Picks: half the usable capital on each leg, the same lots on both. Saturday: the same lots on all four legs.
+                  usable capital = (capital - capital to keep free) x (1 - 0.2% buffer); lots are rounded DOWN (1 lot = 0.001 BTC).
+  fee             per leg per side, per 1 BTC: min(rate x BTC index, cap x premium), + 18% GST.
+  SL              Option Picks: each leg on its own, bought back at 2x its sell price (+1% slippage).
+                  Saturday: ONE stop for the whole trade: close all four legs when put + call - wings costs 2x the net credit.
+  target          no early exit in either rule: hold to expiry, every sold leg ends at $0 and the premium is kept.
 """
 import math
+import time
 from datetime import date, datetime, timedelta, timezone
-from decimal import Decimal, ROUND_DOWN
 
 IST = timezone(timedelta(hours=5, minutes=30))
 LOT = 0.001
 GST = 0.18
+BUFFER = 0.002            # Delta's own 50% / 100% buttons leave about this much unused
+SL_MULT = 2.0             # both strategies stop at 2x (the premium of the leg / the net credit)
+SL_SLIP = 0.01            # the stop is filled 1% worse, as in the backtests
+STRIKE_STEP = 200.0       # used only when no live strike is given
 DEFAULT_LEVERAGE = {"saturday": 10, "picks": 25}
 LEVERAGES = [1, 2, 3, 5, 10, 15, 20, 25]
 NAMES = {"saturday": "Saturday SL 2x", "picks": "Option Picks"}
 PUT_MIN = 20.0            # Option Picks: no trade when the put's mark is below this
 WING_PCT = 0.05           # Saturday: wings nearest to 5% below / above the index
-BIG_SIZE = 0.5            # Saturday: above this size the wings are usually thinner than the order
-BID_GAP = 0.10            # Option Picks price check (under test): bid more than 10% below the mark
+BID_GAP = 0.10            # price check (under test): bid more than 10% below the mark
+LIVE_TTL = 10.0           # seconds a live answer is reused, so the page cannot hammer Delta
+_LIVE = {}
 
 
 def fee_rates(day=None):
     day = day or datetime.now(IST).date()
     return (0.00015, 0.05) if day < date(2025, 12, 11) else (0.0001, 0.035)
-
-
-def size_btc(capital, leverage, price):
-    """ROUNDDOWN(capital x leverage / price, 3). Decimal, so 0.676 never comes out as 0.675 through float error."""
-    if not (capital > 0 and leverage > 0 and price > 0):
-        return 0.0
-    return float((Decimal(str(capital)) * Decimal(str(leverage)) / Decimal(str(price))).quantize(Decimal("0.001"), rounding=ROUND_DOWN))
-
-
-def lots(btc):
-    return int(round(btc / LOT))
-
-
-def slip(mark):
-    return max(0.10, 0.01 * mark)
-
-
-def sell_price(mark, tick=False):
-    p = max(mark - slip(mark), 0.0)
-    return math.floor(p * 10 + 1e-7) / 10 if tick else p
-
-
-def buy_price(mark):
-    return mark + slip(mark)
-
-
-def fee(btc, ref, premium_per_btc, rates):
-    rate, cap = rates
-    return min(rate * btc * ref, cap * max(premium_per_btc, 0.0) * btc) * (1 + GST)
 
 
 def _num(v):
@@ -70,111 +54,167 @@ def _num(v):
         return None
 
 
+def _strike(x):
+    return math.floor(x / STRIKE_STEP + 0.5) * STRIKE_STEP          # half up, as MROUND in the workbook
+
+
+def _lots(capital, need_per_btc):
+    """Whole lots that fit, rounded down."""
+    return int(math.floor(capital / need_per_btc / LOT + 1e-9)) if capital > 0 and need_per_btc > 0 else 0
+
+
+def _moves(inp, span, n):
+    """BTC moves from the strike for the chart; a caller can ask for its own list (the tests and the workbook rows do)."""
+    own = inp.get("moves")
+    if isinstance(own, (list, tuple)) and own:
+        return [float(m) for m in own][:400]
+    return [span * i / n for i in range(-n, n + 1)]
+
+
+def _money(d):
+    return {k: (round(v, 2) if isinstance(v, float) else v) for k, v in d.items()}
+
+
 def calc(inp, day=None):
-    strategy = inp.get("strategy") if inp.get("strategy") in NAMES else "saturday"
-    mode = "compounded" if inp.get("mode") == "compounded" else "fixed"
+    strategy = inp.get("strategy") if inp.get("strategy") in NAMES else "picks"
+    capital = max(_num(inp.get("capital")) or 0.0, 0.0)
+    keep = min(max(_num(inp.get("keep_free")) or 0.0, 0.0), capital)
     lev = _num(inp.get("leverage")) or DEFAULT_LEVERAGE[strategy]
-    capital = _num(inp.get("balance") if mode == "compounded" else inp.get("capital")) or 0.0
     price = _num(inp.get("price")) or 0.0
-    rates = fee_rates(day)
+    rate, cap = fee_rates(day)
+    fee1 = lambda px: min(rate * price, cap * max(px, 0.0)) * (1 + GST)         # one side, per 1 BTC
     warn, missing = [], []
-    out = {"strategy": strategy, "name": NAMES[strategy], "mode": mode, "capital": capital, "leverage": lev, "price": price, "default_leverage": DEFAULT_LEVERAGE[strategy],
-           "fee_rate": rates[0], "fee_cap": rates[1], "trade": False, "warnings": warn, "legs": [], "missing": missing,
-           "price_label": "Delta BTC index at Friday 21:30 IST" if strategy == "saturday" else "Delta BTC futures at 17:00 IST"}
-    if lev > DEFAULT_LEVERAGE[strategy]:
-        warn.append({"level": "red", "text": "Above the backtested leverage – not tested"})
+    out = {"strategy": strategy, "name": NAMES[strategy], "capital": capital, "keep_free": keep, "leverage": lev, "price": price, "fee_rate": rate, "fee_cap": cap, "gst": GST,
+           "sl_mult": SL_MULT, "ok": False, "warnings": warn, "missing": missing, "legs": [], "scenarios": [], "curve": []}
     if capital <= 0:
-        missing.append("the current account balance" if mode == "compounded" else "the capital")
+        missing.append("the capital")
     if price <= 0:
-        missing.append("the BTC reference price")
-    share = capital / 2 if strategy == "picks" else capital
-    btc = size_btc(share, lev, price)
-    out.update(btc=btc, lots=lots(btc), capital_per_leg=share, notional=round(btc * price, 2))
-    if capital > 0 and price > 0 and btc <= 0:
+        missing.append("the BTC price")
+    if not lev or lev <= 0:
+        missing.append("the leverage")
+    names = [("put", "the put premium"), ("call", "the call premium")] + ([("put_wing", "the put wing premium"), ("call_wing", "the call wing premium")] if strategy == "saturday" else [])
+    prem = {k: _num(inp.get(k)) for k, _ in names}
+    missing += [label for k, label in names if prem[k] is None or prem[k] <= 0]
+    if missing:
+        return out
+    usable = (capital - keep) * (1 - BUFFER)
+    k = _num(inp.get("strike")) or _strike(price)
+    margin = price / lev
+    out.update(strike=k, margin_per_btc=round(margin, 2), usable=round(usable, 2))
+    (_saturday if strategy == "saturday" else _picks)(inp, out, prem, usable, k, margin, fee1, warn)
+    if out["lots"] <= 0:
         warn.append({"level": "red", "text": "Capital too small for 1 lot"})
-        out["no_trade"] = "Capital too small for 1 lot"
-    (saturday if strategy == "saturday" else picks)(inp, out, btc, price, rates, warn, missing)
-    # margin: typed from Delta's order ticket, never computed here
-    req, free = _num(inp.get("margin_required")), _num(inp.get("free_balance"))
-    m = {"required": req, "free_balance": free, "free_after": None}
-    if req is not None and free is not None:
-        m["free_after"] = round(free - req, 2)
-        if free - req < 2 * req:
-            warn.append({"level": "red", "text": "Free margin after entry is less than 2 × the required margin"})
-    out["margin"] = m
-    rate = _num(inp.get("usd_inr"))
-    out["usd_inr"] = rate if rate and rate > 0 else None
-    out["trade"] = bool(btc > 0 and not missing and not out.get("no_trade"))
+        return out
+    out["ok"] = True
+    out["capital_left"] = round(capital - out["capital_used"], 2)
+    for sc in out["scenarios"]:
+        sc["pct"] = sc["pnl"] / capital
+    for p in out["curve"]:
+        p["pct"] = round(p["pnl"] / capital, 5)
     return out
 
 
-def _row(leg, side, strike, mark, fill, btc, used=True):
-    return {"leg": leg, "side": side, "strike": strike, "mark": mark, "fill": round(fill, 2) if fill is not None else None, "btc": btc if used else 0.0,
-            "lots": lots(btc) if used else 0, "value": round(fill * btc, 2) if (used and fill is not None) else None, "used": used}
+def _picks(inp, out, prem, usable, k, margin, fee1, warn):
+    p, c = prem["put"], prem["call"]
+    need = {"put": margin + 2 * fee1(p), "call": margin + 2 * fee1(c)}
+    lots = min(_lots(usable / 2, need["put"]), _lots(usable / 2, need["call"]))
+    q = lots * LOT
+    legs = []
+    for key, label, px in (("put", "Sell ATM put", p), ("call", "Sell ATM call", c)):
+        sl = SL_MULT * px
+        legs.append({"key": key, "label": label, "side": "SELL", "strike": k, "premium": px, "lots": lots, "btc": round(q, 3), "capital": q * need[key], "cash": q * px,
+                     "fees": q * 2 * fee1(px), "sl_price": sl, "sl_loss": -q * (sl * (1 + SL_SLIP) - px) - q * (fee1(px) + fee1(sl)), "target_price": 0.0, "target_profit": q * px - q * fee1(px)})
+    put, call = legs                                            # unrounded here, so the totals agree with the workbook to the cent
+    out.update(lots=lots, btc=round(q, 3), legs=[_money(l) for l in legs], capital_used=round(put["capital"] + call["capital"], 2), credit_per_btc=round(p + c, 2), credit=round(q * (p + c), 2),
+               fees=round(put["fees"] + call["fees"], 2), notional=round(2 * q * out["price"], 2), sl_note="Each leg has its own SL: buy that leg back when its price reaches 2× the price it was sold at. The other leg stays open.",
+               target_note="No early exit: hold to the 17:30 IST expiry. Each sold leg ends at $0 and its premium is kept.",
+               breakeven=[round(k - (p + c), 2), round(k + (p + c), 2)], best=round(put["target_profit"] + call["target_profit"], 2), worst=round(put["sl_loss"] + call["sl_loss"], 2))
+    out["scenarios"] = [
+        {"key": "target", "label": "Target on both legs", "note": "BTC ends at the strike: both legs expire at $0", "pnl": out["best"], "tone": "good"},
+        {"key": "sl_put", "label": "SL on the put, target on the call", "note": "BTC falls: the put is bought back at its SL, the call expires at $0", "pnl": round(put["sl_loss"] + call["target_profit"], 2), "tone": "bad"},
+        {"key": "sl_call", "label": "SL on the call, target on the put", "note": "BTC rises: the call is bought back at its SL, the put expires at $0", "pnl": round(call["sl_loss"] + put["target_profit"], 2), "tone": "bad"},
+        {"key": "sl_both", "label": "SL on both legs", "note": "BTC swings both ways before expiry: the worst case by rule", "pnl": out["worst"], "tone": "bad"}]
+
+    def leg_at(leg, px, intrinsic):
+        if intrinsic >= leg["sl_price"]:
+            return leg["sl_loss"], True
+        return q * (px - intrinsic) - q * (fee1(px) + fee1(intrinsic)), False
+
+    def point(move):
+        s = k * (1 + move)
+        pv, ps = leg_at(put, p, max(k - s, 0.0))
+        cv, cs = leg_at(call, c, max(s - k, 0.0))
+        what = "SL on the put, call expires at $0" if ps else "SL on the call, put expires at $0" if cs else "Target on both legs" if abs(s - k) < 1e-9 else \
+            f"No SL: the put ends worth ${k - s:,.0f}" if s < k else f"No SL: the call ends worth ${s - k:,.0f}"
+        return {"move": round(move, 6), "btc": round(s, 2), "pnl": round(pv + cv, 2), "put": round(pv, 2), "call": round(cv, 2), "what": what, "sl": bool(ps or cs)}
+
+    # the chart reaches a little past the further SL, so both stops are always in view
+    out["curve"] = [point(m) for m in _moves(inp, min(max(1.6 * SL_MULT * max(p, c) / k, 0.004), 0.06), 60)]
+    if p < PUT_MIN:
+        warn.append({"level": "red", "text": f"Rule: skip today, the put is under ${PUT_MIN:.0f}"})
+    _bid_check(inp, {"put": p, "call": c}, warn)
 
 
-def saturday(inp, out, btc, index, rates, warn, missing):
-    body, pw, cw = _num(inp.get("body_strike")), _num(inp.get("put_wing_strike")), _num(inp.get("call_wing_strike"))
-    marks = [_num(inp.get(k)) for k in ("put_mark", "call_mark", "put_wing_mark", "call_wing_mark")]
-    out["targets"] = {"body": index, "put_wing": index * (1 - WING_PCT), "call_wing": index * (1 + WING_PCT)} if index > 0 else None
-    if None in (body, pw, cw):
-        missing.append("the three strikes")
-    if any(m is None or m < 0 for m in marks):
-        missing.append("the four mark prices")
-    f = [None if m is None else (sell_price(m) if i < 2 else buy_price(m)) for i, m in enumerate(marks)]
-    out["legs"] = [_row("Put", "SELL", body, marks[0], f[0], btc), _row("Call", "SELL", body, marks[1], f[1], btc),
-                   _row("Put wing", "BUY", pw, marks[2], f[2], btc), _row("Call wing", "BUY", cw, marks[3], f[3], btc)]
-    out["order_rule"] = "Buy both wings FIRST, then sell the body. Never sell the body without the wings."
-    out["stop_rule"] = "Close ALL FOUR legs when the cost to buy back the whole position reaches 2 × the total credit."
-    if missing:
-        return
-    credit = f[0] + f[1] - f[2] - f[3]
-    total = credit * btc
-    out.update(credit_per_btc=round(credit, 2), total=round(total, 2), total_label="Total credit", stop_cost=round(2 * total, 2), planned_loss=round(total, 2))
-    if credit <= 0:
-        warn.append({"level": "red", "text": "No credit – do not trade"})
-        out["no_trade"] = "No credit – do not trade"
-        return
-    width = max(body - pw, cw - body)
-    out["max_loss"] = round((width - credit) * btc, 2)
-    out["max_loss_pct"] = out["max_loss"] / out["capital"] if out["capital"] else None
-    if btc > BIG_SIZE:
-        warn.append({"level": "amber", "text": "Size large vs typical wing liquidity – use limit orders"})
-    entry = sum(fee(btc, index, p, rates) for p in f)
-    # a stop buys the body back and sells the wings; each leg's fee is at most rate x BTC x index
-    out["fees"] = {"entry": round(entry, 2), "stop_max": round(4 * rates[0] * btc * index * (1 + GST), 2), "settle_max": round(rates[0] * btc * index * (1 + GST), 2),
-                   "settle_note": "At settlement only a leg that ends in the money pays a fee (one body leg, unless BTC ends beyond a wing)."}
+def _saturday(inp, out, prem, usable, k, margin, fee1, warn):
+    p, c, wp, wc = prem["put"], prem["call"], prem["put_wing"], prem["call_wing"]
+    price = out["price"]
+    kp = _num(inp.get("put_wing_strike")) or _strike(price * (1 - WING_PCT))
+    kc = _num(inp.get("call_wing_strike")) or _strike(price * (1 + WING_PCT))
+    need = {"put": margin + 2 * fee1(p), "call": margin + 2 * fee1(c), "call_wing": wc + 2 * fee1(wc), "put_wing": wp + 2 * fee1(wp)}
+    lots = _lots(usable, sum(need.values()))
+    q = lots * LOT
+    legs = []
+    for key, label, side, strike, px in (("put", "Sell ATM put", "SELL", k, p), ("call", "Sell ATM call", "SELL", k, c), ("call_wing", "Buy call wing", "BUY", kc, wc), ("put_wing", "Buy put wing", "BUY", kp, wp)):
+        sign = 1 if side == "SELL" else -1
+        legs.append(_money({"key": key, "label": label, "side": side, "strike": strike, "premium": px, "lots": lots, "btc": round(q, 3), "capital": q * need[key], "cash": sign * q * px, "fees": q * 2 * fee1(px),
+                            "sl_price": None, "sl_loss": None, "target_price": 0.0, "target_profit": sign * q * px - q * fee1(px)}))
+    g = p + c - wp - wc                                           # net credit per 1 BTC
+    credit = q * g
+    fees = sum(q * 2 * fee1(x) for x in (p, c, wc, wp))
+    sl_price = SL_MULT * g
+    sl_loss = -credit * (SL_MULT * (1 + SL_SLIP) - 1) - fees
+    best = credit - fees / 2
+    wing = max(k - kp, kc - k)
+    far = -((wing - g) * q + fees)
+    out.update(lots=lots, btc=round(q, 3), legs=legs, put_wing_strike=kp, call_wing_strike=kc, capital_used=round(sum(l["capital"] for l in legs), 2), credit_per_btc=round(g, 2), credit=round(credit, 2), fees=round(fees, 2),
+               notional=round(2 * q * price, 2), sl_price=round(sl_price, 2), sl_loss=round(sl_loss, 2),
+               sl_note="One SL for the whole trade, not one per leg: add the prices of the sold put and call, take away the two wings. When that reaches the SL price, close all four legs.",
+               target_note="No early exit: hold to the Saturday 17:30 IST expiry. The most it can make is the net credit, when BTC ends at the ATM strike.",
+               breakeven=[round(k - g, 2), round(k + g, 2)], sl_zone=[round(k - sl_price, 2), round(k + sl_price, 2)], best=round(best, 2), worst=round(far, 2), far_wing_loss=round(far, 2))
+    if g <= 0:
+        warn.append({"level": "red", "text": "No net credit: the wings cost more than the sold legs bring in"})
+    # the four legs can never cost more to close than the wing is wide: an SL price above that is never reached
+    reach = g > 0 and sl_price < wing
+    out["sl_reachable"] = reach
+    out["scenarios"] = [{"key": "target", "label": "Target: BTC ends at the ATM strike", "note": "All four legs expire at $0: the most this trade can make", "pnl": round(best, 2), "tone": "good"}]
+    if reach:
+        out["scenarios"].append({"key": "sl", "label": "SL is hit: all four legs are closed", "note": "One net credit lost, plus slippage and fees. A fast move can make it larger", "pnl": round(sl_loss, 2), "tone": "bad"})
+    else:
+        out["sl_loss"] = None
+        out["sl_note"] = (f"With these premiums the SL cannot be reached: 2× the net credit is ${sl_price:,.0f} per BTC, but the four legs can never cost more than the wing is wide (${wing:,.0f}). "
+                          "The wings cap the loss before the stop.")
+    out["scenarios"].append({"key": "far", "label": "BTC ends beyond the far wing" + (", SL missed" if reach else ""), "note": "The most one Saturday can lose", "pnl": round(far, 2), "tone": "bad"})
+    def point(move):
+        s = k * (1 + move)
+        fv = max(k - s, 0.0) + max(s - k, 0.0) - max(s - kc, 0.0) - max(kp - s, 0.0)        # cost to close per 1 BTC at expiry
+        hit = g > 0 and fv >= sl_price
+        pnl = sl_loss if hit else (g - fv) * q - fees / 2 - (fees / 2 if fv > 0 else 0.0)
+        what = "SL: the cost to close passed the SL price" if hit else "Target: all four legs expire at $0" if fv == 0 else "No SL: held to expiry with a profit" if fv < g else \
+            "No SL: beyond the wing, the loss is capped" if (s <= kp or s >= kc) else "No SL: held to expiry with a loss"
+        return {"move": round(move, 6), "btc": round(s, 2), "pnl": round(pnl, 2), "cost": round(fv, 2), "what": what, "sl": bool(hit)}
+
+    out["curve"] = [point(m) for m in _moves(inp, min(max(1.3 * wing / k, 0.03), 0.15), 70)]
+    cap = out["capital"]
+    if cap > 0 and -far / cap >= 0.4:
+        warn.append({"level": "red" if -far / cap >= 0.75 else "amber", "text": f"One Saturday beyond the far wing would cost {-far / cap:.0%} of the capital"})
+    _bid_check(inp, {"put": p, "call": c}, warn)
 
 
-def picks(inp, out, btc, fut, rates, warn, missing):
-    strike = _num(inp.get("body_strike"))
-    pm, cm = _num(inp.get("put_mark")), _num(inp.get("call_mark"))
-    out["targets"] = {"body": fut} if fut > 0 else None
-    if strike is None:
-        missing.append("the strike")
-    if pm is None or cm is None or pm < 0 or cm < 0:
-        missing.append("the put and call mark prices")
-    ps = sell_price(pm, tick=True) if pm is not None else None
-    cs = sell_price(cm, tick=True) if cm is not None else None
-    out["legs"] = [_row("Put", "SELL", strike, pm, ps, btc), _row("Call", "SELL", strike, cm, cs, btc),
-                   _row("Put wing", "BUY", None, None, None, btc, used=False), _row("Call wing", "BUY", None, None, None, btc, used=False)]
-    out["stop_rule"] = "Each leg on its own: buy that leg back when its 1-minute mark reaches 2 × its sell price. The other leg stays open."
-    out["max_loss"] = None
-    out["max_loss_text"] = "Not capped (no wings)"
-    if pm is not None and pm < PUT_MIN:
-        warn.append({"level": "red", "text": "Skip today (put mark below $20)"})
-        out["no_trade"] = "Skip today (put mark below $20)"
-    for name, mark, bid in (("Put", pm, _num(inp.get("put_bid"))), ("Call", cm, _num(inp.get("call_bid")))):
-        if mark and bid is not None and bid < mark * (1 - BID_GAP):
-            warn.append({"level": "amber", "text": f"{name}: bid too far below mark – skip (under test)"})
-    if missing:
-        return
-    total = (ps + cs) * btc
-    out.update(credit_per_btc=round(ps + cs, 2), total=round(total, 2), total_label="Premium collected", put_stop=round(2 * ps, 2), call_stop=round(2 * cs, 2),
-               planned_loss_put=round(ps * btc, 2), planned_loss_call=round(cs * btc, 2), planned_loss=round(total, 2))
-    entry = fee(btc, fut, ps, rates) + fee(btc, fut, cs, rates)
-    out["fees"] = {"entry": round(entry, 2), "stop_put": round(fee(btc, fut, buy_price(2 * ps), rates), 2), "stop_call": round(fee(btc, fut, buy_price(2 * cs), rates), 2),
-                   "settle_max": round(rates[0] * btc * fut * (1 + GST), 2), "settle_note": "At settlement only the leg that ends in the money pays a fee."}
+def _bid_check(inp, marks, warn):
+    for key, name in (("put", "Put"), ("call", "Call")):
+        bid = _num(inp.get(f"{key}_bid"))
+        if bid is not None and marks[key] and bid < marks[key] * (1 - BID_GAP):
+            warn.append({"level": "amber", "text": f"{name}: best bid is more than 10% under the premium typed (price check, under test)"})
 
 
 # ---------------------------------------------------------------- live values from Delta's public API (no keys)
@@ -215,32 +255,40 @@ def pick_live(strategy, chain, index, fut):
         pw, cw = nearest(chain, "P", index * (1 - WING_PCT)), nearest(chain, "C", index * (1 + WING_PCT))
         if not pw or not cw:
             return None
-        return {"price": index, "body_strike": body, "put_wing_strike": pw["k"], "call_wing_strike": cw["k"], "put_mark": p["mark"], "call_mark": c["mark"],
-                "put_wing_mark": pw["mark"], "call_wing_mark": cw["mark"], "put_bid": p.get("bid"), "call_bid": c.get("bid")}
+        return {"price": index, "strike": body, "put_wing_strike": pw["k"], "call_wing_strike": cw["k"], "put": p["mark"], "call": c["mark"],
+                "put_wing": pw["mark"], "call_wing": cw["mark"], "put_bid": p.get("bid"), "call_bid": c.get("bid")}
     both = sorted({c["k"] for c in chain.values() if c["type"] == "P" and c.get("mark") is not None} & {c["k"] for c in chain.values() if c["type"] == "C" and c.get("mark") is not None})
     if not both or not fut:
         return None
     k = min(both, key=lambda s: (abs(s - fut), s))
     p, c = next(x for x in chain.values() if x["type"] == "P" and x["k"] == k), next(x for x in chain.values() if x["type"] == "C" and x["k"] == k)
-    return {"price": fut, "body_strike": k, "put_mark": p["mark"], "call_mark": c["mark"], "put_bid": p.get("bid"), "call_bid": c.get("bid")}
+    # the strike is the one nearest the futures price (the Option Picks rule); the margin is on the index (Delta's order ticket)
+    return {"price": index or fut, "strike": k, "put": p["mark"], "call": c["mark"], "put_bid": p.get("bid"), "call_bid": c.get("bid")}
 
 
 async def live(strategy):
+    """BTC index, strikes, marks and best bids from Delta's public API (no keys, read-only). Reused for a few seconds."""
+    strategy = strategy if strategy in NAMES else "picks"
+    hit = _LIVE.get(strategy)
+    if hit and time.monotonic() - hit[0] < LIVE_TTL:
+        return hit[1]
+    out = await _live(strategy)
+    _LIVE[strategy] = (time.monotonic(), out)
+    return out
+
+
+async def _live(strategy):
     import optpicks as op
-    strategy = strategy if strategy in NAMES else "saturday"
     now = datetime.now(IST)
     d = next_saturday(now) if strategy == "saturday" else picks_day(now)
     t = (await op._json("/v2/tickers/BTCUSD")).get("result") or {}
     index, fut = _num(t.get("spot_price")), _num(t.get("close")) or _num(t.get("mark_price"))
     chain = await op.chain(d)
     vals = pick_live(strategy, chain, index, fut)
-    base = {"strategy": strategy, "expiry": d.isoformat(), "fetched_ist": now.strftime("%Y-%m-%d %H:%M:%S"), "index": index, "futures": fut, "strikes_listed": len(chain)}
+    base = {"strategy": strategy, "expiry": d.isoformat(), "expiry_label": d.strftime("%a %-d %b %Y"), "fetched_ist": now.strftime("%H:%M:%S"), "index": index, "futures": fut, "strikes_listed": len(chain)}
     if not vals:
-        return {**base, "ok": False, "price": index if strategy == "saturday" else fut,
-                "note": f"Delta has not listed the options for {d.strftime('%a %-d %b %Y')} yet. The BTC price is filled in; type the strikes and marks when they are listed."}
+        return {**base, "ok": False, "price": index or fut, "note": f"Delta has not listed the options for {d.strftime('%a %-d %b')} yet. The BTC price is live; type the premiums."}
     entry = datetime(d.year, d.month, d.day, 17, 0, tzinfo=IST) - (timedelta(hours=19, minutes=30) if strategy == "saturday" else timedelta(0))
     early = (entry - now).total_seconds() / 3600
-    when = "Friday 21:30 IST" if strategy == "saturday" else "the close of the 17:00 IST minute"
-    return {**base, "ok": True, **vals, "hours_to_entry": round(early, 2),
-            "note": f"Live from Delta at {now.strftime('%H:%M:%S')} IST for the expiry on {d.strftime('%a %-d %b %Y')}. The trade is entered at {when}: fetch again then."
-            + (f" That is about {early:.0f} hours away, so the premium shown now is larger than it will be at the entry." if early >= 1 else "")}
+    return {**base, "ok": True, **vals, "hours_to_entry": round(early, 2), "entry_label": "Friday 21:30 IST" if strategy == "saturday" else "17:00 IST",
+            "note": (f"Entry is about {early:.0f} h away: premiums now are higher than they will be at the entry." if early >= 1 else "")}
