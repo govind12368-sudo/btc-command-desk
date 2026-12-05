@@ -1,6 +1,8 @@
 import React, { useMemo, useState } from "react";
 import { useFetch } from "@/hooks/useFetch";
-import { Card, PageHead, Empty, RuleCard, usePaged } from "@/components/desk/ui";
+import { useSearchParams } from "react-router-dom";
+import { Card, PageHead, Empty, RuleCard, usePaged, Tabs } from "@/components/desk/ui";
+import SaturdayPaper from "@/pages/SaturdayPaper";
 import { Btn } from "@/components/desk/forms";
 import { n, signedUsd } from "@/lib/fmt";
 import { LineChart, VIZ } from "@/components/desk/charts";
@@ -137,14 +139,26 @@ function Journal({ trades, viewer }) {
 
 export default function SaturdaySL2x() {
   const { data: d, error } = useFetch("/saturday-sl2x");
+  const [params, setParams] = useSearchParams();
+  const tab = params.get("tab") === "paper" ? "paper" : "backtest";
   if (error && !d) return <Empty>Could not load this page: {error}</Empty>;
   if (!d) return <Empty>Loading…</Empty>;
   const viewer = !!d.viewer;
   const s = d.stats;
+  // Paper trading sits under this page as an admin-only tab (owner, 5 Dec 2026). Users see the backtest page only, as before.
+  const tabs = !viewer && <Tabs testid="sat-tabs" value={tab} onChange={(k) => setParams(k === "paper" ? { tab: "paper" } : {}, { replace: true })} items={[["backtest", "Backtest"], ["paper", "Paper trading"]]} />;
+  if (!viewer && tab === "paper") {
+    return (
+      <div className="space-y-4" data-testid="saturday-sl2x">
+        <PageHead title={d.name} sub="Paper trading · live on Delta's prices · paper only, no orders are placed" right={tabs} />
+        <SaturdayPaper embedded />
+      </div>
+    );
+  }
   if (!s?.trades) return <Empty>No trades to show yet.</Empty>;
   return (
     <div className="space-y-4" data-testid="saturday-sl2x">
-      <PageHead title={d.name} sub={`${d.size_label} · backtest ${dmy(d.first_day)} → ${dmy(d.last_day)}`} />
+      <PageHead title={d.name} sub={`${d.size_label} · backtest ${dmy(d.first_day)} → ${dmy(d.last_day)}`} right={tabs || undefined} />
       <Totals s={s} viewer={viewer} />
       {d.curve?.length > 1 && (
         <Card title="Capital after each trade" sub={`From ${usd0(d.capital)}, the same size every trade`}>

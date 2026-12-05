@@ -88,7 +88,7 @@ function Settings({ s, onSaved }) {
   );
 }
 
-export default function SaturdayPaper() {
+export default function SaturdayPaper({ embedded = false }) {
   const { data, error, reload } = useFetch("/satpaper", 60000, { topic: null });
   const [d, setD] = useState(null);
   useEffect(() => { if (data) setD(data); }, [data]);
@@ -98,8 +98,15 @@ export default function SaturdayPaper() {
   const h = Math.max(0, d.hours_to_next);
   return (
     <div className="space-y-3" data-testid="saturday-paper">
-      <PageHead title="Saturday SL 2x · Paper trading" sub={`Live on Delta's prices with the backtest's own rule · paper only, no orders are placed · next entry ${d.next_entry} (in ${Math.floor(h / 24) ? `${Math.floor(h / 24)} d ` : ""}${Math.floor(h % 24)} h)`}
-        right={<Btn tone="ghost" onClick={reload}>Refresh</Btn>} />
+      {embedded ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[12.5px] text-slate-400" data-testid="sp-next">
+          <span>Next entry <span className="text-slate-200">{d.next_entry}</span> (in {Math.floor(h / 24) ? `${Math.floor(h / 24)} d ` : ""}{Math.floor(h % 24)} h) · the backtest's own rule on Delta's live prices</span>
+          <Btn tone="ghost" onClick={reload}>Refresh</Btn>
+        </div>
+      ) : (
+        <PageHead title="Saturday SL 2x · Paper trading" sub={`Live on Delta's prices with the backtest's own rule · paper only, no orders are placed · next entry ${d.next_entry} (in ${Math.floor(h / 24) ? `${Math.floor(h / 24)} d ` : ""}${Math.floor(h % 24)} h)`}
+          right={<Btn tone="ghost" onClick={reload}>Refresh</Btn>} />
+      )}
       {!d.settings.enabled && <Note tone="amber">Paper trading is paused: no new trade opens on Friday until you switch it on.</Note>}
       <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_340px]">
         <div className="min-w-0 space-y-3">
