@@ -177,14 +177,48 @@ function Scenarios({ res }) {
   );
 }
 
-/** Temporary (owner, 4 Dec 2026): his open Saturday trade on the same chart until it expires. The server stops sending it after the expiry. */
-function OpenTrade({ t }) {
+/** Type the real fills over the rule's legs (the site reads no account). Saved for this Saturday only. */
+function FillsForm({ t, onSaved }) {
+  const blank = () => ({ lots: String(t.lots), capital: String(t.capital), legs: Object.fromEntries(t.legs.map((l) => [l.key, { strike: String(l.strike), entry: String(l.entry) }])) });
+  const [v, setV] = useState(blank);
+  const [msg, setMsg] = useState(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { setV(blank()); }, [t.expiry, t.source]); // eslint-disable-line react-hooks/exhaustive-deps
+  const leg = (k, f) => (e) => setV((s) => ({ ...s, legs: { ...s.legs, [k]: { ...s.legs[k], [f]: e.target.value } } }));
+  const run = async (fn) => { setBusy(true); setMsg(null); try { onSaved((await fn()).data); setMsg({ ok: true, text: "Saved" }); } catch (e) { setMsg({ ok: false, text: errText(e) }); } setBusy(false); };
+  return (
+    <div className="space-y-3" data-testid="open-fills">
+      <div className="grid grid-cols-2 gap-x-3 gap-y-2.5 sm:grid-cols-4">
+        <Field label="Lots per leg"><NumIn data-testid="open-lots" value={v.lots} onChange={(e) => setV((s) => ({ ...s, lots: e.target.value }))} /></Field>
+        <Field label="Capital ($)" hint="for the % figures"><NumIn value={v.capital} onChange={(e) => setV((s) => ({ ...s, capital: e.target.value }))} /></Field>
+      </div>
+      <div className="grid grid-cols-2 gap-x-3 gap-y-2.5 sm:grid-cols-4">
+        {t.legs.map((l) => (
+          <div key={l.key} className="space-y-2 rounded-sm border border-line p-2">
+            <div className="text-[11.5px] font-semibold"><span className={l.side === "SELL" ? "text-amber-300" : "text-sky-300"}>{l.side === "SELL" ? "Sell" : "Buy"}</span> {l.label.replace(/^(Sell|Buy) /, "")}</div>
+            <Field label="Strike"><NumIn data-testid={`open-${l.key}-strike`} value={v.legs[l.key].strike} onChange={leg(l.key, "strike")} /></Field>
+            <Field label="Entry price ($)"><NumIn data-testid={`open-${l.key}-entry`} value={v.legs[l.key].entry} onChange={leg(l.key, "entry")} /></Field>
+          </div>))}
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <Btn data-testid="open-save" disabled={busy} onClick={() => run(() => api.put("/lot-calculator/open-trade", { lots: num(v.lots), capital: num(v.capital), legs: Object.fromEntries(Object.entries(v.legs).map(([k, x]) => [k, { strike: num(x.strike), entry: num(x.entry) }])) }))}>Save my fills</Btn>
+        <Btn tone="ghost" data-testid="open-reset" disabled={busy} onClick={() => run(() => api.delete("/lot-calculator/open-trade"))}>Back to the rule's legs</Btn>
+        {msg && <span className={`text-[12px] ${msg.ok ? "text-teal-300" : "text-red-300"}`}>{msg.text}</span>}
+      </div>
+    </div>
+  );
+}
+
+/** The open Saturday SL 2x trade on the same chart, every week from Friday 21:30 IST to Saturday 17:30 IST (owner, 4-5 Dec 2026). */
+function OpenTrade({ t, onSaved }) {
   const res = { curve: t.curve, strike: t.strike, price: t.price, breakeven: t.breakeven, now: t.now };
   const h = Math.floor(t.hours_left), m = Math.round((t.hours_left - h) * 60);
+  const typed = t.source === "typed";
   return (
     <div className="space-y-3" data-testid="open-trade">
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-400/30 bg-amber-500/[0.06] px-3 py-2 text-[12.5px]">
-        <span className="text-slate-200"><span className="font-semibold text-amber-300">{t.name}</span> · opened {t.opened} · {t.lots} lots ({t.btc.toFixed(3)} BTC) per leg · {t.leverage}x · expires {t.expiry_label} (in {h} h {m} min)</span>
+        <span className="text-slate-200"><span className="font-semibold text-amber-300">{t.name}</span> · opened {t.opened} · {t.lots} lots ({t.btc.toFixed(3)} BTC) per leg · expires {t.expiry_label} (in {h} h {m} min)
+          <span className={`ml-2 rounded-sm border px-1.5 py-0.5 font-mono text-[10.5px] ${typed ? "border-teal-400/40 text-teal-300" : "border-line2 text-slate-300"}`} data-testid="open-source">{typed ? "YOUR FILLS" : "BY THE RULE AT 21:30"}</span></span>
         <span className={`inline-flex items-center gap-1.5 font-mono text-[10.5px] ${t.live_ok ? "text-teal-300" : "text-amber-300"}`}><span className={`h-1.5 w-1.5 rounded-full ${t.live_ok ? "bg-teal-300" : "bg-amber-300"}`} />{t.live_ok ? `LIVE ${t.fetched_ist}` : "NO LIVE PRICE"}</span>
       </div>
       {t.note && <Note tone="amber">{t.note}</Note>}
@@ -197,7 +231,7 @@ function OpenTrade({ t }) {
         <Tile label="No loss between" value={`${n(t.breakeven[0], 0)} – ${n(t.breakeven[1], 0)}`} sub={`net credit ${usd(t.credit)} received`} />
       </div>
       <Card title="Profit or loss of the open trade by where BTC ends at expiry" sub="Move the pointer over the chart" testid="open-chart-card"><Payoff res={res} /></Card>
-      <Card title="The four legs" pad={false} sub="Entry prices from your Delta Positions screen · marks live from Delta">
+      <Card title="The four legs" pad={false} sub={typed ? "Entry prices typed by you · marks live from Delta" : "Strikes and entry prices by the rule: Delta's index and mark prices at Friday 21:30 IST · marks live from Delta"}>
         <div className="overflow-x-auto scroll-thin"><table className="desk-table" data-testid="open-legs">
           <thead><tr><th>Leg</th><th>Symbol</th><th className="num">Lots</th><th className="num">Entry price</th><th className="num">Mark now</th><th className="num" title="Received for a sold leg, paid for a bought leg">Premium $</th><th className="num">P&L now</th></tr></thead>
           <tbody>
@@ -210,8 +244,9 @@ function OpenTrade({ t }) {
           </tbody>
         </table></div>
       </Card>
-      <p className="text-[11.5px] leading-relaxed text-slate-500">The legs were typed in from your Delta Positions screen (4 Dec, 21:36 IST). This site holds no keys and does not read your Delta account, so a stop, a close or any change made on Delta does not show here.
-        The chart is the trade held to expiry with all four legs open. This view goes away by itself after the expiry.</p>
+      <Expand label="Change to my real fills" testid="open-edit"><FillsForm t={t} onSaved={onSaved} /></Expand>
+      <p className="text-[11.5px] leading-relaxed text-slate-500">This tab shows every week from Friday 21:30 IST to Saturday 17:30 IST. The site holds no keys and does not read your Delta account: the legs are {typed ? "the fills you typed" : "what the backtested rule takes at 21:30"},
+        and a stop, a close or any change made on Delta does not show here. The chart is the trade held to expiry with all four legs open.</p>
     </div>
   );
 }
@@ -303,7 +338,7 @@ export default function LotCalculator() {
     <div className="space-y-3" data-testid="lot-calculator">
       <PageHead title="Lot Calculator" sub="Lots, capital, SL and target for one trade, by Delta's margin rule. It only calculates: no order is placed."
         right={<Seg testid="calc-strategy" value={strategy} onChange={setStrategy} options={[...(open?.active ? [["open", "My open trade"]] : []), ["picks", "Option Picks"], ["saturday", "Saturday SL 2x"]]} />} />
-      {strategy === "open" && open?.active && <OpenTrade t={open} />}
+      {strategy === "open" && open?.active && <OpenTrade t={open} onSaved={setOpen} />}
       <div className={`grid gap-3 xl:grid-cols-[330px_minmax(0,1fr)] ${strategy === "open" ? "hidden" : ""}`}>
         {/* ---------------- left: the few numbers the owner changes */}
         <div className="space-y-3">

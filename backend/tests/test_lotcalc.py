@@ -112,16 +112,40 @@ def test_live_pick_and_dates():
     assert lc.picks_day(datetime(2026, 12, 1, 17, 31, tzinfo=lc.IST)) == date(2026, 12, 2)
 
 
+def test_open_trade_window_every_friday_to_saturday():
+    at = lambda *a: datetime(*a, tzinfo=lc.IST)
+    assert lc.open_window(at(2026, 12, 4, 21, 29)) is None                                        # Friday before the entry
+    assert lc.open_window(at(2026, 12, 4, 21, 30)) == (at(2026, 12, 4, 21, 30), at(2026, 12, 5, 17, 30))
+    assert lc.open_window(at(2026, 12, 5, 17, 29))[1] == at(2026, 12, 5, 17, 30) and lc.open_window(at(2026, 12, 5, 17, 30)) is None
+    assert all(lc.open_window(at(2026, 12, d, 12, 0)) is None for d in (6, 7, 8, 9, 10))           # Sunday to Thursday: the regular calculator
+    assert lc.open_window(at(2026, 12, 11, 23, 0)) == (at(2026, 12, 11, 21, 30), at(2026, 12, 12, 17, 30))      # and again the next Friday
+    assert lc.open_window(at(2027, 1, 2, 9, 0)) == (at(2027, 1, 1, 21, 30), at(2027, 1, 2, 17, 30))             # across a month and a year end
+
+
 def test_open_trade_of_4_dec_until_its_expiry():
     """The owner's four fills of 4 Dec 2026 (his Delta Positions screen): cash flows 78.35 + 71.71 - 22.82 - 7.47 = 119.77."""
-    o = lc.open_trade_static(datetime(2026, 12, 4, 21, 40, tzinfo=lc.IST))
-    assert o["active"] and (o["lots"], o["strike"], o["put_wing_strike"], o["call_wing_strike"]) == (83, 51200, 48800, 53800)
+    entry, expiry = lc.open_window(datetime(2026, 12, 4, 21, 40, tzinfo=lc.IST))
+    o = lc.open_trade_static(lc.OPEN_SEED["2026-12-05"], entry, expiry, datetime(2026, 12, 4, 21, 40, tzinfo=lc.IST))
+    assert o["active"] and o["source"] == "typed" and (o["lots"], o["strike"], o["put_wing_strike"], o["call_wing_strike"]) == (83, 51200, 48800, 53800)
     assert all(abs(l["cash"] - x) <= 0.011 for l, x in zip(o["legs"], (-22.82, 78.35, 71.71, -7.47))) and (o["credit_per_btc"], o["credit"]) == (1443, 119.77)
     assert [l["symbol"] for l in o["legs"]] == ["P-BTC-48800-051226", "P-BTC-51200-051226", "C-BTC-51200-051226", "C-BTC-53800-051226"]
-    assert o["breakeven"] == [49757.0, 52643.0] and round(o["best"] + o["entry_fees"], 2) == 119.77
+    assert o["breakeven"] == [49757.0, 52643.0] and round(o["best"] + o["entry_fees"], 2) == 119.77 and o["opened"] == "Fri 4 Dec 2026, 21:30 IST"
     assert -83 < o["worst_down"] < -79.4 and -99.5 < o["worst_up"] < -96.0                     # (2,400 - 1,443) x 0.083 and (2,600 - 1,443) x 0.083, plus fees
     c = o["curve"]
     assert len(c) == 141 and c[70]["btc"] == 51200 and c[70]["pnl"] == o["best"] == max(p["pnl"] for p in c) and min(p["pnl"] for p in c) == c[-1]["pnl"]
     assert c[0]["pnl"] == o["worst_down"] and c[-1]["pnl"] == o["worst_up"] and c[0]["btc"] < 48800 and c[-1]["btc"] > 53800
     assert o["_point"](50200)["pnl"] > 0 > o["_point"](49500)["pnl"] and o["hours_left"] == 19.83
-    assert lc.open_trade_static(datetime(2026, 12, 5, 17, 30, tzinfo=lc.IST)) == {"active": False}       # after the expiry the page is the regular calculator again
+
+
+def test_typed_fills_are_checked():
+    ok = {"lots": 83, "legs": {"put_wing": {"strike": 48400, "entry": 230}, "put": {"strike": 51200, "entry": 944}, "call": {"strike": 51200, "entry": 864}, "call_wing": {"strike": 53600, "entry": 105}}}
+    t = lc.clean_trade(ok)
+    assert t["source"] == "typed" and t["lots"] == 83 and t["capital"] == 1000 and t["legs"]["put_wing"] == [48400.0, 230.0] and t["entry_index"] == 51200
+    assert lc.clean_trade({**ok, "capital": 4000, "leverage": 25})["capital"] == 4000
+    bad = lambda **kw: {**ok, "legs": {**ok["legs"], **kw}}
+    for body, word in (({"lots": 83}, "Fill in"), ({**ok, "lots": 0}, "above 0"), (bad(call={"strike": 51400, "entry": 864}), "same strike"), (bad(put_wing={"strike": 51400, "entry": 230}), "below the sold strike"),
+                       (bad(call_wing={"strike": 51000, "entry": 105}), "above it"), (bad(put={"strike": 51200, "entry": 0}), "above 0"), (bad(put={"strike": 51200, "entry": "x"}), "Fill in")):
+        try:
+            lc.clean_trade(body); raise AssertionError(word)
+        except ValueError as e:
+            assert word in str(e), (word, str(e))

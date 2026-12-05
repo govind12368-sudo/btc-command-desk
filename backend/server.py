@@ -1056,8 +1056,22 @@ async def lot_calculator_calc(body: dict, u=Depends(admin_user)):
 
 @api.get("/lot-calculator/open-trade")
 async def lot_calculator_open_trade(u=Depends(admin_user)):
-    """Temporary (owner, 4 Dec 2026): his open Saturday trade on the calculator's chart until it expires. Read-only; the legs are typed in lotcalc.OPEN_TRADE."""
+    """The open Saturday SL 2x trade on the calculator's chart, every week from Friday 21:30 IST to Saturday 17:30 IST. The legs come from the
+    backtested rule (Delta's public prices) or from fills the owner typed; no account is read and nothing is ordered."""
     return await lotcalc.open_trade()
+
+
+@api.put("/lot-calculator/open-trade")
+async def lot_calculator_open_trade_save(body: dict, u=Depends(admin_user)):
+    try:
+        return await lotcalc.save_open_trade(body)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@api.delete("/lot-calculator/open-trade")
+async def lot_calculator_open_trade_reset(u=Depends(admin_user)):
+    return await lotcalc.reset_open_trade()
 
 
 @api.get("/lot-calculator/live")

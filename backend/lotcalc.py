@@ -296,75 +296,156 @@ async def _live(strategy):
             "note": (f"Entry is about {early:.0f} h away: premiums now are higher than they will be at the entry." if early >= 1 else "")}
 
 
-# ---------------------------------------------------------------- temporary: the owner's open trade, shown on the calculator until it expires
-# Owner, 4 Dec 2026 21:36 IST: "check in Lot Calculator in chart P&L, just temporary, until tomorrow expiry; after that the regular method".
-# The four legs are typed here from his Delta Positions screen (this site holds no keys and reads no account). After the expiry this block answers
-# {"active": False} and the page shows the regular calculator only; the block can then be deleted.
-OPEN_TRADE = {
-    "name": "Saturday SL 2x", "opened": "Fri 4 Dec 2026, 21:30 IST", "expiry": "2026-12-05", "capital": 1000.0, "leverage": 10, "lots": 83, "entry_index": 51200.0,
-    "legs": [{"key": "put_wing", "label": "Buy put wing", "side": "BUY", "type": "P", "strike": 48800.0, "entry": 275.0},
-             {"key": "put", "label": "Sell ATM put", "side": "SELL", "type": "P", "strike": 51200.0, "entry": 944.0},
-             {"key": "call", "label": "Sell ATM call", "side": "SELL", "type": "C", "strike": 51200.0, "entry": 864.0},
-             {"key": "call_wing", "label": "Buy call wing", "side": "BUY", "type": "C", "strike": 53800.0, "entry": 90.0}],
-}
+# ---------------------------------------------------------------- the open Saturday trade: every week, Friday 21:30 IST to Saturday 17:30 IST
+# Owner, 4-5 Dec 2026: first asked to see his open trade on the calculator's chart until its expiry, then "this work every Friday from 9:30 pm to
+# Saturday 5:30 pm same like my open trade". So while a Saturday trade is open the calculator has a tab for it; outside that window it does not.
+# This site holds no keys and reads no account. The four legs are built by the backtested rule at the entry (Delta's public index and mark
+# prices at Friday 21:30 IST), and the owner can type his real fills over them. One small record per Saturday; no background job.
+OPEN_COLL = "lotcalc_open_trades"
+OPEN_DEFAULTS = {"capital": 1000.0, "leverage": 10, "lots": 83}
+OPEN_LEGS = (("put_wing", "Buy put wing", "BUY", "P"), ("put", "Sell ATM put", "SELL", "P"), ("call", "Sell ATM call", "SELL", "C"), ("call_wing", "Buy call wing", "BUY", "C"))
+# the owner's own fills of Fri 4 Dec 2026 (his Delta Positions screen, 21:36 IST)
+OPEN_SEED = {"2026-12-05": {"source": "typed", "capital": 1000.0, "leverage": 10, "lots": 83, "entry_index": 51200.0,
+                            "legs": {"put_wing": [48800.0, 275.0], "put": [51200.0, 944.0], "call": [51200.0, 864.0], "call_wing": [53800.0, 90.0]}}}
 
 
-def open_trade_static(now=None, trade=None):
-    """The open trade held to expiry: credit, best and worst case, and the profit or loss for every BTC price at expiry."""
-    t = trade or OPEN_TRADE
+def open_window(now=None):
+    """(entry, expiry) of the Saturday trade that is open now, else None. Open = Friday 21:30 IST up to Saturday 17:30 IST."""
     now = now or datetime.now(IST)
-    d = date.fromisoformat(t["expiry"])
-    expiry = datetime(d.year, d.month, d.day, 17, 30, tzinfo=IST)
-    if now >= expiry:
-        return {"active": False}
+    sat = (now + timedelta(days=(5 - now.weekday()) % 7)).date()
+    expiry = datetime(sat.year, sat.month, sat.day, 17, 30, tzinfo=IST)
+    entry = expiry - timedelta(hours=20)
+    return (entry, expiry) if entry <= now < expiry else None
+
+
+def clean_trade(body, base=None):
+    """The owner's typed fills, checked. ValueError with a plain reason when something does not fit an iron fly."""
+    base = base or {}
+    try:
+        lots = int(float(body.get("lots")))
+        capital = float(body.get("capital") or base.get("capital") or OPEN_DEFAULTS["capital"])
+        leverage = float(body.get("leverage") or base.get("leverage") or OPEN_DEFAULTS["leverage"])
+        legs = {k: [float(body["legs"][k]["strike"]), float(body["legs"][k]["entry"])] for k, *_ in OPEN_LEGS}
+    except (KeyError, TypeError, ValueError):
+        raise ValueError("Fill in the lots and, for each of the four legs, the strike and the entry price")
+    if not (1 <= lots <= 100000) or capital <= 0 or leverage <= 0:
+        raise ValueError("Lots, capital and leverage must be above 0")
+    if any(not math.isfinite(v) or v <= 0 for leg in legs.values() for v in leg):
+        raise ValueError("Every strike and entry price must be above 0")
+    if legs["put"][0] != legs["call"][0]:
+        raise ValueError("The sold put and the sold call must have the same strike")
+    if not legs["put_wing"][0] < legs["put"][0] < legs["call_wing"][0]:
+        raise ValueError("The put wing must be below the sold strike and the call wing above it")
+    return {"source": "typed", "capital": capital, "leverage": leverage, "lots": lots, "entry_index": legs["put"][0], "legs": legs}
+
+
+def open_trade_static(trade, entry, expiry, now=None):
+    """The open trade held to expiry: credit, best and worst case, and the profit or loss for every BTC price at expiry."""
+    now = now or datetime.now(IST)
+    d = expiry.date()
     rate, cap = fee_rates(d)
-    q = t["lots"] * LOT
+    q = trade["lots"] * LOT
+    L = [{"key": key, "label": label, "side": side, "type": typ, "strike": trade["legs"][key][0], "entry": trade["legs"][key][1]} for key, label, side, typ in OPEN_LEGS]
     fee1 = lambda idx, px: min(rate * idx, cap * max(px, 0.0)) * (1 + GST)
     sign = lambda l: 1 if l["side"] == "SELL" else -1
     intrinsic = lambda l, s: max(l["strike"] - s, 0.0) if l["type"] == "P" else max(s - l["strike"], 0.0)
-    entry_fees = sum(q * fee1(t["entry_index"], l["entry"]) for l in t["legs"])
-    g = sum(sign(l) * l["entry"] for l in t["legs"])                                  # net credit per 1 BTC
-    k = next(l["strike"] for l in t["legs"] if l["key"] == "put")
-    kp = next(l["strike"] for l in t["legs"] if l["key"] == "put_wing")
-    kc = next(l["strike"] for l in t["legs"] if l["key"] == "call_wing")
-    capital = t["capital"]
+    entry_fees = sum(q * fee1(trade["entry_index"], l["entry"]) for l in L)
+    g = sum(sign(l) * l["entry"] for l in L)                                          # net credit per 1 BTC
+    kp, k, _, kc = (l["strike"] for l in L)
+    capital = trade["capital"]
 
     def point(s):
-        fees = entry_fees + sum(q * fee1(s, intrinsic(l, s)) for l in t["legs"])     # a leg that ends in the money pays the fee again at settlement
-        pnl = sum(sign(l) * q * (l["entry"] - intrinsic(l, s)) for l in t["legs"]) - fees
+        fees = entry_fees + sum(q * fee1(s, intrinsic(l, s)) for l in L)              # a leg that ends in the money pays the fee again at settlement
+        pnl = sum(sign(l) * q * (l["entry"] - intrinsic(l, s)) for l in L) - fees
         what = "Largest loss on the down side: BTC at or under the put wing" if s <= kp else "Largest loss on the up side: BTC at or over the call wing" if s >= kc else \
             "Best case: BTC at the strike" if abs(s - k) < 1e-9 else "Profit: BTC inside the no-loss range" if pnl > 0 else "Loss: BTC outside the no-loss range, inside the wings"
-        return {"move": round(s / k - 1, 6), "btc": round(s, 2), "pnl": round(pnl, 2), "pct": round(pnl / capital, 5), "cost": round(sum(sign(l) * intrinsic(l, s) for l in t["legs"]), 2), "what": what, "sl": False}
+        return {"move": round(s / k - 1, 6), "btc": round(s, 2), "pnl": round(pnl, 2), "pct": round(pnl / capital, 5), "cost": round(sum(sign(l) * intrinsic(l, s) for l in L), 2), "what": what, "sl": False}
 
     span = max(1.3 * max(k - kp, kc - k) / k, 0.03)
     curve = [point(k * (1 + span * i / 70)) for i in range(-70, 71)]
-    legs = [{"key": l["key"], "label": l["label"], "side": l["side"], "symbol": f"{l['type']}-BTC-{l['strike']:.0f}-{d.strftime('%d%m%y')}", "strike": l["strike"], "lots": t["lots"], "btc": round(q, 3), "entry": l["entry"],
-             "cash": round(sign(l) * q * l["entry"], 2)} for l in t["legs"]]
-    return {"active": True, "name": t["name"], "opened": t["opened"], "expiry": t["expiry"], "expiry_label": d.strftime("%a %-d %b %Y") + ", 17:30 IST", "hours_left": round((expiry - now).total_seconds() / 3600, 2),
-            "capital": capital, "leverage": t["leverage"], "lots": t["lots"], "btc": round(q, 3), "strike": k, "put_wing_strike": kp, "call_wing_strike": kc, "legs": legs,
+    legs = [{"key": l["key"], "label": l["label"], "side": l["side"], "type": l["type"], "symbol": f"{l['type']}-BTC-{l['strike']:.0f}-{d.strftime('%d%m%y')}", "strike": l["strike"], "lots": trade["lots"],
+             "btc": round(q, 3), "entry": l["entry"], "cash": round(sign(l) * q * l["entry"], 2)} for l in L]
+    return {"active": True, "name": "Saturday SL 2x", "source": trade.get("source", "rule"), "opened": entry.strftime("%a %-d %b %Y, %H:%M IST"), "expiry": d.isoformat(),
+            "expiry_label": d.strftime("%a %-d %b %Y") + ", 17:30 IST", "hours_left": round((expiry - now).total_seconds() / 3600, 2),
+            "capital": capital, "leverage": trade["leverage"], "lots": trade["lots"], "btc": round(q, 3), "strike": k, "put_wing_strike": kp, "call_wing_strike": kc, "legs": legs,
             "credit_per_btc": round(g, 2), "credit": round(q * g, 2), "entry_fees": round(entry_fees, 2), "best": point(k)["pnl"],
             "worst_down": curve[0]["pnl"], "worst_up": curve[-1]["pnl"],              # beyond a wing the loss is flat (a settlement fee on the wing is the only change)
             "breakeven": [round(k - g, 2), round(k + g, 2)], "curve": curve, "_point": point}
 
 
+async def rule_trade(entry, expiry, base):
+    """The four legs by the backtested rule: sold strike nearest Delta's index of the 21:30 candle, wings nearest 5% away, mark prices of that candle.
+    Only strikes that already had a mark at the entry count: Delta lists new strikes when BTC moves, and the backtest never uses one listed later."""
+    import optpicks as op
+    et, d = int(entry.timestamp()), expiry.date()
+    idx = await op.candles(".DEXBTUSD", "5m", et, et)
+    final = et in idx                                                                 # the 21:30 candle is complete from 21:35
+    spot = idx[et][3] if final else _num(((await op._json("/v2/tickers/BTCUSD")).get("result") or {}).get("spot_price"))
+    chain = dict(await op.chain(d))
+    for _ in range(16):
+        v = pick_live("saturday", chain, spot, spot) if spot else None
+        if not v:
+            return None
+        legs = {"put_wing": [v["put_wing_strike"], v["put_wing"]], "put": [v["strike"], v["put"]], "call": [v["strike"], v["call"]], "call_wing": [v["call_wing_strike"], v["call_wing"]]}
+        trade = {"source": "rule", "capital": base["capital"], "leverage": base["leverage"], "lots": base["lots"], "entry_index": spot, "legs": legs, "_settled": final}
+        if not final:
+            return trade                                                              # first five minutes: live marks, rebuilt on the next request
+        late = None
+        for key, _, _, typ in OPEN_LEGS:
+            c = await op.candles(f"MARK:{typ}-BTC-{legs[key][0]:.0f}-{d.strftime('%d%m%y')}", "5m", et, et)
+            if et not in c:
+                late = (typ, legs[key][0])
+                break
+            legs[key][1] = round(c[et][3], 2)
+        if late is None:
+            return trade
+        chain = {sym: x for sym, x in chain.items() if (x["type"], x["k"]) != late}  # listed after the entry: not part of the rule's choice
+    return None
+
+
+async def _open_doc(entry, expiry):
+    from core import db
+    key = expiry.date().isoformat()
+    doc = await db[OPEN_COLL].find_one({"_id": key})
+    if doc:
+        return doc
+    if key in OPEN_SEED:
+        trade = dict(OPEN_SEED[key])
+    else:
+        last = await db[OPEN_COLL].find_one({}, sort=[("_id", -1)]) or {}
+        trade = await rule_trade(entry, expiry, {k: last.get(k, v) for k, v in OPEN_DEFAULTS.items()})
+        if not trade:
+            return None
+    if trade.pop("_settled", True):                                                   # stored once the 21:30 candle is final, so the legs do not move afterwards
+        await db[OPEN_COLL].update_one({"_id": key}, {"$set": trade}, upsert=True)
+    return trade
+
+
 async def open_trade():
-    """The open trade plus Delta's live BTC index and the mark of each leg (public API, no keys): what it is worth if closed now."""
-    out = open_trade_static()
-    point = out.pop("_point", None)
-    if not out.get("active"):
-        return out
+    """The open Saturday trade plus Delta's live BTC index and the mark of each leg (public API, no keys): what it is worth if closed now."""
+    w = open_window()
+    if not w:
+        return {"active": False}
+    entry, expiry = w
     hit = _LIVE.get("open")
-    if hit and time.monotonic() - hit[0] < LIVE_TTL:
+    if hit and hit[2] == expiry and time.monotonic() - hit[0] < LIVE_TTL:
         return hit[1]
+    try:
+        trade = await _open_doc(entry, expiry)
+    except Exception as e:
+        return {"active": False, "note": f"Could not build the open trade: {type(e).__name__}"}
+    if not trade:
+        return {"active": False, "note": "Delta has not listed this Saturday's options"}
+    out = open_trade_static(trade, entry, expiry)
+    point = out.pop("_point")
     try:
         import optpicks as op
         t = (await op._json("/v2/tickers/BTCUSD")).get("result") or {}
         index = _num(t.get("spot_price")) or _num(t.get("mark_price"))
-        chain = await op.chain(date.fromisoformat(out["expiry"]))
-        marks = {(v["type"], v["k"]): v for v in chain.values()}
+        marks = {(v["type"], v["k"]): v for v in (await op.chain(expiry.date())).values()}
         q, upnl, ok = out["btc"], 0.0, True
-        for leg, src in zip(out["legs"], OPEN_TRADE["legs"]):
-            m = (marks.get((src["type"], src["strike"])) or {}).get("mark")
+        for leg in out["legs"]:
+            m = (marks.get((leg["type"], leg["strike"])) or {}).get("mark")
             leg["mark"] = round(m, 2) if m is not None else None
             leg["pnl_now"] = round((1 if leg["side"] == "SELL" else -1) * q * (leg["entry"] - m), 2) if m is not None else None
             ok = ok and m is not None
@@ -372,5 +453,28 @@ async def open_trade():
         out.update(price=index, fetched_ist=datetime.now(IST).strftime("%H:%M:%S"), now=point(index) if index else None, close_now=round(upnl - out["entry_fees"], 2) if ok else None, live_ok=bool(ok and index))
     except Exception as e:
         out.update(price=None, now=None, close_now=None, live_ok=False, note=f"Delta did not answer: {type(e).__name__}")
-    _LIVE["open"] = (time.monotonic(), out)
+    _LIVE["open"] = (time.monotonic(), out, expiry)
     return out
+
+
+async def save_open_trade(body):
+    """The owner types his real fills over the rule's legs for the Saturday that is open now."""
+    from core import db
+    w = open_window()
+    if not w:
+        raise ValueError("No Saturday trade is open right now (Friday 21:30 IST to Saturday 17:30 IST)")
+    key = w[1].date().isoformat()
+    trade = clean_trade(body, await db[OPEN_COLL].find_one({"_id": key}) or {})
+    await db[OPEN_COLL].update_one({"_id": key}, {"$set": trade}, upsert=True)
+    _LIVE.pop("open", None)
+    return await open_trade()
+
+
+async def reset_open_trade():
+    """Back to the legs the rule gives (or, for 5 Dec 2026, to the owner's own fills of that day)."""
+    from core import db
+    w = open_window()
+    if w:
+        await db[OPEN_COLL].delete_one({"_id": w[1].date().isoformat()})
+    _LIVE.pop("open", None)
+    return await open_trade()
