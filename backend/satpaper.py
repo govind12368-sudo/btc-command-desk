@@ -1,0 +1,366 @@
+"""Saturday SL 2x paper trading (owner, 5 Dec 2026: "make it live, start Saturday SL 2x paper trading live"). Admin only. PAPER ONLY.
+
+Nothing here can place an order: it holds no keys, imports no broker, and only reads Delta Exchange India's public API.
+
+Every week it runs the backtested rule on Delta's live data, with the same code path the backtest used (research/fresh4/sat_bt.py):
+  entry    Friday 21:30 IST candle (prices of its 5-minute close, known at 21:35): BTC index (.DEXBTUSD) and the MARK price of each leg.
+  legs     sell the put and the call at the strike nearest the index; buy the put nearest index x 0.95 and the call nearest index x 1.05.
+           Only strikes already listed at 21:30 count (Delta lists new strikes as BTC moves; the backtest never uses one listed later).
+           Ties go to the lower strike.
+  fills    sold legs at mark - max($0.10, 1%), bought legs at mark + max($0.10, 1%)  (the backtest's slippage)
+  stop     every completed 5-minute MARK candle from 21:35: when the cost to close (put + call - wings, at marks) reaches 2x the credit,
+           all four legs close at that candle's marks with the same slippage, at the end of the next candle.
+  expiry   otherwise every leg settles at Delta's settlement price of Saturday 17:30 IST.
+  fees     Delta's fee of each product (rate x BTC index, capped at a share of the premium) + 18% GST, on entry and on exit or settlement.
+  size     lots by Delta's margin rule (lotcalc: capital, capital kept free, leverage; both sold legs need margin, wings are paid in full),
+           fixed when the trade opens; changed settings apply from the next Friday.
+
+Beside that "rule" result it records a "market" view: the live best bid / ask at the moment the bot sees the entry (sold at the bid,
+bought at the ask) and again when the stop fires (sold legs bought back at the ask, wings sold at the bid). This is the honest test the
+backtest could not do: whether the rule's prices could really be traded. The market view is only there for weeks the bot saw live.
+
+Because the rule is a replay of public history, a restart loses nothing: the trade is rebuilt from Delta's candles. A week whose entry
+the bot did not see live (like the first week, 4 Dec 2026, started on 5 Dec) has the rule view only and is labelled so.
+"""
+import asyncio
+import logging
+import math
+import urllib.parse
+from datetime import date, datetime, timedelta, timezone
+
+from core import db, iso, now_utc
+
+log = logging.getLogger("satpaper")
+IST = timezone(timedelta(hours=5, minutes=30))
+GST = 0.18
+STOP = 2.0
+WING = 0.05
+STEP = 300                      # 5-minute candles, as the backtest
+TICK = 60                       # the loop's pace inside the trading window
+COLL, EVENTS, STATE = "satpaper_trades", "satpaper_events", "satpaper_state"
+DEFAULTS = {"enabled": True, "capital": 1000.0, "leverage": 10.0, "keep_free_pct": 10.0}
+FIRST_EXPIRY = date(2026, 12, 5)
+NAME = "Saturday SL 2x · paper"
+
+slip_sell = lambda m: max(m - max(0.10, 0.01 * m), 0.0)
+slip_buy = lambda m: m + max(0.10, 0.01 * m)
+
+
+def fee1(px, notional, taker, cap, day):
+    taker = taker or (0.00015 if day < date(2025, 12, 11) else 0.0001)
+    cap = cap or (0.05 if day < date(2025, 12, 11) else 0.035)
+    return min(taker * notional, cap * max(px, 0.0)) * (1 + GST)
+
+
+def times(sat):
+    """(entry ts = Friday 21:30 IST, expiry ts = Saturday 17:30 IST) of the Saturday expiry `sat`."""
+    st = int(datetime(sat.year, sat.month, sat.day, 12, 0, tzinfo=timezone.utc).timestamp())
+    return st - 72000, st
+
+
+def week_of(now):
+    """The Saturday expiry the bot works on at `now`: from Friday 21:30 IST it is that Saturday, until the next Friday 21:30."""
+    n = now.astimezone(IST)
+    sat = (n + timedelta(days=(5 - n.weekday()) % 7)).date()
+    et, _ = times(sat)
+    return sat if n.timestamp() >= et else sat - timedelta(days=7)
+
+
+def nearest(prods, typ, target, t):
+    best = None
+    for sym, p in prods.items():
+        if p["type"] != typ or (p.get("launch") and p["launch"] > t):
+            continue
+        dd = abs(p["k"] - target)
+        if best is None or dd < best[0] or (dd == best[0] and p["k"] < prods[best[1]]["k"]):
+            best = (dd, sym)
+    return best[1] if best else None
+
+
+def choose(prods, spot, et):
+    """The four legs by the rule, [(side, sym)] with side -1 = sell, +1 = buy; None when a strike is missing."""
+    legs = [(-1, nearest(prods, "P", spot, et)), (-1, nearest(prods, "C", spot, et)), (1, nearest(prods, "P", spot * (1 - WING), et)), (1, nearest(prods, "C", spot * (1 + WING), et))]
+    if any(s is None for _, s in legs) or legs[0][1] == legs[2][1] or legs[1][1] == legs[3][1]:
+        return None
+    return legs
+
+
+def run(day, et, st, spot, legs, prods, series, now_ts, settle=None, lots=None):
+    """The rule's trade from public prices up to `now_ts`: pure, so the backtest and the bot are the same code.
+    legs: [(side, sym)]; series: {sym: {candle start ts: close}}. Returns the state per 1 BTC per leg and, with lots, in dollars."""
+    marks = [series[sym].get(et) for _, sym in legs]
+    if any(m is None for m in marks):
+        return {"status": "waiting", "why": "no mark price at 21:30 yet"}
+    sgn = [1 if side < 0 else -1 for side, _ in legs]
+    fills = [slip_sell(m) if side < 0 else slip_buy(m) for (side, _), m in zip(legs, marks)]
+    credit = sum(s * f for s, f in zip(sgn, fills))
+    if credit <= 0:
+        return {"status": "skipped", "why": "no net credit: the wings cost more than the sold legs bring in", "marks": marks, "fills": fills}
+    last, kind, exits, xt, t, value_now, t_now = list(marks), None, None, None, et + STEP, None, et
+    while t < st and t + STEP <= now_ts:                    # only completed candles
+        cur = [series[sym].get(t, last[i]) for i, (_, sym) in enumerate(legs)]
+        last = cur
+        value_now, t_now = sum(s * m for s, m in zip(sgn, cur)), t
+        if value_now >= STOP * credit - 1e-9:
+            kind, xt = "Stop", t + STEP
+            exits = [slip_buy(m) if side < 0 else slip_sell(m) for (side, _), m in zip(legs, cur)]
+            break
+        t += STEP
+    if kind is None and now_ts >= st:
+        if settle is None:
+            return _money({"status": "settling", "why": "waiting for Delta's settlement price", "marks": marks, "fills": fills, "credit": credit, "value_now": value_now, "t_now": t_now}, lots, spot)
+        kind, xt = "Settle", st
+        exits = [max(prods[sym]["k"] - settle, 0.0) if prods[sym]["type"] == "P" else max(settle - prods[sym]["k"], 0.0) for _, sym in legs]
+    if kind is None:
+        return _money({"status": "open", "marks": marks, "fills": fills, "credit": credit, "value_now": value_now if value_now is not None else sum(s * m for s, m in zip(sgn, marks)),
+                       "t_now": t_now, "stop_value": STOP * credit, "last_marks": last}, lots, spot, entry_fee=sum(fee1(f, spot, prods[sym].get("taker"), prods[sym].get("cap"), day) for (_, sym), f in zip(legs, fills)))
+    gross = sum(s * (f - x) for s, f, x in zip(sgn, fills, exits))
+    fees = sum(fee1(f, spot, prods[sym].get("taker"), prods[sym].get("cap"), day) + fee1(x, spot if kind != "Settle" else settle, prods[sym].get("taker"), prods[sym].get("cap"), day)
+               for (_, sym), f, x in zip(legs, fills, exits))
+    return _money({"status": "closed", "exit": kind, "exit_ts": xt, "marks": marks, "fills": fills, "exits": exits, "credit": credit, "settle": settle, "gross_btc": gross, "fees_btc": fees,
+                   "cost_close": sum(s * x for s, x in zip(sgn, exits)), "stop_value": STOP * credit}, lots, spot)
+
+
+def _money(r, lots, spot, entry_fee=None):
+    if lots:
+        q = lots * 0.001
+        r["lots"], r["btc"] = lots, round(q, 3)
+        if "gross_btc" in r:
+            r.update(gross=round(r["gross_btc"] * q, 2), fees=round(r["fees_btc"] * q, 2), net=round((r["gross_btc"] - r["fees_btc"]) * q, 2))
+        if r.get("credit") is not None:
+            r["credit_usd"] = round(r["credit"] * q, 2)
+        if r["status"] == "open" and r.get("value_now") is not None:
+            r["pnl_now"] = round((r["credit"] - r["value_now"]) * q - (entry_fee or 0.0) * q, 2)     # at marks, entry fees paid, before closing costs
+    return r
+
+
+def size(settings, spot, legs, fills):
+    """Lots by Delta's margin rule, the Lot Calculator's own code."""
+    import lotcalc
+    prem = dict(zip(("put", "call", "put_wing", "call_wing"), fills))
+    o = lotcalc.calc({"strategy": "saturday", "capital": settings["capital"], "keep_free": settings["capital"] * settings["keep_free_pct"] / 100, "leverage": settings["leverage"], "price": spot,
+                      "strike": legs[0][2], "put_wing_strike": legs[2][2], "call_wing_strike": legs[3][2], **prem})
+    return o.get("lots") or 0, o
+
+
+# ---------------------------------------------------------------- Delta's public API
+async def _json(path):
+    import optpicks as op
+    return await op._json(path)
+
+
+async def _candles(sym, s, e):
+    r = (await _json(f"/v2/history/candles?resolution=5m&symbol={urllib.parse.quote(sym)}&start={int(s)}&end={int(e)}")).get("result") or []
+    return {int(c["time"]): float(c["close"]) for c in r}
+
+
+async def _products(sat, settled):
+    import optpicks as op
+    out = await op.products(sat, "expired" if settled else "live")
+    if settled and not out:
+        out = await op.products(sat, "live")
+    return out
+
+
+async def settings():
+    s = await db[STATE].find_one({"_id": "settings"}) or {}
+    return {k: s.get(k, v) for k, v in DEFAULTS.items()}
+
+
+async def save_settings(patch, who):
+    clean = {}
+    for k, v in (patch or {}).items():
+        if k == "enabled":
+            clean[k] = bool(v)
+        elif k in ("capital", "leverage", "keep_free_pct"):
+            try:
+                x = float(v)
+            except (TypeError, ValueError):
+                raise ValueError(f"{k.replace('_', ' ')} must be a number")
+            if not math.isfinite(x) or x < 0 or (k != "keep_free_pct" and x <= 0) or (k == "keep_free_pct" and x >= 90) or (k == "leverage" and x > 200):
+                raise ValueError("Capital and leverage must be above 0 (leverage at most 200), capital kept free between 0% and 90%")
+            clean[k] = x
+    if not clean:
+        raise ValueError("Nothing to change")
+    await db[STATE].update_one({"_id": "settings"}, {"$set": clean}, upsert=True)
+    await event(f"Settings changed by {who}: " + ", ".join(f"{k} = {v:g}" if not isinstance(v, bool) else f"{k} = {'on' if v else 'off'}" for k, v in clean.items()), "info")
+
+
+async def event(text, level="info", sat=None):
+    await db[EVENTS].insert_one({"at": iso(now_utc()), "text": text, "level": level, "expiry": sat.isoformat() if sat else None})
+
+
+async def _market(sat, legs, side_open=True):
+    """Live best bid / ask of the four legs: the price a market order would get now. None when a leg has no quote."""
+    import optpicks as op
+    ch = await op.chain(sat)
+    out = []
+    for side, sym in legs:
+        x = ch.get(sym) or {}
+        px = (x.get("bid") if side < 0 else x.get("ask")) if side_open else (x.get("ask") if side < 0 else x.get("bid"))
+        if not px:
+            return None
+        out.append({"sym": sym, "bid": x.get("bid"), "ask": x.get("ask"), "mark": x.get("mark"), "px": px})
+    return out
+
+
+async def step(now=None):
+    """One pass of the bot for the current week. Safe to call any number of times: everything is rebuilt from Delta's history."""
+    now = now or datetime.now(IST)
+    sat = week_of(now)
+    if sat < FIRST_EXPIRY:
+        return None
+    et, st = times(sat)
+    key = sat.isoformat()
+    doc = await db[COLL].find_one({"_id": key}) or {"_id": key, "expiry": key}
+    if doc.get("status") in ("closed", "skipped"):
+        return doc
+    cfg = await settings()
+    if "legs" not in doc:
+        if not cfg["enabled"]:
+            return doc
+        if now.timestamp() < et + STEP:
+            return doc
+        idx = await _candles(".DEXBTUSD", et, et)
+        spot = idx.get(et)
+        if spot is None:
+            return doc
+        prods = await _products(sat, False)
+        legs = choose(prods, spot, et)
+        if not legs:
+            doc.update(status="skipped", why="the strikes the rule needs were not listed at 21:30", spot=spot)
+            await db[COLL].replace_one({"_id": key}, doc, upsert=True)
+            await event(f"{key}: skipped, the strikes the rule needs were not listed at 21:30", "warn", sat)
+            return doc
+        doc.update(spot=spot, entry_ts=et, legs=[[side, sym, prods[sym]["k"], prods[sym]["type"], prods[sym].get("taker"), prods[sym].get("cap")] for side, sym in legs],
+                   seen_live=now.timestamp() < et + 3 * STEP, created=iso(now_utc()), settings=cfg)
+    legs = [(l[0], l[1]) for l in doc["legs"]]
+    prods = {l[1]: {"k": l[2], "type": l[3], "taker": l[4], "cap": l[5]} for l in doc["legs"]}
+    series = {}
+    for _, sym in legs:
+        series[sym] = await _candles("MARK:" + sym, et, min(st, now.timestamp()))
+    settle = None
+    if now.timestamp() >= st:
+        p = await _products(sat, True)
+        settle = next((x["settle"] for x in p.values() if x.get("settle")), None)
+    r = run(sat, et, st, doc["spot"], legs, prods, series, now.timestamp(), settle)
+    if r["status"] == "waiting":
+        return doc
+    if "lots" not in doc and r.get("fills"):
+        lots, calc = size(doc.get("settings") or cfg, doc["spot"], [(s, sym, prods[sym]["k"]) for s, sym in legs], r["fills"])
+        doc.update(lots=lots, capital_used=calc.get("capital_used"), size_note=None if lots else "the capital does not buy 1 lot")
+        if doc.get("seen_live"):                         # the price a market order would have got, at the moment the bot saw the entry
+            try:
+                doc["market_entry"] = await _market(sat, legs, True)
+            except Exception as e:
+                doc["market_entry"] = None
+                log.warning("market quotes at entry: %s", e)
+        await event(f"{key}: paper trade opened, {lots} lots per leg. Sold {prods[legs[0][1]]['k']:,.0f} put and call, bought {prods[legs[2][1]]['k']:,.0f} put and "
+                    f"{prods[legs[3][1]]['k']:,.0f} call. Credit ${r['credit'] * lots * 0.001:,.2f}" + ("" if doc.get("seen_live") else " (rebuilt from Delta's history: the bot was not running at 21:30)"), "info", sat)
+    r = run(sat, et, st, doc["spot"], legs, prods, series, now.timestamp(), settle, doc.get("lots"))
+    was = doc.get("status")
+    doc.update(status=r["status"], rule=r, checked=iso(now_utc()))
+    if r["status"] == "closed" and r["exit"] == "Stop" and doc.get("seen_live") and "market_exit" not in doc and now.timestamp() <= r["exit_ts"] + 2 * STEP:
+        try:
+            doc["market_exit"] = await _market(sat, legs, False)
+        except Exception:
+            doc["market_exit"] = None
+    if r["status"] == "skipped":
+        doc["why"] = r["why"]
+    await db[COLL].replace_one({"_id": key}, doc, upsert=True)
+    if r["status"] != was and r["status"] == "closed":
+        how = "closed by the stop" if r["exit"] == "Stop" else f"settled at {r['settle']:,.1f}"
+        await event(f"{key}: {how}. Net ${r.get('net', 0):+,.2f} on {doc.get('lots', 0)} lots", "good" if r.get("net", 0) > 0 else "warn", sat)
+    elif r["status"] != was and r["status"] == "skipped":
+        await event(f"{key}: skipped, {r['why']}", "warn", sat)
+    return doc
+
+
+def in_window(now):
+    sat = week_of(now)
+    et, st = times(sat)
+    return et <= now.timestamp() <= st + 2 * 86400         # trading window plus time to get the settlement price
+
+
+async def loop():
+    await asyncio.sleep(30)
+    while True:
+        now = datetime.now(IST)
+        try:
+            doc = await db[COLL].find_one({"_id": week_of(now).isoformat()}) or {}
+            if in_window(now) and doc.get("status") not in ("closed", "skipped"):
+                await step(now)
+        except Exception:
+            log.exception("satpaper step failed")
+        await asyncio.sleep(TICK)
+
+
+# ---------------------------------------------------------------- the page
+def _view(doc):
+    r = doc.get("rule") or {}
+    legs = doc.get("legs") or []
+    names = ("Sell ATM put", "Sell ATM call", "Buy put wing", "Buy call wing")
+    q = (doc.get("lots") or 0) * 0.001
+    rows = []
+    for i, l in enumerate(legs):
+        side = "SELL" if l[0] < 0 else "BUY"
+        m_in = (doc.get("market_entry") or [None] * 4)[i] if doc.get("market_entry") else None
+        m_out = (doc.get("market_exit") or [None] * 4)[i] if doc.get("market_exit") else None
+        rows.append({"label": names[i], "side": side, "symbol": l[1], "strike": l[2], "mark_entry": _r(r.get("marks", [None] * 4)[i]), "fill": _r(r.get("fills", [None] * 4)[i]),
+                     "mark_now": _r((r.get("last_marks") or [None] * 4)[i]) if r.get("status") == "open" else None,
+                     "exit": _r((r.get("exits") or [None] * 4)[i]) if r.get("exits") else None, "market_in": m_in and m_in["px"], "market_out": m_out and m_out["px"]})
+    out = {"expiry": doc.get("expiry"), "status": doc.get("status") or "waiting", "why": doc.get("why") or r.get("why"), "spot": doc.get("spot"), "lots": doc.get("lots"), "btc": round(q, 3),
+           "capital": (doc.get("settings") or {}).get("capital"), "leverage": (doc.get("settings") or {}).get("leverage"), "capital_used": doc.get("capital_used"), "seen_live": doc.get("seen_live"),
+           "legs": rows, "credit_per_btc": _r(r.get("credit")), "credit": r.get("credit_usd"), "stop_per_btc": _r(r.get("stop_value")),
+           "max_cost_per_btc": max(legs[0][2] - legs[2][2], legs[3][2] - legs[0][2]) if legs else None,      # the wings cap the cost to close at the wider wing
+           "cost_now_per_btc": _r(r.get("value_now")), "checked_ist": datetime.fromtimestamp(r["t_now"] + STEP, IST).strftime("%a %H:%M") if r.get("t_now") else None,
+           "pnl_now": r.get("pnl_now"), "exit": r.get("exit"), "exit_ist": datetime.fromtimestamp(r["exit_ts"], IST).strftime("%a %-d %b %H:%M") if r.get("exit_ts") else None,
+           "settle": r.get("settle"), "gross": r.get("gross"), "fees": r.get("fees"), "net": r.get("net")}
+    if doc.get("market_entry") and q:
+        sgn = [1 if l[0] < 0 else -1 for l in legs]
+        cr = sum(s * m["px"] for s, m in zip(sgn, doc["market_entry"]))
+        out["market_credit"] = round(cr * q, 2)
+        out["market_vs_rule"] = round(cr / r["credit"], 4) if r.get("credit") else None
+        if r.get("status") == "closed" and (r["exit"] == "Settle" or doc.get("market_exit")):
+            exits = r["exits"] if r["exit"] == "Settle" else [m["px"] for m in doc["market_exit"]]
+            day = date.fromisoformat(doc["expiry"])
+            fees = sum(fee1(m["px"], doc["spot"], l[4], l[5], day) + fee1(x, doc["spot"] if r["exit"] != "Settle" else r["settle"], l[4], l[5], day) for l, m, x in zip(legs, doc["market_entry"], exits))
+            out["market_net"] = round((sum(s * (m["px"] - x) for s, m, x in zip(sgn, doc["market_entry"], exits)) - fees) * q, 2)
+    return out
+
+
+def _r(x):
+    return round(x, 2) if isinstance(x, (int, float)) else x
+
+
+async def dashboard():
+    now = datetime.now(IST)
+    cfg = await settings()
+    cur = week_of(now)                                          # its entry has passed
+    nxt = cur + timedelta(days=7)
+    docs = [d async for d in db[COLL].find({}).sort("_id", -1).limit(200)]
+    current = next((d for d in docs if d["_id"] == cur.isoformat()), None)
+    closed = [d for d in reversed(docs) if d.get("status") == "closed"]
+    journal, cum, cum_m = [], 0.0, 0.0
+    for d in closed:
+        v = _view(d)
+        cum += v.get("net") or 0.0
+        cum_m += v.get("market_net") or 0.0
+        journal.append({**{k: v[k] for k in ("expiry", "spot", "lots", "credit", "exit", "exit_ist", "settle", "gross", "fees", "net", "seen_live")}, "strikes": [l["strike"] for l in v["legs"]],
+                        "market_net": v.get("market_net"), "cumulative": round(cum, 2)})
+    nets = [j["net"] for j in journal if j["net"] is not None]
+    entry_next = datetime.fromtimestamp(times(nxt)[0], IST)
+    events = [{k: e.get(k) for k in ("at", "text", "level")} async for e in db[EVENTS].find({}).sort("at", -1).limit(30)]
+    return {"name": NAME, "paper_only": True, "settings": cfg, "now_ist": now.strftime("%a %-d %b %H:%M"), "current": _view(current) if current and current.get("legs") else
+            ({"expiry": current["_id"], "status": current.get("status"), "why": current.get("why")} if current else None),
+            "next_entry": entry_next.strftime("%a %-d %b %Y, 21:30 IST"), "hours_to_next": round((entry_next - now).total_seconds() / 3600, 2),
+            "summary": {"trades": len(nets), "wins": sum(1 for x in nets if x > 0), "losses": sum(1 for x in nets if x <= 0), "net": round(sum(nets), 2), "best": max(nets) if nets else None,
+                        "worst": min(nets) if nets else None, "market_net": round(cum_m, 2), "market_weeks": sum(1 for j in journal if j["market_net"] is not None)},
+            "journal": list(reversed(journal)), "events": events,
+            "rules": ["Every Friday 21:30 IST (prices of the 5-minute candle, known at 21:35): sell the put and the call at the strike nearest Delta's BTC index; buy the put nearest 5% below and the call nearest 5% above. Only strikes listed at 21:30.",
+                      "Paper fills: sold legs at the mark less 1% (at least $0.10), bought legs at the mark plus 1%, as in the backtest.",
+                      "Stop: on every 5-minute mark candle, when put + call - wings costs 2x the credit, all four legs close (same 1% slippage).",
+                      "Otherwise held to the Saturday 17:30 IST expiry and settled at Delta's settlement price. Delta's fees with 18% GST on entry and exit.",
+                      "Lots by Delta's margin rule from the capital, capital kept free and leverage, fixed when the trade opens.",
+                      "Market view: the live best bid and ask when the bot saw the entry (and the stop), to check whether the rule's prices could be traded.",
+                      "Paper only: no keys, no orders."]}

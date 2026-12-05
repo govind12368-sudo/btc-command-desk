@@ -1,0 +1,136 @@
+import React, { useEffect, useState } from "react";
+import { useFetch } from "@/hooks/useFetch";
+import { api, errText } from "@/lib/api";
+import { Card, PageHead, Empty, Note, RuleCard } from "@/components/desk/ui";
+import { Field, Input, Btn } from "@/components/desk/forms";
+import { n, signedUsd } from "@/lib/fmt";
+
+// Saturday SL 2x paper trading (owner, 5 Dec 2026). Admin only, paper only: the server holds no keys and places no orders.
+// The rule runs on Delta's live data with the backtest's own code (backend/satpaper.py, checked against all 152 backtested Saturdays).
+const usd = (v, d = 2) => (v == null ? "—" : `${v < 0 ? "−" : ""}$${n(Math.abs(v), d)}`);
+const tone = (v) => (v > 0 ? "text-teal-300" : v < 0 ? "text-red-300" : "text-slate-200");
+const STATUS = { open: ["OPEN", "text-amber-300 border-amber-400/40"], closed: ["CLOSED", "text-slate-300 border-line2"], settling: ["WAITING FOR SETTLEMENT", "text-sky-300 border-sky-400/40"],
+  skipped: ["SKIPPED", "text-slate-400 border-line2"], waiting: ["WAITING FOR 21:35", "text-slate-300 border-line2"] };
+
+function Tile({ label, value, sub, cls = "text-slate-50" }) {
+  return (
+    <div className="min-w-0 rounded-lg border border-line bg-panel2/60 px-3 py-2">
+      <div className="truncate text-[11px] text-slate-400">{label}</div>
+      <div className={`truncate font-mono text-[17px] font-bold leading-snug ${cls}`}>{value}</div>
+      <div className="truncate text-[10.5px] text-slate-500">{sub || " "}</div>
+    </div>
+  );
+}
+
+function Current({ c }) {
+  const [label, cls] = STATUS[c.status] || STATUS.waiting;
+  const open = c.status === "open";
+  const reach = !(c.max_cost_per_btc && c.stop_per_btc && c.stop_per_btc > c.max_cost_per_btc);      // the wings cap the cost to close
+  const used = reach && c.stop_per_btc && c.cost_now_per_btc != null ? Math.max(0, Math.min(1, c.cost_now_per_btc / c.stop_per_btc)) : null;
+  return (
+    <Card title={`This week · expiry Sat ${c.expiry ? new Date(`${c.expiry}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }) : ""}, 17:30 IST`} testid="sp-current"
+      right={<span className={`rounded-sm border px-1.5 py-0.5 font-mono text-[10.5px] ${cls}`} data-testid="sp-status">{label}</span>}>
+      {c.why && <Note tone="slate" className="mb-3">{c.why}</Note>}
+      {c.legs?.length ? (
+        <>
+          {!reach && <Note tone="slate" className="mb-3" data-testid="sp-unreachable">The stop cannot be reached this week: 2× the credit is ${n(c.stop_per_btc, 0)} per BTC, but the wings cap the cost to close at ${n(c.max_cost_per_btc, 0)}. The trade is held to expiry; the wings set the largest loss.</Note>}
+          {!c.seen_live && <Note tone="slate" className="mb-3">Rebuilt from Delta's history: the bot was not running at this week's 21:30 entry, so there is no market-price view for it.</Note>}
+          <div className="grid grid-cols-2 gap-2 md:grid-cols-3 2xl:grid-cols-6">
+            <Tile label="Lots per leg" value={n(c.lots, 0)} sub={`${c.btc?.toFixed(3)} BTC · ${c.leverage}x · $${n(c.capital, 0)}`} cls="text-amber-300" />
+            <Tile label="Credit received" value={usd(c.credit)} sub={`$${n(c.credit_per_btc, 0)} per BTC`} cls="text-teal-300" />
+            <Tile label="BTC index at entry" value={`$${n(c.spot, 0)}`} sub={`sold strike ${n(c.legs[0].strike, 0)}`} />
+            {open ? <Tile label="P&L now (marks)" value={signedUsd(c.pnl_now)} cls={tone(c.pnl_now)} sub={c.checked_ist ? `5-min candle to ${c.checked_ist}` : ""} />
+              : <Tile label="Net result" value={c.net == null ? "—" : signedUsd(c.net)} cls={tone(c.net)} sub={c.exit === "Stop" ? `closed by the stop, ${c.exit_ist}` : c.exit ? `settled at ${n(c.settle, 1)}` : ""} />}
+            <Tile label="Stop: cost to close reaches" value={usd(c.stop_per_btc, 0)} sub="per BTC · 2× the credit" />
+            <Tile label="Cost to close now" value={c.cost_now_per_btc == null ? "—" : usd(c.cost_now_per_btc, 0)} sub={!reach ? `at most ${usd(c.max_cost_per_btc, 0)} (wing width)` : used == null ? "" : `${Math.round(used * 100)}% of the way to the stop`} cls={used >= 0.8 ? "text-red-300" : "text-slate-50"} />
+          </div>
+          {open && used != null && (
+            <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-panel2" title="Cost to close against the stop level">
+              <div className={`h-full ${used >= 0.8 ? "bg-red-400" : used >= 0.5 ? "bg-amber-400" : "bg-teal-400"}`} style={{ width: `${used * 100}%` }} />
+            </div>)}
+          <div className="mt-3 overflow-x-auto scroll-thin"><table className="desk-table" data-testid="sp-legs">
+            <thead><tr><th>Leg</th><th>Symbol</th><th className="num">Mark at entry</th><th className="num" title="Mark less 1% for a sold leg, plus 1% for a bought leg">Paper fill</th>
+              <th className="num" title="Best bid for a sold leg, best ask for a bought leg, when the bot saw the entry">Market price</th><th className="num">{open ? "Mark now" : "Exit / settle"}</th></tr></thead>
+            <tbody>{c.legs.map((l) => (
+              <tr key={l.symbol}><td className="whitespace-nowrap font-semibold"><span className={l.side === "SELL" ? "text-amber-300" : "text-sky-300"}>{l.side === "SELL" ? "Sell" : "Buy"}</span> {l.label.replace(/^(Sell|Buy) /, "")}</td>
+                <td className="whitespace-nowrap font-mono text-[12px] text-slate-400">{l.symbol}</td><td className="num">{usd(l.mark_entry)}</td><td className="num font-semibold">{usd(l.fill)}</td>
+                <td className="num">{l.market_in == null ? "—" : usd(l.market_in)}</td><td className="num">{usd(open ? l.mark_now : l.exit)}</td></tr>))}</tbody>
+          </table></div>
+          {c.market_credit != null && (
+            <p className="mt-2 text-[12px] text-slate-400" data-testid="sp-market">At the live best bid / ask the credit would have been <span className="font-mono text-slate-200">{usd(c.market_credit)}</span>
+              {c.market_vs_rule ? <> ({Math.round(c.market_vs_rule * 100)}% of the rule's)</> : null}{c.market_net != null ? <>; result at market prices <span className={`font-mono ${tone(c.market_net)}`}>{signedUsd(c.market_net)}</span></> : null}.</p>)}
+        </>
+      ) : <Empty>The trade opens at the first 5-minute candle after Friday 21:30 IST.</Empty>}
+    </Card>
+  );
+}
+
+function Settings({ s, onSaved }) {
+  const [v, setV] = useState({ capital: String(s.capital), leverage: String(s.leverage), keep_free_pct: String(s.keep_free_pct) });
+  const [msg, setMsg] = useState(null);
+  useEffect(() => { setV({ capital: String(s.capital), leverage: String(s.leverage), keep_free_pct: String(s.keep_free_pct) }); }, [s.capital, s.leverage, s.keep_free_pct]);
+  const save = async (patch) => {
+    setMsg(null);
+    try { onSaved((await api.post("/satpaper/settings", patch)).data); setMsg({ ok: true, text: "Saved. Applies from the next Friday entry." }); } catch (e) { setMsg({ ok: false, text: errText(e) }); }
+  };
+  const box = (k, label) => <Field label={label}><Input type="number" min="0" step="any" inputMode="decimal" value={v[k]} onWheel={(e) => e.currentTarget.blur()} onChange={(e) => setV((x) => ({ ...x, [k]: e.target.value }))} /></Field>;
+  return (
+    <Card title="Paper settings" testid="sp-settings" right={
+      <button type="button" data-testid="sp-toggle" onClick={() => save({ enabled: !s.enabled })}
+        className={`rounded-sm border px-2 py-1 font-mono text-[11px] ${s.enabled ? "border-teal-400/50 bg-teal-500/10 text-teal-300" : "border-line2 text-slate-400"}`}>{s.enabled ? "ON · click to pause" : "PAUSED · click to start"}</button>}>
+      <div className="grid grid-cols-3 gap-3">{box("capital", "Capital ($)")}{box("leverage", "Leverage (x)")}{box("keep_free_pct", "Keep free (%)")}</div>
+      <div className="mt-3 flex items-center gap-3">
+        <Btn data-testid="sp-save" onClick={() => save({ capital: Number(v.capital), leverage: Number(v.leverage), keep_free_pct: Number(v.keep_free_pct) })}>Save</Btn>
+        {msg && <span className={`text-[12px] ${msg.ok ? "text-teal-300" : "text-red-300"}`}>{msg.text}</span>}
+      </div>
+      <p className="mt-2 text-[11px] text-slate-500">Lots come from these by Delta's margin rule, as in the Lot Calculator. An open trade keeps the size it opened with.</p>
+    </Card>
+  );
+}
+
+export default function SaturdayPaper() {
+  const { data, error, reload } = useFetch("/satpaper", 60000, { topic: null });
+  const [d, setD] = useState(null);
+  useEffect(() => { if (data) setD(data); }, [data]);
+  if (error && !d) return <Empty>Could not load this page: {error}</Empty>;
+  if (!d) return <Empty>Loading…</Empty>;
+  const s = d.summary;
+  const h = Math.max(0, d.hours_to_next);
+  return (
+    <div className="space-y-3" data-testid="saturday-paper">
+      <PageHead title="Saturday SL 2x · Paper trading" sub={`Live on Delta's prices with the backtest's own rule · paper only, no orders are placed · next entry ${d.next_entry} (in ${Math.floor(h / 24) ? `${Math.floor(h / 24)} d ` : ""}${Math.floor(h % 24)} h)`}
+        right={<Btn tone="ghost" onClick={reload}>Refresh</Btn>} />
+      {!d.settings.enabled && <Note tone="amber">Paper trading is paused: no new trade opens on Friday until you switch it on.</Note>}
+      <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="min-w-0 space-y-3">
+          {d.current ? <Current c={d.current} /> : <Card title="This week"><Empty>No paper trade yet. The first one opens on {d.next_entry}.</Empty></Card>}
+          <Card title="Paper journal" sub={`${s.trades} closed · ${s.wins} won · ${s.losses} lost · net ${signedUsd(s.net)}${s.market_weeks ? ` · at market prices ${signedUsd(s.market_net)} (${s.market_weeks} weeks)` : ""}`} pad={false} testid="sp-journal">
+            {d.journal.length ? (
+              <div className="overflow-x-auto scroll-thin"><table className="desk-table">
+                <thead><tr><th>Expiry</th><th className="num">BTC at entry</th><th className="num">Put wing · sold · call wing</th><th className="num">Lots</th><th className="num">Credit</th><th>How it ended</th>
+                  <th className="num">Gross</th><th className="num">Fees</th><th className="num">Net</th><th className="num" title="Same trade at the live best bid / ask">Net at market</th><th className="num">Cumulative</th></tr></thead>
+                <tbody>{d.journal.map((j) => (
+                  <tr key={j.expiry}><td className="whitespace-nowrap font-mono">{j.expiry}</td><td className="num">{n(j.spot, 0)}</td>
+                    <td className="num whitespace-nowrap">{n(j.strikes[2], 0)} · {n(j.strikes[0], 0)} · {n(j.strikes[3], 0)}</td><td className="num">{j.lots}</td><td className="num">{usd(j.credit)}</td>
+                    <td className="whitespace-nowrap text-[12px] text-slate-400">{j.exit === "Stop" ? `Stop, ${j.exit_ist}` : `Settled at ${n(j.settle, 0)}`}</td>
+                    <td className={`num ${tone(j.gross)}`}>{signedUsd(j.gross)}</td><td className="num">{usd(j.fees)}</td><td className={`num font-semibold ${tone(j.net)}`}>{signedUsd(j.net)}</td>
+                    <td className={`num ${tone(j.market_net)}`}>{j.market_net == null ? <span className="text-slate-500">{j.seen_live ? "—" : "not seen live"}</span> : signedUsd(j.market_net)}</td>
+                    <td className={`num ${tone(j.cumulative)}`}>{signedUsd(j.cumulative)}</td></tr>))}</tbody>
+              </table></div>) : <div className="px-4 py-6 text-center text-[12.5px] text-slate-500">The first paper trade closes on Saturday at 17:30 IST.</div>}
+          </Card>
+        </div>
+        <div className="space-y-3">
+          <Settings s={d.settings} onSaved={setD} />
+          <Card title="Event log" pad={false}>
+            <ul className="max-h-[360px] divide-y divide-line overflow-y-auto scroll-thin text-[12px]">
+              {d.events.length ? d.events.map((e, i) => (
+                <li key={i} className="px-3 py-2"><div className="font-mono text-[10.5px] text-slate-500">{new Date(e.at).toLocaleString("en-GB", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })} IST</div>
+                  <div className={e.level === "warn" ? "text-amber-200" : e.level === "good" ? "text-teal-200" : "text-slate-300"}>{e.text}</div></li>)) : <li className="px-3 py-4 text-slate-500">Nothing yet.</li>}
+            </ul>
+          </Card>
+        </div>
+      </div>
+      <RuleCard items={d.rules.map((t, i) => ({ label: `${i + 1}`, text: t }))} testid="sp-rule" />
+    </div>
+  );
+}
