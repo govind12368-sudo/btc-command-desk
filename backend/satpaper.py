@@ -225,7 +225,7 @@ async def step(now=None):
         spot = idx.get(et)
         if spot is None:
             return doc
-        prods = await _products(sat, False)
+        prods = await _products(sat, now.timestamp() >= st)          # after the expiry Delta lists these options as expired
         legs = choose(prods, spot, et)
         if not legs:
             doc.update(status="skipped", why="the strikes the rule needs were not listed at 21:30", spot=spot)
