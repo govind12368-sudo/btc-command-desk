@@ -1056,6 +1056,15 @@ async def lot_calculator_calc(body: dict, u=Depends(admin_user)):
     return lotcalc.calc(body or {})
 
 
+@api.post("/lot-calculator/predict")
+async def lot_calculator_predict(body: dict, u=Depends(admin_user)):
+    """Predicted premiums, P&L, Greeks, stop and target lines over time and BTC price (Black-Scholes at the marks' implied volatility). Pure maths."""
+    try:
+        return lotcalc.predict(body or {})
+    except (KeyError, ValueError, TypeError) as e:
+        raise HTTPException(400, f"Could not predict: {str(e)[:120]}")
+
+
 @api.get("/satpaper")
 async def satpaper_get(u=Depends(admin_user)):
     """Saturday SL 2x paper trading (admin only, paper only: no keys, no orders)."""

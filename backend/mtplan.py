@@ -689,7 +689,7 @@ async def open_trade_view():
     be = [round(legs[0][1] - g, 2)] + ([round(legs[1][1] + g, 2)] if len(legs) == 2 else [])
     now_v = at(price)
     tc = close_ts(day)
-    return {"active": True, "id": open_d["_id"], "slot": slot, "label": SLOTS[slot]["label"], "market": open_d.get("market"), "chg30": open_d.get("chg30"), "expiry_label": _exp_label(day) + " 17:30 IST",
+    return {"active": True, "id": open_d["_id"], "slot": slot, "label": SLOTS[slot]["label"], "market": open_d.get("market"), "chg30": open_d.get("chg30"), "expiry_label": _exp_label(day) + " 17:30 IST", "expiry": day.isoformat(), "close_ts": tc,
             "entry_ist": _ist(entry_ts(day, slot)), "close_ist": _ist(tc), "hours_left": round((tc - datetime.now(IST).timestamp()) / 3600, 2), "capital": cap, "qty": q, "lots": int(round(q / LOT)),
             "spot_entry": spot0, "price": price, "strike": k0, "breakeven": be, "legs": rows, "credit_usd": round(credit * q, 2), "credit_per_btc": _r(credit),
             "take_at_per_btc": _r(r.get("take_at")), "cost_now_per_btc": _r(sum(marks_now)), "pnl_marks": pnl_marks, "pnl_market": pnl_market, "pnl_rule": r.get("pnl_now"),

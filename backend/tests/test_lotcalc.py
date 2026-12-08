@@ -178,3 +178,25 @@ def test_market_type_plan_entry_days():
     assert lc.mtplan_day("range", at(2026, 12, 11, 18, 0))[0] == date(2026, 12, 14)         # range: Monday to Friday
     d, e = lc.mtplan_day("down", at(2026, 12, 8, 18, 0))
     assert d == date(2026, 12, 9) and e == at(2026, 12, 8, 23, 30)
+
+
+def test_predict_time_and_price_surface():
+    """Black-Scholes at the implied volatility of the marks: the 'now' row reprices the marks, later rows decay, the exit row is intrinsic, stop and target lines exist."""
+    import optmodel as om
+    from datetime import date as _d
+    iv = om.implied_vol("P", 50000, 48000, 0.002, 200.0)
+    assert len(om.surface([{"type": "P", "strike": 48000, "qty": -1, "vol": iv, "expiry_ts": 4102444800}], 50000, 1700000000, 4102444800)) <= 13   # far expiry: grid capped
+    assert abs(om.price("P", 50000, 48000, 0.002, iv) - 200.0) < 1e-6
+    from datetime import datetime as _dt, timedelta as _td
+    exp = (_dt.now(lc.IST) + _td(days=1)).date().isoformat()                                         # tomorrow's 17:30 IST expiry
+    body = {"strategy": "mtplan", "price": 50000, "capital": 4000, "leverage": 10, "expiry": exp, "qty": 0.8, "take": 0.5, "stop_mult": 0,
+            "legs": [{"type": "P", "strike": 49000, "qty_sign": -1, "mark": 300.0, "entry": 297.0, "key": "put"}]}
+    r = lc.predict(body)
+    assert r["ok"] and r["legs"][0]["vol_src"] == "marks" and r["legs"][0]["target_price"] == 148.5 and r["lines"]["target_cost"] == 148.5
+    now = r["rows"][0]["points"]; mid = next(p for p in now if abs(p["move"]) < 1e-9)
+    assert abs(mid["legs"][0] - 300.0) < 0.5                                                    # passes through the mark now
+    last = r["rows"][-1]["points"]; low = next(p for p in last if p["btc"] < 45000)
+    assert abs(low["legs"][0] - (49000 - low["btc"])) < 0.01                                      # intrinsic at the exit
+    assert r["greeks"]["theta"] > 0 and r["greeks"]["delta"] > 0                                  # a sold put: time decay earns, price up earns
+    r2 = lc.predict({**body, "strategy": "picks", "take": 0, "stop_mult": 2, "stop_scope": "leg"})
+    assert r2["legs"][0]["stop_price"] == 594.0 and r2["rows"][-1]["stop_down"] is not None

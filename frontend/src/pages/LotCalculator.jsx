@@ -136,6 +136,103 @@ function Payoff({ res }) {
   );
 }
 
+/** Predicted premiums over time and BTC price (Black-Scholes at the marks' implied volatility), with a time slider, hover ticket, Greeks,
+ *  the 2x stop and the 50% target lines. `req` is the body for /lot-calculator/predict; it changes when the legs or prices change. */
+function TimeChart({ req, title = "Predicted premiums and result over time" }) {
+  const [d, setD] = useState(null);
+  const [err, setErr] = useState(null);
+  const [ti, setTi] = useState(0);
+  const key = JSON.stringify(req || {});
+  const seq = useRef(0);
+  useEffect(() => {
+    if (!req) return undefined;
+    const id = ++seq.current;
+    const t = setTimeout(async () => {
+      try { const r = (await api.post("/lot-calculator/predict", req)).data; if (id === seq.current) { setD(r); setErr(null); setTi((x) => Math.min(x, (r.rows?.length || 1) - 1)); } }
+      catch (e) { if (id === seq.current) setErr(errText(e)); }
+    }, 250);
+    return () => clearTimeout(t);
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!req) return null;
+  if (err) return <Card title={title}><Note tone="amber">Could not predict: {err}</Note></Card>;
+  if (!d?.ok) return <Card title={title}><Empty>{d?.note || "Calculating…"}</Empty></Card>;
+  const row = d.rows[Math.min(ti, d.rows.length - 1)];
+  const pts = row.points; const lo = pts[0].btc, hi = pts[pts.length - 1].btc;
+  const ys = pts.map((p) => p.pnl); const mx = Math.max(...ys, 0), mn = Math.min(...ys, 0); const off = mx - mn > 0 ? mx / (mx - mn) : 0.5;
+  const inside = (x) => x != null && x > lo && x < hi;
+  const lab = (value, fill, position = "top") => ({ value, fill, fontSize: 10.5, position });
+  const nowRow = d.rows[0];
+  const atNow = (r) => r.points.reduce((a, p) => (Math.abs(p.btc - d.price) < Math.abs(a.btc - d.price) ? p : a), r.points[0]);
+  const Tip2 = ({ active, payload }) => {
+    const p = active && payload?.[0]?.payload; if (!p) return null;
+    const rowc = (k, v, cls = "text-slate-100") => <div className="flex justify-between gap-6"><span className="text-slate-400">{k}</span><span className={`font-mono ${cls}`}>{v}</span></div>;
+    return (
+      <div className="min-w-[250px] rounded-md border border-line2 bg-[#0d1118]/95 px-3 py-2 text-[12px] shadow-xl">
+        <div className="mb-1 flex items-baseline justify-between gap-4"><span className="font-mono text-[14px] font-bold text-slate-50">BTC ${n(p.btc, 0)} · {row.label_ist}</span><span className={`font-mono text-[14px] font-bold ${tone(p.pnl)}`}>{signedUsd(p.pnl)}</span></div>
+        {p.pct != null && rowc("Result, % of capital", `${p.pct > 0 ? "+" : ""}${pct(p.pct, 2)}`, tone(p.pnl))}
+        {rowc("Move from BTC now", `${p.move > 0 ? "+" : ""}${pct(p.move, 2)}`)}
+        {d.legs.map((l, i) => rowc(`${l.side} ${l.type} ${n(l.strike, 0)} premium`, usd(p.legs[i]), l.side === "SELL" ? (p.legs[i] > d.legs[i].value_now ? "text-red-300" : "text-teal-300") : "text-slate-100"))}
+        {rowc("Cost to close, per BTC", usd(p.cost))}
+        {p.stop_hit && <div className="mt-1 font-semibold text-red-300">2x stop would be hit here</div>}
+        {p.target_hit && <div className="mt-1 font-semibold text-teal-300">50% target reached here</div>}
+      </div>);
+  };
+  const g = d.greeks;
+  return (
+    <Card title={title} sub={`${d.hours_left.toFixed(1)} h to the exit at ${d.exit_ist} IST · drag the slider to move the time`}>
+      <div className="mb-2 flex flex-wrap items-center gap-3 text-[12px]" data-testid="time-slider">
+        <span className="text-slate-400">Time:</span>
+        <input type="range" min={0} max={d.rows.length - 1} step={1} value={ti} onChange={(e) => setTi(Number(e.target.value))} className="w-56 accent-amber-400" aria-label="Time" />
+        <span className="font-mono font-semibold text-amber-300">{row.label_ist} IST</span>
+        <span className="text-slate-500">{row.hours_left > 0 ? `${row.hours_left.toFixed(1)} h left` : "at the exit"}</span>
+        <span className="ml-auto text-slate-500">premiums at this time, by BTC price:</span>
+        {d.legs.map((l, i) => { const p = atNow(row); return <span key={i} className="font-mono text-slate-200">{l.type} {n(l.strike, 0)} {usd(p.legs[i])}</span>; })}
+      </div>
+      <div className="h-[280px] w-full" data-testid="time-chart">
+        <ResponsiveContainer>
+          <ComposedChart data={pts} margin={{ top: 18, right: 14, bottom: 2, left: 0 }}>
+            <defs>
+              <linearGradient id="tFill" x1="0" y1="0" x2="0" y2="1"><stop offset={0} stopColor={TEAL} stopOpacity={0.3} /><stop offset={off} stopColor={TEAL} stopOpacity={0.04} /><stop offset={off} stopColor={RED} stopOpacity={0.04} /><stop offset={1} stopColor={RED} stopOpacity={0.3} /></linearGradient>
+              <linearGradient id="tLine" x1="0" y1="0" x2="0" y2="1"><stop offset={off} stopColor={TEAL} /><stop offset={off} stopColor={RED} /></linearGradient>
+            </defs>
+            <XAxis dataKey="btc" type="number" domain={[lo, hi]} tickFormatter={(v) => n(v, 0)} tick={{ fill: INK, fontSize: 10.5 }} stroke={GRID} tickLine={false} />
+            <YAxis width={58} tickFormatter={(v) => `${v < 0 ? "−" : ""}$${n(Math.abs(v), 0)}`} tick={{ fill: INK, fontSize: 10.5 }} stroke={GRID} tickLine={false} />
+            {row.stop_down != null && <ReferenceArea x1={lo} x2={row.stop_down} fill={RED} fillOpacity={0.08} stroke="none" />}
+            {row.stop_up != null && <ReferenceArea x1={row.stop_up} x2={hi} fill={RED} fillOpacity={0.08} stroke="none" />}
+            {row.target_lo != null && <ReferenceArea x1={row.target_lo} x2={row.target_hi} fill={TEAL} fillOpacity={0.1} stroke="none" />}
+            <ReferenceLine y={0} stroke={INK} strokeOpacity={0.6} />
+            {d.legs.map((l) => inside(l.strike) && <ReferenceLine key={l.strike} x={l.strike} stroke={INK} strokeDasharray="4 4" label={lab(`${l.type} ${n(l.strike, 0)}`, INK)} />)}
+            {inside(d.price) && <ReferenceLine x={d.price} stroke={AMBER} label={lab("BTC now", AMBER, "insideBottomRight")} />}
+            {row.stop_down != null && <ReferenceLine x={row.stop_down} stroke={RED} strokeDasharray="2 3" label={lab("2x stop", RED, "insideTopLeft")} />}
+            {row.stop_up != null && <ReferenceLine x={row.stop_up} stroke={RED} strokeDasharray="2 3" label={lab("2x stop", RED, "insideTopRight")} />}
+            <Tooltip content={<Tip2 />} cursor={{ stroke: "#e2e8f0", strokeOpacity: 0.5, strokeDasharray: "3 3" }} isAnimationActive={false} offset={18} />
+            {ti !== 0 && <Area type="linear" data={nowRow.points} dataKey="pnl" stroke={INK} strokeOpacity={0.5} strokeDasharray="3 3" fill="none" dot={false} isAnimationActive={false} />}
+            <Area type="linear" dataKey="pnl" stroke="url(#tLine)" strokeWidth={2} fill="url(#tFill)" baseValue={0} dot={false} activeDot={{ r: 4, stroke: "#0d1118", strokeWidth: 2, fill: "#e2e8f0" }} isAnimationActive={false} />
+            {inside(d.price) && <ReferenceDot x={d.price} y={atNow(nowRow).pnl} r={4.5} fill={AMBER} stroke="#0d1118" strokeWidth={2} />}
+          </ComposedChart>
+        </ResponsiveContainer>
+      </div>
+      <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 pl-[58px] text-[11px] text-slate-400">
+        <span>BTC price →</span><span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-amber-400" />now (live marks)</span>
+        {ti !== 0 && <span className="inline-flex items-center gap-1.5"><svg width="16" height="8"><line x1="0" y1="4" x2="16" y2="4" stroke={INK} strokeWidth="2" strokeDasharray="3 3" /></svg>curve now, for comparison</span>}
+        {d.lines.stop_cost != null && <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-4 rounded-[2px] bg-red-300/25" />2x stop: all legs cost ${n(d.lines.stop_cost, 0)} per BTC</span>}
+        {d.legs.some((l) => l.stop_price != null) && <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-4 rounded-[2px] bg-red-300/25" />2x stop per leg: {d.legs.filter((l) => l.stop_price != null).map((l) => `${l.type} $${n(l.stop_price, 0)}`).join(" · ")}</span>}
+        {d.lines.target_cost != null && <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-4 rounded-[2px] bg-teal-300/25" />50% target: all legs cost ${n(d.lines.target_cost, 1)} per BTC</span>}
+      </div>
+      <div className="mt-3 overflow-x-auto scroll-thin"><table className="desk-table" data-testid="greeks">
+        <thead><tr><th>Leg</th><th className="num" title="Volatility implied by Delta's mark now">Implied vol</th><th className="num">Value now</th><th className="num">Of which time value</th><th className="num" title="Change in the premium per $1 move in BTC">Delta</th><th className="num" title="Change in delta per $1 move">Gamma</th><th className="num" title="Premium lost per day by time decay (per 1 BTC)">Theta / day</th><th className="num" title="Premium change per 1 point of volatility">Vega</th><th className="num">2x stop at</th><th className="num">Target at</th></tr></thead>
+        <tbody>
+          {d.legs.map((l, i) => (
+            <tr key={i}><td className="whitespace-nowrap font-semibold"><span className={l.side === "SELL" ? "text-amber-300" : "text-sky-300"}>{l.side}</span> {l.type} {n(l.strike, 0)}</td><td className="num">{l.iv}%{l.vol_src !== "marks" && <span className="text-slate-500" title="no mark: default volatility">*</span>}</td>
+              <td className="num">{usd(l.value_now)}</td><td className="num">{usd(l.value_now - l.intrinsic)}</td><td className="num">{l.delta.toFixed(3)}</td><td className="num">{l.gamma.toExponential(2)}</td><td className="num text-slate-300">{usd(l.theta_day)}</td><td className="num">{usd(l.vega)}</td>
+              <td className="num text-red-300">{l.stop_price == null ? "—" : usd(l.stop_price)}</td><td className="num text-teal-300">{l.target_price == null ? "—" : usd(l.target_price)}</td></tr>))}
+          <tr className="border-t-2 border-line2 font-semibold"><td>Whole position ({d.qty.toFixed(3)} BTC / leg)</td><td /><td /><td /><td className={`num ${tone(g.delta)}`}>{g.delta.toFixed(3)} BTC</td><td className="num">{g.gamma.toExponential(2)}</td><td className={`num ${tone(g.theta)}`}>{signedUsd(g.theta)} / day</td><td className={`num ${tone(-g.vega)}`}>{signedUsd(g.vega)} / vol pt</td><td /><td /></tr>
+        </tbody></table></div>
+      <p className="mt-2 text-[11px] leading-snug text-slate-500">Read the position row as: delta {g.delta.toFixed(2)} BTC means a $1,000 rise in BTC changes the result by about {signedUsd(g.delta * 1000)}; theta {signedUsd(g.theta)} is what time decay adds per day if nothing else moves; vega {signedUsd(g.vega)} is the change if volatility rises 1 point. {d.note}</p>
+    </Card>
+  );
+}
+
 function LegsTable({ res }) {
   const sat = res.strategy !== "picks";
   return (
@@ -220,6 +317,8 @@ function MtOpenTrade() {
         <Tile label="Most it can make" value={signedUsd(t.max_profit)} sub="both legs worth $0 at 16:45" cls="text-teal-300" />
       </div>
       <Card title="Predicted result at the 16:45 buy-back, by BTC price" sub="Move the pointer over the chart"><Payoff res={t} /></Card>
+      <TimeChart title="Premiums and result over time (predicted)" req={{ strategy: "mtplan", price: t.price, capital: t.capital, leverage: 10, expiry: t.expiry, exit_ts: t.close_ts, qty: t.qty, take: t.take_at_per_btc != null ? 0.5 : 0, stop_mult: 0, credit: t.credit_per_btc,
+        legs: t.legs.map((l) => ({ key: l.type.toLowerCase(), type: l.type[0], strike: l.strike, qty_sign: -1, mark: l.mark_now, entry: l.sold_at })) }} />
       <Note tone="slate">Target: {t.target_text}. Stop: {t.stop_text}. The chart uses the options' value at expiry for each BTC price (45 minutes before expiry they are close to it); before 16:45 the result also moves with time and volatility.</Note>
     </div>
   );
@@ -321,6 +420,8 @@ function MtPlanCalc({ v, setV, levs }) {
               <Tile label="Worst day in the backtest" value={sc("bt_worst") ? signedUsd(sc("bt_worst").pnl) : "—"} sub="Delta India 2024-26, no wing, this size" cls="text-red-300" />
             </div>
             <Card title="Profit or loss by where BTC is at the 16:45 buy-back" sub="Move the pointer over the chart"><Payoff res={res} /></Card>
+            {q?.ok && nearLive && <TimeChart title="Premiums and result over time (predicted, from the live marks)" req={{ strategy: "mtplan", price: num(v.price), capital: num(v.capital), leverage: num(v.leverage), expiry: q.expiry, exit_ts: q.close_ts, qty: res.btc,
+              take: down ? 0.5 : 0, stop_mult: 0, legs: res.legs.map((l) => ({ key: l.key, type: l.label.includes("put") ? "P" : "C", strike: l.strike, qty_sign: l.side === "SELL" ? -1 : 1, mark: l.premium, entry: l.premium })) }} />}
             <Card title="The legs" pad={false} sub={`${res.leverage}x · Delta blocks $${n(res.margin_per_btc, 0)} per 1 BTC sold${res.hedged ? " · wings paid in full" : ""}`}><LegsTable res={res} /></Card>
             <Card title="What can happen" pad={false}><Scenarios res={res} /></Card>
             <Card title="How to avoid or reduce a loss" testid="mt-suggestions">
@@ -398,6 +499,8 @@ function OpenTrade({ t, onSaved }) {
         <Tile label="No loss between" value={`${n(t.breakeven[0], 0)} – ${n(t.breakeven[1], 0)}`} sub={`net credit ${usd(t.credit)} received`} />
       </div>
       <Card title="Profit or loss of the open trade by where BTC ends at expiry" sub="Move the pointer over the chart" testid="open-chart-card"><Payoff res={res} /></Card>
+      {t.live_ok && <TimeChart title="Premiums and result over time (predicted)" req={{ strategy: "saturday", price: t.price, capital: t.capital, leverage: t.leverage, expiry: t.expiry, qty: t.btc, stop_mult: 2, stop_scope: "all", take: 0,
+        legs: t.legs.map((l) => ({ key: l.key, type: l.type, strike: l.strike, qty_sign: l.side === "SELL" ? -1 : 1, mark: l.mark, entry: l.entry })) }} />}
       <Card title="The four legs" pad={false} sub={typed ? "Entry prices typed by you · marks live from Delta" : "Strikes and entry prices by the rule: Delta's index and mark prices at Friday 21:30 IST · marks live from Delta"}>
         <div className="overflow-x-auto scroll-thin"><table className="desk-table" data-testid="open-legs">
           <thead><tr><th>Leg</th><th>Symbol</th><th className="num">Lots</th><th className="num">Entry price</th><th className="num">Mark now</th><th className="num" title="Received for a sold leg, paid for a bought leg">Premium $</th><th className="num">P&L now</th></tr></thead>
@@ -564,6 +667,8 @@ export default function LotCalculator() {
                 sub="Move the pointer over the chart">
                 <Payoff res={res} />
               </Card>
+              {live && q?.ok && <TimeChart title="Premiums and result over time (predicted, from the live marks)" req={{ strategy: calcKey, price: num(f.price), capital: num(f.capital), leverage: num(f.leverage), expiry: q.expiry, qty: res.btc, stop_mult: 2, stop_scope: calcKey === "saturday" ? "all" : "leg", take: 0,
+                legs: res.legs.map((l) => ({ key: l.key, type: l.label.toLowerCase().includes("put") ? "P" : "C", strike: l.strike, qty_sign: l.side === "SELL" ? -1 : 1, mark: l.premium, entry: l.premium })) }} />}
               <Card title={sat ? "The four legs" : "The two legs"} pad={false} sub={`${res.leverage}x · Delta blocks $${n(res.margin_per_btc, 0)} per 1 BTC sold${sat ? ` · one SL for the whole trade${res.sl_reachable ? ` at $${n(res.sl_price, 0)}` : ""}` : ""}`}><LegsTable res={res} /></Card>
               <Card title="If SL or target is hit" pad={false}><Scenarios res={res} /></Card>
               <Expand label="How it is calculated" testid="calc-how">

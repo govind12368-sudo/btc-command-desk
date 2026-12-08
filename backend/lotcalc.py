@@ -426,7 +426,7 @@ async def _live_mtplan(slot, wing):
     price = fut or index
     chain = await op.chain(d)
     base = {"strategy": "mtplan", "slot": slot, "expiry": d.isoformat(), "expiry_label": d.strftime("%a %-d %b %Y") + " 17:30 IST", "fetched_ist": now.strftime("%H:%M:%S"), "index": index, "futures": fut,
-            "price": price, "entry_label": entry.strftime("%a %H:%M IST"), "hours_to_entry": round((entry - now).total_seconds() / 3600, 2), "wing_pct": wing}
+            "price": price, "entry_label": entry.strftime("%a %H:%M IST"), "hours_to_entry": round((entry - now).total_seconds() / 3600, 2), "wing_pct": wing, "close_ts": _texp(d) - 2700}
     vals = {}
     for key, typ, off in MT_SLOTS[slot]["legs"]:
         leg = nearest(chain, typ, price * (1 + off)) if price else None
@@ -639,3 +639,104 @@ async def reset_open_trade():
         await db[OPEN_COLL].delete_one({"_id": w[1].date().isoformat()})
     _LIVE.pop("open", None)
     return await open_trade()
+
+
+# ---------------------------------------------------------------- predicted premiums over time and price (owner, 9 Dec 2026)
+def _texp(d):
+    return int(datetime(d.year, d.month, d.day, 17, 30, tzinfo=IST).timestamp())
+
+
+def predict(body):
+    """Predicted value of a position for every BTC price and a set of times, from Black-Scholes with the volatility implied by the marks given.
+    body: strategy, price (BTC now), capital, leverage, expiry (YYYY-MM-DD), legs [{type P/C, strike, qty_sign -1 sold / +1 bought, mark, entry (the fill, per 1 BTC)}],
+          qty (BTC per leg), exit_ts (optional, default expiry 17:30 IST; the plan uses 16:45), stop_mult (2 for Option Picks / Saturday, 0 none),
+          take (0.5 for the plan's strangle, 0 none), credit (net credit per BTC after slippage), fees_in (per BTC), stop_scope 'leg' | 'all'.
+    Returns rows per time (every 2 hours to the exit) with each leg's premium, cost to close and P&L; Greeks of the position now; stop and target lines."""
+    import optmodel as om
+    import time as _time
+    strategy = body.get("strategy") if body.get("strategy") in NAMES else "picks"
+    spot = _num(body.get("price")) or 0.0
+    d = date.fromisoformat(body["expiry"])
+    exp_ts = _texp(d)
+    exit_ts = int(_num(body.get("exit_ts")) or exp_ts)
+    now_ts = int(_time.time())
+    q = _num(body.get("qty")) or 0.0
+    capital = _num(body.get("capital")) or 0.0
+    rate, cap = fee_rates(d)
+    fee1 = lambda px: min(rate * spot, cap * max(px, 0.0)) * (1 + GST)
+    legs = []
+    for L in body.get("legs") or []:
+        typ = "P" if str(L.get("type", "P")).upper().startswith("P") else "C"
+        k = _num(L.get("strike")); mark = _num(L.get("mark")); sign = -1.0 if (_num(L.get("qty_sign")) or -1) < 0 else 1.0
+        if not k or spot <= 0:
+            continue
+        ty = max((exp_ts - now_ts) / 31_557_600.0, 0.0)
+        vol = om.implied_vol(typ, spot, k, ty, mark) if mark else None
+        legs.append({"type": typ, "strike": k, "qty": sign, "vol": vol or 0.6, "vol_src": "marks" if vol else "default 60%", "expiry_ts": exp_ts, "entry": _num(L.get("entry")) or mark or 0.0, "mark": mark, "key": L.get("key")})
+    if not legs:
+        return {"ok": False, "note": "No legs to price."}
+    credit = _num(body.get("credit"))
+    if credit is None:
+        credit = sum(-L["qty"] * L["entry"] for L in legs)               # sold legs received, bought legs paid, per 1 BTC
+    fees_in = _num(body.get("fees_in"))
+    if fees_in is None:
+        fees_in = sum(fee1(L["entry"]) for L in legs)
+    stop_mult = _num(body.get("stop_mult")) or 0.0
+    take = _num(body.get("take")) or 0.0
+    scope = body.get("stop_scope") or ("all" if strategy != "picks" else "leg")
+
+    def pnl_from(vals):
+        """P&L in $ when the position is closed at these leg values (buy back sold legs at value + slippage, sell bought legs at value - slippage), with exit fees."""
+        cost = 0.0; fee_out = 0.0
+        for v, L in zip(vals, legs):
+            if L["qty"] < 0:
+                cost += v + max(0.0, SL_SLIP * v); fee_out += fee1(v)
+            else:
+                cost -= max(v - SL_SLIP * v, 0.0); fee_out += fee1(v)
+        return (credit - cost - fees_in - fee_out) * q
+
+    def extra(s, t, vals, cost):
+        out = {"pnl": round(pnl_from(vals), 2)}
+        if capital > 0:
+            out["pct"] = round(out["pnl"] / capital, 5)
+        if stop_mult:
+            if scope == "leg":
+                hit = [L["qty"] < 0 and v >= stop_mult * L["entry"] for v, L in zip(vals, legs)]
+            else:
+                hit = [sum(-L["qty"] * v for v, L in zip(vals, legs)) >= stop_mult * credit]
+            out["stop_hit"] = bool(any(hit))
+        if take:
+            out["target_hit"] = bool(sum(-L["qty"] * v for v, L in zip(vals, legs)) <= (1 - take) * credit)
+        return out
+    rows = om.surface(legs, spot, now_ts, exit_ts, extra=extra)
+    for r in rows:
+        r["label_ist"] = datetime.fromtimestamp(r["t"], IST).strftime("%a %H:%M")
+    # Greeks of the whole position now (per 1 BTC per leg, then x qty), and per leg
+    ty_now = max((exp_ts - now_ts) / 31_557_600.0, 0.0)
+    g_tot = {"delta": 0.0, "gamma": 0.0, "theta": 0.0, "vega": 0.0}; per_leg = []
+    for L in legs:
+        g = om.greeks(L["type"], spot, L["strike"], ty_now, L["vol"])
+        for k_ in g_tot: g_tot[k_] += L["qty"] * g[k_] * q
+        per_leg.append({"key": L.get("key"), "type": "PUT" if L["type"] == "P" else "CALL", "strike": L["strike"], "side": "SELL" if L["qty"] < 0 else "BUY", "iv": round(L["vol"] * 100, 1), "vol_src": L["vol_src"],
+                        "value_now": round(om.price(L["type"], spot, L["strike"], ty_now, L["vol"]), 2), "intrinsic": round(max(L["strike"] - spot, 0.0) if L["type"] == "P" else max(spot - L["strike"], 0.0), 2),
+                        "delta": round(g["delta"], 4), "gamma": round(g["gamma"], 7), "theta_day": round(g["theta"], 2), "vega": round(g["vega"], 2),
+                        "stop_price": round(stop_mult * L["entry"], 2) if (stop_mult and scope == "leg" and L["qty"] < 0) else None,
+                        "target_price": round((1 - take) * L["entry"], 2) if (take and L["qty"] < 0) else (0.0 if L["qty"] < 0 else None)})
+    lines = {"stop_cost": round(stop_mult * credit, 2) if (stop_mult and scope == "all") else None, "target_cost": round((1 - take) * credit, 2) if take else None, "credit": round(credit, 2)}
+    # BTC prices where the stop / target is first hit at each time (for the chart's vertical lines)
+    for r in rows:
+        pts = r["points"]; mid = len(pts) // 2
+        def first(flag, direction):
+            rng_ = range(mid, -1, -1) if direction < 0 else range(mid, len(pts))
+            for i in rng_:
+                if pts[i].get(flag):
+                    return pts[i]["btc"]
+            return None
+        r["stop_down"] = first("stop_hit", -1) if stop_mult else None; r["stop_up"] = first("stop_hit", 1) if stop_mult else None
+        r["target_lo"] = None; r["target_hi"] = None
+        if take:
+            on = [p["btc"] for p in pts if p.get("target_hit")]
+            if on: r["target_lo"], r["target_hi"] = on[0], on[-1]
+    return {"ok": True, "strategy": strategy, "price": spot, "now_ts": now_ts, "exit_ts": exit_ts, "exit_ist": datetime.fromtimestamp(exit_ts, IST).strftime("%a %-d %b %H:%M"),
+            "hours_left": round((exit_ts - now_ts) / 3600.0, 2), "qty": q, "rows": rows, "greeks": {k_: round(v, 4) for k_, v in g_tot.items()}, "legs": per_leg, "lines": lines,
+            "note": "Predicted with Black-Scholes at the volatility implied by Delta's marks now, held constant. Real marks move when volatility changes, most on sharp falls."}
