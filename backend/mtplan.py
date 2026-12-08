@@ -418,17 +418,60 @@ async def preview(day, slot, now_ts, docs, cfg):
     mt = market(chg)
     if mt != SLOTS[slot]["market"]:
         return None
-    strikes = " + ".join(f"{'put' if t == 'P' else 'call'} near {p1 * (1 + off):,.0f}" for t, off in SLOTS[slot]["legs"])
-    qty = size(cfg["capital"], cfg["leverage"], p1, len(SLOTS[slot]["legs"]))
+    sig = await signal_legs(day, slot, p1, cfg)
+    if sig["legs"]:
+        strikes = " + ".join(f"{l['type'].lower()} {l['strike']:,.0f}" for l in sig["legs"])
+    else:
+        strikes = " + ".join(f"{'put' if t == 'P' else 'call'} near {p1 * (1 + off):,.0f}" for t, off in SLOTS[slot]["legs"])
     sub = f"SIGNAL {_ist(te, '%H:%M')} IST: {mt} market, sell BTC {strikes}"
-    lines = [("Market type now", f"{mt} (BTC {chg:+.1%} over 30 days; final check at {_ist(te - 60, '%H:%M')} IST)"), ("Plan", SLOTS[slot]["label"]),
-             ("Entry", f"{_ist(te)} IST, expiry {_ist(expiry_ts(day), '%a %-d %b')} 17:30 IST"), ("Strikes (now)", strikes + " (the rule takes the nearest listed strike at entry)"),
-             ("Size", f"about {qty:.3f} BTC per leg (${cfg['capital']:,.0f} x {cfg['leverage']:g}x)"),
-             ("Exit", "buy back at 16:45 IST" + (" or when worth 50% of the credit" if SLOTS[slot]["take"] else "") + "; nothing open after 16:59")]
+    lines = [("Market type now", f"{mt} (BTC {chg:+.1%} over 30 days; final check at {_ist(te - 60, '%H:%M')} IST)"), ("Entry", f"{_ist(te)} IST")]
+    for l in sig["legs"]:
+        lines.append((f"SELL BTC {l['type']} {l['expiry']}", f"strike {l['strike']:,.0f} · premium about ${l['premium']:,.1f} (bid) · {l['lots']:,} lots · target {l['target']}"))
+    lines += [("Target", sig["target_text"]), ("Stop", sig["stop_text"]), ("Exit", sig["exit_text"])]
     res = await alert(key, sub, lines)
     if res:
         await event(f"Signal: {sub}", "info", day)
     return res
+
+
+def _exp_label(day):
+    return f"{day.day} {day.strftime('%b')} {day.strftime('%y')}"
+
+
+def _texts(slot, take_combined=None):
+    take = SLOTS[slot]["take"]
+    if take:
+        tgt = (f"buy back BOTH legs when together they cost ${take_combined:,.1f} per BTC or less (50% of the credit)" if take_combined is not None
+               else "buy back BOTH legs when together they cost 50% of the credit received or less")
+    else:
+        tgt = "keep the premium: the put is worth about $0 at 16:45 if BTC stays above the strike (no early target in the rule)"
+    return {"target_text": tgt, "stop_text": "none in the rule (tested stops lost money); the time exit at 16:45 IST limits the trade",
+            "exit_text": "if the target is not hit, buy back at 16:45 IST on the expiry day, whatever the price"}
+
+
+async def signal_legs(day, slot, price, cfg):
+    """What to sell for this slot right now: the nearest listed strikes to the rule's targets, live mark / bid / ask, lots, target per leg."""
+    import optpicks as op
+    try:
+        ch = await op.chain(day)
+    except Exception as e:
+        log.warning("mtplan chain: %s", e)
+        ch = {}
+    n = len(SLOTS[slot]["legs"])
+    qty = size(cfg["capital"], cfg["leverage"], price, n)
+    legs = []
+    for typ, off in SLOTS[slot]["legs"]:
+        tgt = price * (1 + off)
+        c = sorted((abs(v["k"] - tgt), v["k"], s_) for s_, v in ch.items() if v.get("type") == typ and v.get("mark"))
+        if not c or c[0][0] > 0.01 * price:
+            return {"legs": [], "qty": qty, **_texts(slot)}
+        sym = c[0][2]; v = ch[sym]
+        prem = v.get("bid") or v.get("mark")
+        legs.append({"side": "SELL", "type": "PUT" if typ == "P" else "CALL", "expiry": _exp_label(day), "symbol": sym, "strike": v["k"], "premium": round(prem, 1), "mark": round(v["mark"], 1),
+                     "bid": v.get("bid"), "ask": v.get("ask"), "lots": int(round(qty / LOT)), "btc": qty,
+                     "target": (f"${prem * 0.5:,.1f}" if SLOTS[slot]["take"] else "$0 (expires)"), "target_px": round(prem * 0.5, 1) if SLOTS[slot]["take"] else 0.0, "stop": None})
+    comb = sum(l["premium"] for l in legs)
+    return {"legs": legs, "qty": qty, "credit_per_btc": round(comb, 1), "credit_usd": round(comb * qty, 2), **_texts(slot, comb * 0.5 if SLOTS[slot]["take"] else None)}
 
 
 async def close_reminder(day, slot, doc, now_ts):
@@ -565,8 +608,24 @@ async def dashboard():
         b = by.setdefault(j["market"] or "?", {"trades": 0, "net": 0.0, "wins": 0})
         b["trades"] += 1; b["net"] = round(b["net"] + (j["net"] or 0), 2); b["wins"] += int((j["net"] or 0) > 0)
     nxt = next_slots(now)
+    action = None
+    if open_:
+        d0 = next(d for d in docs if d.get("status") == "open"); r0 = d0["rule"]; day0 = date.fromisoformat(d0["expiry"]); sl0 = d0["slot"]
+        legs = [{"side": "SELL", "type": "PUT" if l[2] == "P" else "CALL", "expiry": _exp_label(day0), "symbol": l[0], "strike": l[1], "premium": _r(r0["fills"][i]), "mark": _r(r0["marks"][i]),
+                 "mark_now": _r((r0.get("last_marks") or r0["marks"])[i]), "lots": int(round((d0.get("qty") or 0) / LOT)), "btc": d0.get("qty"),
+                 "target": (f"${r0['fills'][i] * 0.5:,.1f}" if SLOTS[sl0]["take"] else "$0 (expires)"), "stop": None} for i, l in enumerate(d0["legs"])]
+        action = {"kind": "open", "slot": sl0, "label": SLOTS[sl0]["label"], "entry_ist": _ist(entry_ts(day0, sl0)), "market": d0.get("market"), "chg30": d0.get("chg30"), "legs": legs,
+                  "credit_per_btc": _r(r0.get("credit")), "credit_usd": r0.get("credit_usd"), "pnl_now": r0.get("pnl_now"), "cost_now_per_btc": _r(r0.get("cost_now")),
+                  **_texts(sl0, r0.get("take_at"))}
+    elif nxt and cfg["enabled"]:
+        dN, sN, teN = nxt[0]
+        if teN - SIGNAL_AHEAD <= now.timestamp() < teN + 300:
+            mn = await market_now()
+            if mn and mn.get("market") == SLOTS[sN]["market"]:
+                sig = await signal_legs(dN, sN, mn["btc"], cfg)
+                action = {"kind": "signal", "slot": sN, "label": SLOTS[sN]["label"], "entry_ist": _ist(teN), "check_ist": _ist(teN - 60, "%H:%M"), "market": mn["market"], "chg30": mn["chg30"], **sig}
     events = [{k: e.get(k) for k in ("at", "text", "level")} async for e in db[EVENTS].find({}).sort("at", -1).limit(40)]
-    return {"name": NAME, "paper_only": True, "settings": cfg, "now_ist": now.strftime("%a %-d %b %H:%M"), "market_now": await market_now(),
+    return {"name": NAME, "paper_only": True, "settings": cfg, "now_ist": now.strftime("%a %-d %b %H:%M"), "market_now": await market_now(), "action": action,
             "next": [{"expiry": d.isoformat(), "slot": s, "label": SLOTS[s]["label"], "needs": SLOTS[s]["market"], "entry_ist": _ist(te), "check_ist": _ist(te - 60, "%H:%M"),
                       "hours": round((te - now.timestamp()) / 3600, 2)} for d, s, te in nxt],
             "today": sorted([_view(d) for d in today], key=lambda v: entry_ts(date.fromisoformat(v["expiry"]), v["slot"])), "open": open_,

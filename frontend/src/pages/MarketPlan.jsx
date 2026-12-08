@@ -66,6 +66,35 @@ function Trade({ t }) {
   );
 }
 
+/** The signal or the open trade, written as an order ticket: what to sell, premium, lots, target, stop, exit. */
+function Action({ a }) {
+  const open = a.kind === "open";
+  return (
+    <div className={`rounded-lg border-2 px-4 py-3 ${open ? "border-amber-400/60 bg-amber-500/5" : "border-teal-400/60 bg-teal-500/5"}`} data-testid="mp-action">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <div className={`font-mono text-[13px] font-bold ${open ? "text-amber-300" : "text-teal-300"}`}>
+          {open ? `OPEN TRADE (paper) · entered ${a.entry_ist} IST` : `SIGNAL · entry ${a.entry_ist} IST`} · {a.market} market ({pct(a.chg30)} over 30 days)
+        </div>
+        <div className="text-[11.5px] text-slate-400">{open ? `credit ${usd(a.credit_usd)}${a.pnl_now != null ? ` · P&L now ${signedUsd(a.pnl_now)}` : ""}` : `final check ${a.check_ist} IST · prices live, the rule takes the nearest strike at entry`}</div>
+      </div>
+      {a.legs?.length ? (
+        <div className="mt-2 overflow-x-auto scroll-thin"><table className="desk-table">
+          <thead><tr><th>Order</th><th>Expiry</th><th className="num">Strike</th><th className="num">{open ? "Sold at (paper)" : "Premium (bid)"}</th>{open && <th className="num">Price now</th>}
+            <th className="num">Lots</th><th className="num">Target (buy back at)</th><th>Stop</th></tr></thead>
+          <tbody>{a.legs.map((l) => (
+            <tr key={l.symbol}><td className="whitespace-nowrap text-[14px] font-bold"><span className="text-amber-300">{l.side}</span> BTC {l.type}</td><td className="whitespace-nowrap font-mono">{l.expiry}</td>
+              <td className="num text-[14px] font-bold">{n(l.strike, 0)}</td><td className="num text-[14px] font-semibold">{usd(l.premium, 1)}</td>{open && <td className="num">{usd(l.mark_now, 1)}</td>}
+              <td className="num">{n(l.lots, 0)} <span className="text-[11px] text-slate-500">({l.btc?.toFixed(3)} BTC)</span></td><td className="num text-teal-300">{l.target}</td><td className="text-slate-400">none</td></tr>))}</tbody>
+        </table></div>) : <p className="mt-2 text-[12.5px] text-slate-400">Delta has not listed a strike near the rule's price yet.</p>}
+      <ul className="mt-2 space-y-0.5 text-[12.5px] text-slate-300">
+        <li><b className="text-teal-300">Target:</b> {a.target_text}{!open && a.credit_per_btc ? ` (credit about $${n(a.credit_per_btc, 1)} per BTC, ${usd(a.credit_usd)} in total)` : ""}.</li>
+        <li><b className="text-red-300">Stop:</b> {a.stop_text}.</li>
+        <li><b className="text-amber-300">Exit:</b> {a.exit_text}. 1 lot = 0.001 BTC.</li>
+      </ul>
+    </div>
+  );
+}
+
 function Settings({ s, onSaved }) {
   const [v, setV] = useState({ capital: String(s.capital), leverage: String(s.leverage) });
   const [msg, setMsg] = useState(null);
@@ -103,6 +132,7 @@ export default function MarketPlan() {
       <PageHead title="Market-Type Plan · Signals & paper trading" sub={`Secure plan: up → BTC put 2% below at 10:30 · range → put 1% below at 12:30 · down → 4% strangle at 23:30 · all closed by 16:45 IST · paper only, no orders are placed`}
         right={<Btn tone="ghost" onClick={reload}>Refresh</Btn>} />
       {!d.settings.enabled && <Note tone="amber">Paper trading is paused: no new trade or signal until you switch it on.</Note>}
+      {d.action && <Action a={d.action} />}
       <div className="grid grid-cols-2 gap-2 md:grid-cols-4" data-testid="mp-top">
         <Tile testid="mp-market" label={`Market type now (${m?.at_ist || "—"} IST)`} value={m?.market || "—"} cls={MKT[m?.market]} sub={m ? `BTC $${n(m.btc, 0)} · ${pct(m.chg30)} vs 30 days ago ($${n(m.btc_30d, 0)})` : "no price"} />
         <Tile testid="mp-next" label="Next check" value={nx ? `${nx.check_ist} IST` : "—"} sub={nx ? `${SLOT[nx.slot]} · needs ${nx.needs} · in ${until(nx.hours)}` : ""} cls={nx && m?.market === nx.needs ? "text-teal-300" : "text-slate-50"} />

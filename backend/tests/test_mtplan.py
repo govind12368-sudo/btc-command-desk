@@ -87,3 +87,10 @@ def test_paper_only():
     src = inspect.getsource(mp)
     for w in ("delta_broker", "broker_keys", "place_order", "/v2/orders", "api-key", "DELTA_TRADE"):
         assert w not in src, w
+
+
+def test_signal_texts_and_expiry_label():
+    assert mp._exp_label(D) == "9 Dec 26"
+    t = mp._texts("down", 135.5)
+    assert "$135.5" in t["target_text"] and t["stop_text"].startswith("none") and "16:45" in t["exit_text"]
+    assert "about $0" in mp._texts("up")["target_text"]
