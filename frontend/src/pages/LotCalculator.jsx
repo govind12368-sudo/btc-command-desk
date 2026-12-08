@@ -19,7 +19,7 @@ const KEEP_PCT = 0.10;                       // the workbook's default: keep 10%
 const POLL_MS = 20000;                       // live prices from Delta while the page is open and in front
 const STORE = "lotcalc.v2";
 const BLANK = { capital: "4000", keep_free: "", leverage: "25", price: "", put: "", call: "", put_wing: "", call_wing: "" };
-const LEGS = { picks: [["put", "ATM put (sell)"], ["call", "ATM call (sell)"]], saturday: [["put", "ATM put (sell)"], ["call", "ATM call (sell)"], ["call_wing", "Call wing +5% (buy)"], ["put_wing", "Put wing −5% (buy)"]] };
+const LEGS = { picks: [["put", "ATM put (sell)"], ["call", "ATM call (sell)"]], saturday: [["put", "ATM put (sell)"], ["call", "ATM call (sell)"], ["call_wing", "Call wing +5% (buy)"], ["put_wing", "Put wing −5% (buy)"]], mtplan: [] };   // the Market-Type Plan tab has its own form (MtPlanCalc)
 const TEAL = "#5eead4", RED = "#fca5a5", AMBER = "#fbbf24", GRID = "#273042", INK = "#94a3b8";
 
 const load = () => { try { return JSON.parse(window.localStorage.getItem(STORE) || "{}"); } catch { return {}; } };
