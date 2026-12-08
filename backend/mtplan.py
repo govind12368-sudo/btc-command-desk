@@ -634,6 +634,69 @@ async def dashboard():
             "journal": list(reversed(journal)), "events": events, "backtest": BACKTEST, "rules": RULES}
 
 
+async def open_trade_view():
+    """For the Lot Calculator's "My open trade" view: the plan's open paper trade with live prices, its result now, and the predicted result
+    at the 16:45 buy-back for each BTC price (options close to their value at expiry 45 minutes before it). Last closed trade when none is open."""
+    import optpicks as op
+    docs = [d async for d in db[COLL].find({"status": {"$in": ["open", "closed"]}}).sort("_id", -1).limit(30)]
+    open_d = next((d for d in docs if d.get("status") == "open"), None)
+    closed = sorted([d for d in docs if d.get("status") == "closed"], key=lambda d: d["rule"].get("exit_ts", 0))
+    last = _view(closed[-1]) if closed else None
+    if not open_d:
+        return {"active": False, "last": last}
+    r, day, slot = open_d["rule"], date.fromisoformat(open_d["expiry"]), open_d["slot"]
+    q = open_d.get("qty") or 0.0
+    cap = (open_d.get("settings") or {}).get("capital") or DEFAULTS["capital"]
+    legs = [(l[0], l[1], l[2], {"taker": l[3], "cap": l[4]}) for l in open_d["legs"]]
+    spot0 = open_d["spot"]
+    t = (await op._json("/v2/tickers/BTCUSD")).get("result") or {}
+    price = float(t.get("close") or t.get("mark_price") or spot0)
+    try:
+        ch = await op.chain(day)
+    except Exception:
+        ch = {}
+    credit, fees_in = r["credit"], r["fees_in"]
+    rows, marks_now, asks = [], [], []
+    for i, (sym, k, typ, pr) in enumerate(legs):
+        c = ch.get(sym) or {}
+        m = c.get("mark") if c.get("mark") is not None else (r.get("last_marks") or r["marks"])[i]
+        marks_now.append(m); asks.append(c.get("ask"))
+        rows.append({"symbol": sym, "type": "PUT" if typ == "P" else "CALL", "strike": k, "expiry": _exp_label(day), "sold_at": _r(r["fills"][i]), "mark_entry": _r(r["marks"][i]),
+                     "mark_now": _r(m), "bid_now": c.get("bid"), "ask_now": c.get("ask"), "lots": int(round(q / LOT)), "btc": q,
+                     "pnl_now": round((r["fills"][i] - m - fee1(r["marks"][i], spot0, pr, day) - fee1(m, spot0, pr, day)) * q, 2)})
+    def result(costs):
+        return round((credit - sum(x + slip(x) for x in costs) - fees_in - sum(fee1(x, spot0, pr, day) for x, (_, _, _, pr) in zip(costs, legs))) * q, 2)
+    pnl_marks = result(marks_now)
+    pnl_market = result([a - slip(a) for a in asks]) if all(a for a in asks) else None        # bought at the ask, no extra slippage
+    take = SLOTS[slot]["take"]
+    target_pnl = result([r["take_at"] / len(legs)] * len(legs)) if take else result([0.0] * len(legs))
+
+    def intrinsic(sx):
+        return [max(k - sx, 0.0) if typ == "P" else max(sx - k, 0.0) for _, k, typ, _ in legs]
+
+    def at(sx):
+        return result(intrinsic(sx))
+    lo, hi = (-0.10, 0.10) if len(legs) == 2 else (-0.10, 0.04)
+    curve = []
+    k0 = legs[0][1]
+    for j in range(0, 81):
+        sx = price * (1 + lo + (hi - lo) * j / 80)
+        v = at(sx); iv = intrinsic(sx)
+        what = "Both legs worth $0: keep the credit" if sum(iv) == 0 else ("Put in the money" if iv[0] > 0 else "Call in the money")
+        pt = {"btc": round(sx, 2), "move": round(sx / k0 - 1, 6), "pnl": v, "pct": round(v / cap, 5), "what": what, "sl": False, "cost": round(sum(iv), 2)}
+        curve.append(pt)
+    g = credit - fees_in
+    be = [round(legs[0][1] - g, 2)] + ([round(legs[1][1] + g, 2)] if len(legs) == 2 else [])
+    now_v = at(price)
+    tc = close_ts(day)
+    return {"active": True, "id": open_d["_id"], "slot": slot, "label": SLOTS[slot]["label"], "market": open_d.get("market"), "chg30": open_d.get("chg30"), "expiry_label": _exp_label(day) + " 17:30 IST",
+            "entry_ist": _ist(entry_ts(day, slot)), "close_ist": _ist(tc), "hours_left": round((tc - datetime.now(IST).timestamp()) / 3600, 2), "capital": cap, "qty": q, "lots": int(round(q / LOT)),
+            "spot_entry": spot0, "price": price, "strike": k0, "breakeven": be, "legs": rows, "credit_usd": round(credit * q, 2), "credit_per_btc": _r(credit),
+            "take_at_per_btc": _r(r.get("take_at")), "cost_now_per_btc": _r(sum(marks_now)), "pnl_marks": pnl_marks, "pnl_market": pnl_market, "pnl_rule": r.get("pnl_now"),
+            "target_pnl": target_pnl, "max_profit": result([0.0] * len(legs)), "curve": curve, "now": {"pnl": now_v, "pct": round(now_v / cap, 5), "what": "if BTC is here at 16:45"},
+            "target_text": _texts(slot, r.get("take_at"))["target_text"], "stop_text": _texts(slot)["stop_text"], "last": last}
+
+
 RULES = [
     "Market type, one minute before each entry: BTC's 30-day change on Delta's BTCUSD perpetual (the 1-minute close at the entry against the same minute 30 days earlier). Up = above +5%, Down = below -5%, Range = in between.",
     "DOWN market, checked 23:29 IST the evening before (expiries Sunday to Friday): at 23:30 sell the BTC put nearest 4% below and the call nearest 4% above, next day's 17:30 IST expiry, half the money on each leg. "

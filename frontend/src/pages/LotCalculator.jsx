@@ -181,6 +181,50 @@ const MT_SLOTS = [["up", "Up market"], ["range", "Range market"], ["down", "Down
 const MT_HELP = { up: "10:30 IST: sell the BTC put nearest 2% below, today's expiry; buy back 16:45 IST.", range: "12:30 IST (Mon–Fri): sell the BTC put nearest 1% below; buy back 16:45 IST.",
   down: "23:30 IST the evening before: sell the put 4% below and the call 4% above (half the money on each); buy back at 50% of the credit or 16:45 IST." };
 
+/** The plan's open paper trade: live prices, result now, and the predicted result at the 16:45 buy-back for each BTC price. */
+function MtOpenTrade() {
+  const { data: t, error, reload } = useFetch("/mtplan/open", 20000, { topic: null });
+  if (error && !t) return <Card><Empty>Could not load the open trade: {error}</Empty></Card>;
+  if (!t) return <Card><Empty>Loading…</Empty></Card>;
+  if (!t.active) {
+    const l = t.last;
+    return (
+      <Card title="My open trade" testid="mt-open-none" right={<Btn tone="ghost" onClick={reload}>Refresh</Btn>}>
+        <Empty>No Market-Type Plan trade is open right now.</Empty>
+        {l && <p className="mt-2 text-center text-[12.5px] text-slate-400">Last trade: {l.label} · expiry {l.expiry} · {l.exit}, {l.exit_ist} · net <span className={`font-mono ${tone(l.net)}`}>{signedUsd(l.net)}</span></p>}
+      </Card>);
+  }
+  const h = t.hours_left;
+  return (
+    <div className="space-y-3" data-testid="mt-open">
+      <div className="rounded-lg border-2 border-amber-400/60 bg-amber-500/5 px-4 py-3">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <div className="font-mono text-[13px] font-bold text-amber-300">OPEN TRADE (paper) · {t.label} · entered {t.entry_ist} IST</div>
+          <Btn tone="ghost" onClick={reload}>Refresh</Btn>
+        </div>
+        <div className="mt-1 text-[11.5px] text-slate-400">{t.market} market ({pct(t.chg30)} over 30 days) · expiry {t.expiry_label} · buy back {t.close_ist} IST{h > 0 ? ` (in ${h >= 1 ? `${Math.floor(h)} h ${Math.round((h % 1) * 60)} min` : `${Math.round(h * 60)} min`})` : ""} · BTC now ${n(t.price, 0)}</div>
+        <div className="mt-2 overflow-x-auto scroll-thin"><table className="desk-table">
+          <thead><tr><th>Order</th><th>Expiry</th><th className="num">Strike</th><th className="num">Sold at</th><th className="num">Price now (mark)</th><th className="num">Bid / ask now</th><th className="num">Lots</th><th className="num">Leg P&L now</th></tr></thead>
+          <tbody>{t.legs.map((l) => (
+            <tr key={l.symbol}><td className="whitespace-nowrap text-[14px] font-bold"><span className="text-amber-300">SELL</span> BTC {l.type}</td><td className="font-mono">{l.expiry}</td><td className="num text-[14px] font-bold">{n(l.strike, 0)}</td>
+              <td className="num">{usd(l.sold_at)}</td><td className="num">{usd(l.mark_now)}</td><td className="num">{l.bid_now == null ? "—" : `${usd(l.bid_now)} / ${usd(l.ask_now)}`}</td>
+              <td className="num">{n(l.lots, 0)}</td><td className={`num font-semibold ${tone(l.pnl_now)}`}>{signedUsd(l.pnl_now)}</td></tr>))}</tbody>
+        </table></div>
+      </div>
+      <div className="grid grid-cols-2 gap-2 md:grid-cols-3 2xl:grid-cols-6">
+        <Tile label="Credit received" value={usd(t.credit_usd)} sub={`$${n(t.credit_per_btc, 1)} per BTC after slippage`} cls="text-teal-300" />
+        <Tile testid="mt-open-now" label="Result now (marks)" value={signedUsd(t.pnl_marks)} sub="if bought back at the mark now, after all fees" cls={tone(t.pnl_marks)} />
+        <Tile label="Result now (market)" value={t.pnl_market == null ? "—" : signedUsd(t.pnl_market)} sub="if bought back at the best ask now" cls={tone(t.pnl_market)} />
+        <Tile label="If the target is hit" value={signedUsd(t.target_pnl)} sub={t.take_at_per_btc != null ? `legs cost $${n(t.take_at_per_btc, 1)} per BTC · now $${n(t.cost_now_per_btc, 1)}` : "options worth $0"} cls="text-teal-300" />
+        <Tile label="If BTC stays here till 16:45" value={signedUsd(t.now.pnl)} sub={`${pct(t.now.pct, 2)} of $${n(t.capital, 0)}`} cls={tone(t.now.pnl)} />
+        <Tile label="Most it can make" value={signedUsd(t.max_profit)} sub="both legs worth $0 at 16:45" cls="text-teal-300" />
+      </div>
+      <Card title="Predicted result at the 16:45 buy-back, by BTC price" sub="Move the pointer over the chart"><Payoff res={t} /></Card>
+      <Note tone="slate">Target: {t.target_text}. Stop: {t.stop_text}. The chart uses the options' value at expiry for each BTC price (45 minutes before expiry they are close to it); before 16:45 the result also moves with time and volatility.</Note>
+    </div>
+  );
+}
+
 /** Market-Type Plan: size, largest profit and loss, the loss if BTC moves, and the same trade with a bought wing. Server does the arithmetic. */
 function MtPlanCalc({ v, setV, levs }) {
   const [live, setLive] = useState(true);
@@ -224,7 +268,10 @@ function MtPlanCalc({ v, setV, levs }) {
   const wingsIn = [["put_wing", "Put wing (buy)", q?.put_wing_strike], ...(down ? [["call_wing", "Call wing (buy)", q?.call_wing_strike]] : [])];
   const sc = (k) => res?.scenarios?.find((s) => s.key === k);
   const bigMove = down ? [sc("m-10"), sc("m10")].filter(Boolean).sort((a, b) => a.pnl - b.pnl)[0] : sc("m-10");
+  if (v.view === "open") return (
+    <div className="space-y-3"><Seg testid="mt-view" value="open" onChange={(k) => setV((s) => ({ ...s, view: k }))} options={[["calc", "Calculator"], ["open", "My open trade"]]} /><MtOpenTrade /></div>);
   return (
+    <div className="space-y-3"><Seg testid="mt-view" value="calc" onChange={(k) => setV((s) => ({ ...s, view: k }))} options={[["calc", "Calculator"], ["open", "My open trade"]]} />
     <div className="grid gap-3 xl:grid-cols-[330px_minmax(0,1fr)]" data-testid="calc-mtplan">
       <div className="space-y-3">
         <Card title="Market-Type Plan" testid="mt-inputs" sub="pick today's market type">
@@ -292,6 +339,7 @@ function MtPlanCalc({ v, setV, levs }) {
           </>
         )}
       </div>
+    </div>
     </div>
   );
 }

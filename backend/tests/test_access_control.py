@@ -40,7 +40,7 @@ ADMIN_ONLY = [
     ("GET", "/api/export/fills"), ("GET", "/api/export/signals"), ("GET", "/api/export/validation"),
     ("GET", "/api/reference/sheets"), ("GET", "/api/reference/sheet?name=x"), ("PUT", "/api/auth/profile"),
     ("GET", "/api/security/events"), ("GET", "/api/source-download"), ("GET", "/api/admin/users"),
-    ("GET", "/api/auth/2fa"), ("POST", "/api/auth/2fa/setup"), ("GET", "/api/combined-10k"), ("GET", "/api/satpaper"), ("POST", "/api/satpaper/settings"), ("GET", "/api/mtplan"), ("POST", "/api/mtplan/settings"),
+    ("GET", "/api/auth/2fa"), ("POST", "/api/auth/2fa/setup"), ("GET", "/api/combined-10k"), ("GET", "/api/satpaper"), ("POST", "/api/satpaper/settings"), ("GET", "/api/mtplan"), ("GET", "/api/mtplan/open"), ("POST", "/api/mtplan/settings"),
 ]
 
 

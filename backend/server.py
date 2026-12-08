@@ -1078,6 +1078,15 @@ async def mtplan_get(u=Depends(admin_user)):
     return await mtplan.dashboard()
 
 
+@api.get("/mtplan/open")
+async def mtplan_open(u=Depends(admin_user)):
+    """The Market-Type Plan's open paper trade with live prices and the predicted result at the 16:45 buy-back (admin only)."""
+    try:
+        return await mtplan.open_trade_view()
+    except Exception as e:
+        raise HTTPException(502, f"Could not read the open trade: {str(e)[:160]}")
+
+
 @api.post("/mtplan/settings")
 async def mtplan_settings(body: dict, request: Request, u=Depends(admin_user)):
     try:
