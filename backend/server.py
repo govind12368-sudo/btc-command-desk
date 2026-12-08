@@ -1109,10 +1109,10 @@ async def lot_calculator_open_trade_reset(u=Depends(admin_user)):
 
 
 @api.get("/lot-calculator/live")
-async def lot_calculator_live(strategy: str = "picks", u=Depends(admin_user)):
+async def lot_calculator_live(strategy: str = "picks", slot: str = "up", wing_pct: float = 2.0, u=Depends(admin_user)):
     """Reference price, strikes, marks and best bids from Delta's public API (no keys, read-only)."""
     try:
-        return await lotcalc.live(strategy)
+        return await lotcalc.live(strategy, slot, wing_pct)
     except Exception as e:
         logging.getLogger("lotcalc").warning("lot calculator live fetch: %s", e)
         return {"ok": False, "strategy": strategy, "note": "Delta did not answer just now. Type the prices in, or try again."}

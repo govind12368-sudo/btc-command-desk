@@ -149,3 +149,32 @@ def test_typed_fills_are_checked():
             lc.clean_trade(body); raise AssertionError(word)
         except ValueError as e:
             assert word in str(e), (word, str(e))
+
+
+def test_market_type_plan_mode():
+    """Market-Type Plan: size per leg by Delta's margin rule, best = credit less fees, the loss if BTC falls, a wing caps the loss."""
+    base = {"strategy": "mtplan", "slot": "up", "capital": 4000, "keep_free": 0, "leverage": 10, "price": 50000, "put": 300.0}
+    r = lc.calc(base, day=date(2026, 12, 9))
+    assert r["ok"] and r["strike"] == 49000 and r["lots"] == 796 and r["hedged"] is False
+    fee = lambda px: min(0.0001 * 50000, 0.035 * px) * 1.18
+    assert abs(r["max_profit"] - round(0.796 * (300 - fee(300)), 2)) < 0.01
+    down10 = next(s for s in r["scenarios"] if s["key"] == "m-10")
+    assert abs(down10["pnl"] - round(0.796 * (300 - (49000 - 45000)) - 0.796 * (fee(300) + fee(4000)), 2)) < 0.02
+    w = lc.calc({**base, "put_wing": 120.0, "put_wing_strike": 48000}, day=date(2026, 12, 9))
+    assert w["hedged"] and w["max_loss_capped"] and w["lots"] < r["lots"]
+    q = w["lots"] * 0.001
+    assert abs(w["max_loss"] - round(-((1000 - 180) * q + 2 * (fee(300) + fee(120)) * q), 2)) < 0.02
+    d = lc.calc({**base, "slot": "down", "call": 250.0}, day=date(2026, 12, 9))
+    assert d["ok"] and d["call_strike"] == 52000 and d["strike"] == 48000 and abs(d["btc"] - r["btc"] / 2) < 0.002       # half the money on each leg
+    assert lc.calc({**base, "slot": "down"}, day=date(2026, 12, 9))["missing"] == ["the call premium"]
+
+
+def test_market_type_plan_entry_days():
+    from datetime import datetime
+    at = lambda *a: datetime(*a, tzinfo=lc.IST)
+    assert lc.mtplan_day("up", at(2026, 12, 8, 17, 0))[0] == date(2026, 12, 9)              # after 16:45: tomorrow
+    assert lc.mtplan_day("up", at(2026, 12, 9, 9, 0))[0] == date(2026, 12, 9)
+    assert lc.mtplan_day("up", at(2026, 12, 11, 18, 0))[0] == date(2026, 12, 13)            # never a Saturday expiry
+    assert lc.mtplan_day("range", at(2026, 12, 11, 18, 0))[0] == date(2026, 12, 14)         # range: Monday to Friday
+    d, e = lc.mtplan_day("down", at(2026, 12, 8, 18, 0))
+    assert d == date(2026, 12, 9) and e == at(2026, 12, 8, 23, 30)
