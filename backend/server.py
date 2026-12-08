@@ -52,6 +52,7 @@ import viewer
 import real_account
 import straddle
 import satpaper
+import mtplan
 import lotcalc
 import research
 import results
@@ -1071,6 +1072,22 @@ async def satpaper_settings(body: dict, request: Request, u=Depends(admin_user))
     return await satpaper.dashboard()
 
 
+@api.get("/mtplan")
+async def mtplan_get(u=Depends(admin_user)):
+    """Market-Type Plan (secure version) paper trading and signals (admin only, paper only: no keys, no orders)."""
+    return await mtplan.dashboard()
+
+
+@api.post("/mtplan/settings")
+async def mtplan_settings(body: dict, request: Request, u=Depends(admin_user)):
+    try:
+        await mtplan.save_settings(body, u["email"])
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    await SEC.log_event("mtplan_settings", request, u["email"], detail=", ".join(sorted(body))[:200])
+    return await mtplan.dashboard()
+
+
 @api.get("/lot-calculator/open-trade")
 async def lot_calculator_open_trade(u=Depends(admin_user)):
     """The open Saturday SL 2x trade on the calculator's chart, every week from Friday 21:30 IST to Saturday 17:30 IST. The legs come from the
@@ -1889,7 +1906,7 @@ async def startup():
     except Exception:
         logging.getLogger("alerts").exception("could not load alert channel settings")
     for coro in (workbook_archive.ensure_loaded(), recovery.scheduler_loop(), engine.compute_loop(), engine.slow_loop(), recovery.recovery_loop(), delta_loop(),
-                 daily_summary.scheduler_loop(), maintenance_loop(), plan_a.loop(), regime.loop(), flush.loop(), runs.loop(), trio.loop(), elite.loop(), sysmon.loop(), optpicks.loop(), satpaper.loop(), stream.pulse_loop(), broker_keys.loop(), fundmgr.loop(), straddle.watchdog(), observer.loop(), autotrade.loop(), daytype.loop(), scanner.loop(lambda: engine.STATE), intel.start()):
+                 daily_summary.scheduler_loop(), maintenance_loop(), plan_a.loop(), regime.loop(), flush.loop(), runs.loop(), trio.loop(), elite.loop(), sysmon.loop(), optpicks.loop(), satpaper.loop(), mtplan.loop(), stream.pulse_loop(), broker_keys.loop(), fundmgr.loop(), straddle.watchdog(), observer.loop(), autotrade.loop(), daytype.loop(), scanner.loop(lambda: engine.STATE), intel.start()):
         asyncio.create_task(coro)
     straddle.start(asyncio.get_running_loop())   # the straddle bot has its own thread, event loop and database connection
 

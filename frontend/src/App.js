@@ -33,6 +33,7 @@ const ServerHealth = lazy(() => import("@/pages/ServerHealth"));
 const OptionPicks = lazy(() => import("@/pages/OptionPicks"));
 const Research = lazy(() => import("@/pages/Research"));
 const SaturdaySL2x = lazy(() => import("@/pages/SaturdaySL2x"));
+const MarketPlan = lazy(() => import("@/pages/MarketPlan"));
 const Combined10k = lazy(() => import("@/pages/Combined10k"));
 const StrategyResults = lazy(() => import("@/pages/StrategyResults"));
 const LotCalculator = lazy(() => import("@/pages/LotCalculator"));
@@ -91,6 +92,7 @@ function Gate() {
         <Route path="/elite-4-edge" element={<EliteEdge />} />
         <Route path="/option-picks" element={<OptionPicks />} />
         <Route path="/saturday-sl2x" element={<SaturdaySL2x />} />
+        <Route path="/market-plan" element={isAdmin ? <MarketPlan /> : <Navigate to="/" replace />} />
         <Route path="/saturday-paper" element={<Navigate to={isAdmin ? "/saturday-sl2x?tab=paper" : "/"} replace />} />
         <Route path="/combined-10k" element={isAdmin ? <Combined10k /> : <Navigate to="/" replace />} />
         <Route path="/strategy-results" element={isAdmin ? <StrategyResults /> : <Navigate to="/" replace />} />
