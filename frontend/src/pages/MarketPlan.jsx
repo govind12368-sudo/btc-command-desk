@@ -144,7 +144,7 @@ export default function MarketPlan() {
         <Tile testid="mp-market" label={`Market type now (${m?.at_ist || "—"} IST)`} value={m?.market || "—"} cls={MKT[m?.market]} sub={m ? `BTC $${n(m.btc, 0)} · ${pct(m.chg30)} vs 30 days ago ($${n(m.btc_30d, 0)})` : "no price"} />
         <Tile testid="mp-next" label="Next check" value={nx ? `${nx.check_ist} IST` : "—"} sub={nx ? `${SLOT[nx.slot]} · needs ${nx.needs} · in ${until(nx.hours)}` : ""} cls={nx && m?.market === nx.needs ? "text-teal-300" : "text-slate-50"} />
         <Tile label="Paper result" value={signedUsd(s.net)} cls={tone(s.net)} sub={`${s.trades} closed · ${s.wins} won · ${s.losses} lost`} />
-        <Tile label="Backtest (Delta India)" value={`$${n(b.avg_month, 0)} / month`} sub={`${n(b.win * 100, 1)}% wins · max DD ${n(b.max_dd_fixed * 100, 1)}% · worst ${usd(b.worst, 0)}`} />
+        <Tile label={`Backtest (Delta India, $${n(b.capital, 0)} at ${b.leverage}x)`} value={`$${n(b.avg_month, 0)} / month`} sub={`${n(b.win * 100, 1)}% wins · max DD ${n(b.max_dd_fixed * 100, 1)}% · worst ${usd(b.worst, 0)}`} />
       </div>
       {nx && m?.market === nx.needs && <Note tone="teal" data-testid="mp-signal">Signal ahead: the market is <b>{m.market}</b> now, so if it is still {nx.needs} at {nx.check_ist} IST the plan sells {SLOT[nx.slot].split(" · ")[1]} at {nx.entry_ist} IST. You get an alert about 15 minutes before.</Note>}
       {!d.action && d.next_sign?.sign && (
@@ -194,7 +194,7 @@ export default function MarketPlan() {
           <Card title="Backtest reference" testid="mp-backtest">
             <div className="space-y-1 text-[12.5px] text-slate-300">
               <div>{b.period}: {b.trades} trades ({n(b.per_month, 1)} a month), {n(b.win * 100, 1)}% wins.</div>
-              <div>$4,000 at 10x: net {usd(b.net_fixed, 0)} fixed ({usd(b.avg_month, 0)} a month), {usd(b.net_comp, 0)} compounded.</div>
+              <div>{usd(b.capital, 0)} at {b.leverage}x, {b.stop}: net {usd(b.net_fixed, 0)} fixed ({usd(b.avg_month, 0)} a month), {usd(b.net_comp, 0)} compounded (end balance {usd(b.capital + b.net_comp, 0)}).</div>
               <div>Max drawdown {n(b.max_dd_fixed * 100, 1)}% fixed, {n(b.max_dd_comp * 100, 1)}% compounded; worst trade {usd(b.worst, 0)}; losing months {b.losing_months}.</div>
               <div>Years: {Object.entries(b.years).map(([y, v]) => `${y} ${usd(v, 0)}`).join(" · ")}.</div>
             </div>

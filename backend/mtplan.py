@@ -52,8 +52,9 @@ SLOTS = {
               "label": "Range market: BTC put 1% below", "entry": "12:30 IST"},
 }
 ORDER = ("down", "up", "range")
-BACKTEST = {"period": "Delta India Feb 2024 - Dec 2026", "trades": 772, "per_month": 22.1, "win": 0.951, "net_fixed": 6084, "net_comp": 12958, "avg_month": 174,
-            "max_dd_fixed": 0.145, "max_dd_comp": 0.231, "worst": -737, "losing_months": "4 of 35", "years": {"2024": 2272, "2025": 1495, "2026": 2317}}
+BACKTEST = {"period": "Delta India 15 Feb 2024 - 7 Dec 2026", "capital": 16000, "leverage": 10, "stop": "no stop", "trades": 772, "per_month": 22.1, "win": 0.951,
+            "net_fixed": 24354, "net_comp": 51870, "avg_month": 696, "max_dd_fixed": 0.145, "max_dd_comp": 0.231, "worst": -2949, "losing_months": "4 of 35",
+            "years": {"2024": 9095, "2025": 5983, "2026": 9276}}      # owner, 9 Dec 2026: the card at $16,000 x 10x with no stop
 
 # ---------------------------------------------------------------- premium sign (owner, 9 Dec 2026). A sign only: no trade is skipped.
 # How rich the premium is, as implied volatility to the 17:30 IST expiry: the premium, the BTC price, the strike and the time left together

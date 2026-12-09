@@ -155,3 +155,10 @@ def test_entry_sign_of_a_stored_trade_uses_the_entry_marks_and_time_to_expiry():
 def test_bands_table_for_the_page():
     t = mp.bands_table()
     assert len(t["rows"]) == 9 and [r["color"] for r in t["rows"]] == ["green", "green", "red", "green", "red", "red", "red", "green", "green"]
+
+
+def test_backtest_card_is_16000_at_10x_no_stop():
+    b = mp.BACKTEST
+    assert (b["capital"], b["leverage"], b["stop"]) == (16000, 10, "no stop")
+    assert (b["net_fixed"], b["net_comp"], b["worst"], b["max_dd_fixed"], b["max_dd_comp"]) == (24354, 51870, -2949, 0.145, 0.231)
+    assert sum(b["years"].values()) == 24354
