@@ -5,6 +5,7 @@ import { api, errText } from "@/lib/api";
 import { Card, PageHead, Note, Empty, Expand } from "@/components/desk/ui";
 import { Field, Input, Select, Btn } from "@/components/desk/forms";
 import { n, signedUsd } from "@/lib/fmt";
+import { PremiumSign } from "@/components/desk/PremiumSign";
 
 // Lot Calculator (admin only), rebuilt 4 Dec 2026 from the owner's workbook sheet "Lot calculator".
 // The owner changes capital, capital to keep free, leverage and the premium of each leg; BTC price, strikes and premiums are filled
@@ -308,6 +309,10 @@ function MtOpenTrade() {
               <td className="num">{n(l.lots, 0)}</td><td className={`num font-semibold ${tone(l.pnl_now)}`}>{signedUsd(l.pnl_now)}</td></tr>))}</tbody>
         </table></div>
       </div>
+      <div className="grid gap-2 lg:grid-cols-2" data-testid="mt-open-signs">
+        <PremiumSign s={t.sign_entry} label="At entry (fixed)" />
+        <PremiumSign s={t.sign_now} label="Now" />
+      </div>
       <div className="grid grid-cols-2 gap-2 md:grid-cols-3 2xl:grid-cols-6">
         <Tile label="Credit received" value={usd(t.credit_usd)} sub={`$${n(t.credit_per_btc, 1)} per BTC after slippage`} cls="text-teal-300" />
         <Tile testid="mt-open-now" label="Result now (marks)" value={signedUsd(t.pnl_marks)} sub="if bought back at the mark now, after all fees" cls={tone(t.pnl_marks)} />
@@ -404,6 +409,7 @@ function MtPlanCalc({ v, setV, levs }) {
           {live && q && !q.ok && q.note && <Note tone="amber" className="mt-2">{q.note}</Note>}
           {live && q?.ok && q.hours_to_entry >= 1 && <p className="mt-2 text-[11px] leading-snug text-amber-200/80">Premiums now are higher than they will be at the entry time. Check again then.</p>}
         </Card>
+        {live && q?.ok && q.sign && <PremiumSign s={q.sign} label="Premium sign now" testid="mt-sign" />}
       </div>
       <div className="min-w-0 space-y-3">
         {err && <Note tone="red">Could not calculate: {err}</Note>}

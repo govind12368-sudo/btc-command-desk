@@ -55,6 +55,96 @@ ORDER = ("down", "up", "range")
 BACKTEST = {"period": "Delta India Feb 2024 - Dec 2026", "trades": 772, "per_month": 22.1, "win": 0.951, "net_fixed": 6084, "net_comp": 12958, "avg_month": 174,
             "max_dd_fixed": 0.145, "max_dd_comp": 0.231, "worst": -737, "losing_months": "4 of 35", "years": {"2024": 2272, "2025": 1495, "2026": 2317}}
 
+# ---------------------------------------------------------------- premium sign (owner, 9 Dec 2026). A sign only: no trade is skipped.
+# How rich the premium is, as implied volatility to the 17:30 IST expiry: the premium, the BTC price, the strike and the time left together
+# (the same $20 is cheap with many hours left and rich with few). The strangle has one volatility that prices both legs together.
+# Bands = the lowest, middle and highest third of each market's trades on Delta India 2024-25 (research 9 Dec 2026, implied vol measured
+# to the expiry at the entry; an earlier version measured it to the trade's exit, which leaked the exit time, and was withdrawn).
+# Red where that market's big losses came from (owner's choice): up rich, range middle and rich, down cheap (a weak warning: the cheap
+# down trades lost a little on Delta India but all won on Delta global).
+YEAR_S = 31_557_600
+BANDS = {"Up": (0.354, 0.454), "Range": (0.303, 0.390), "Down": (0.482, 0.584)}
+RED = {("Up", "Rich"), ("Range", "Middle"), ("Range", "Rich"), ("Down", "Cheap")}
+RED_WHEN = {"Up": "IV above 45.4%", "Range": "IV 30.3% or above", "Down": "IV below 48.2%"}
+BT_SIZE = "Delta India 15 Feb 2024 - 7 Dec 2026, $16,000 at 8x, same size every trade"
+BAND_BT = {("Up", "Cheap"): (109, 0.972, 562, -13, 3), ("Up", "Middle"): (116, 0.983, 1707, -26, 2), ("Up", "Rich"): (83, 0.916, 3983, -2360, 7),
+           ("Range", "Cheap"): (101, 0.941, 1421, -116, 6), ("Range", "Middle"): (82, 0.915, 654, -1968, 7), ("Range", "Rich"): (66, 0.894, 5627, -1403, 7),
+           ("Down", "Cheap"): (63, 0.968, -187, -772, 2), ("Down", "Middle"): (73, 0.973, 809, -842, 2), ("Down", "Rich"): (79, 0.975, 4905, -1642, 2)}
+BAND_NOTE = {("Up", "Cheap"): "Small premium on a calm morning: small profit, losses tiny.",
+             ("Up", "Middle"): "Normal premium: the up market's steadiest band.",
+             ("Up", "Rich"): "Rich premium: most of the up profit, but all of the up market's big losses came from here. The trade is still taken: keep the worst day free in cash and do not add lots.",
+             ("Range", "Cheap"): "Small premium: small profit, losses small.",
+             ("Range", "Middle"): "Middle premium: the range market's worst loss came from here and the profit was thin. The trade is still taken: do not add lots.",
+             ("Range", "Rich"): "Rich premium: most of the range profit, but 7 losses. The trade is still taken: keep the worst day free in cash and do not add lots.",
+             ("Down", "Cheap"): "Cheap strangle: lost a little on Delta India (all won on Delta global), so only a weak warning. The trade is still taken.",
+             ("Down", "Middle"): "Normal premium for the strangle.",
+             ("Down", "Rich"): "Rich premium: most of the down profit (worst trade -$1,642 in the backtest)."}
+
+
+def premium_iv(legs, prems, spot, t_years):
+    """Implied volatility of the sold premium: legs [(strike, "P" | "C")], prems [$ per 1 BTC]. One number for the strangle (the volatility
+    that prices both legs together). None when it cannot be worked out."""
+    import optmodel as om
+    if not spot or spot <= 0 or t_years is None or t_years <= 0 or not legs or len(prems) != len(legs) or any(p is None or p <= 0 for p in prems):
+        return None
+    if len(legs) == 1:
+        return om.implied_vol(legs[0][1], spot, legs[0][0], t_years, prems[0])
+    total = sum(prems)
+    f = lambda v: sum(om.price(t, spot, k, t_years, v) for k, t in legs)
+    lo, hi = 0.05, 5.0
+    if f(hi) < total:
+        return hi
+    for _ in range(60):
+        mid = 0.5 * (lo + hi)
+        lo, hi = (mid, hi) if f(mid) < total else (lo, mid)
+    return 0.5 * (lo + hi)
+
+
+def band(mt, iv):
+    if mt not in BANDS or iv is None:
+        return None
+    cheap, rich = BANDS[mt]
+    return "Cheap" if iv < cheap else "Middle" if iv < rich else "Rich"
+
+
+def premium_sign(mt, legs, prems, spot, t_years, when):
+    """The green / red sign for a premium: its implied vol, band, colour, the premium where the colour changes right now, and the band's
+    backtest record. legs [(strike, type)], prems [$ per BTC]."""
+    import optmodel as om
+    base = {"market": mt, "when": when, "premium": round(sum(p or 0 for p in prems), 2), "premiums": [round(p, 2) if p else p for p in prems]}
+    iv = premium_iv(legs, prems, spot, t_years)
+    b = band(mt, iv)
+    if b is None:
+        return {**base, "ok": False, "why": "no premium or no time left to work out the implied vol" if mt in BANDS else "no market type"}
+    cheap, rich = BANDS[mt]
+    at = lambda v: round(sum(om.price(t, spot, k, t_years, v) for k, t in legs), 1)
+    red = (mt, b) in RED
+    n_, win, net, worst, losses = BAND_BT[(mt, b)]
+    p_cheap, p_rich = at(cheap), at(rich)
+    red_prem = {"Up": f"premium above ${p_rich:,.1f} per BTC", "Range": f"premium ${p_cheap:,.1f} per BTC or above", "Down": f"premium below ${p_cheap:,.1f} per BTC"}[mt]
+    return {**base, "ok": True, "iv": round(iv, 4), "band": b, "color": "red" if red else "green", "levels": {"cheap": cheap, "rich": rich},
+            "prem_levels": {"cheap": p_cheap, "rich": p_rich}, "red_when": f"{RED_WHEN[mt]} ({red_prem} right now)",
+            "title": f"{'RED' if red else 'GREEN'} · {b} premium · IV {iv:.1%}", "text": BAND_NOTE[(mt, b)],
+            "bt": {"trades": n_, "win": win, "net": net, "worst": worst, "losses": losses, "size": BT_SIZE}, "hours_left": round(t_years * YEAR_S / 3600, 2)}
+
+
+def entry_sign(d):
+    """The sign of a stored trade at its entry (from the entry marks), for trades with legs."""
+    r = d.get("rule") or {}
+    if d.get("sign"):
+        return d["sign"]
+    if not d.get("legs") or not r.get("marks") or not d.get("market") or not d.get("expiry"):
+        return None
+    day = date.fromisoformat(d["expiry"])
+    te = entry_ts(day, d["slot"])
+    return premium_sign(d["market"], [(l[1], l[2]) for l in d["legs"]], r["marks"], d.get("spot"), (expiry_ts(day) - te) / YEAR_S, "entry")
+
+
+def _sign_line(sg):
+    if not sg or not sg.get("ok"):
+        return "not available"
+    return f"{sg['title']} (premium ${sg['premium']:,.1f} per BTC). {sg['text']} Red when {sg['red_when']}."
+
 
 # ---------------------------------------------------------------- the rule (pure: the backtest and the bot are the same code)
 def expiry_ts(day):
@@ -360,6 +450,8 @@ async def slot_step(day, slot, now_ts, docs, cfg):
             await event(f"{day.isoformat()} {slot}: skipped, no listed strike near the rule's price", "warn", day)
             return doc
         qty = size(cfg["capital"], cfg["leverage"], p1, len(legs))
+        m0 = [entry_mark(marks.get(s_) or {}, te) for s_, _, _ in legs]
+        doc["sign"] = premium_sign(mt, [(k, t) for _, k, t in legs], m0, p1, (expiry_ts(day) - te) / YEAR_S, "entry")
         doc.update(spot=p1, legs=[[s, k, t, prods[s].get("taker"), prods[s].get("cap")] for s, k, t in legs], qty=qty, settings=cfg,
                    seen_live=now_ts < te + 600, created=iso(now_utc()))
         if doc["seen_live"]:
@@ -395,7 +487,7 @@ async def slot_step(day, slot, now_ts, docs, cfg):
             await alert(f"mtplan-entry-{key}", f"Market-Type Plan: SELL {strikes} (paper)", [
                 ("Market type", f"{doc['market']} (BTC {doc['chg30']:+.1%} over 30 days)"), ("Trade", SLOTS[slot]["label"]), ("Sold", strikes + f" · expiry {_ist(expiry_ts(day), '%a %-d %b')} 17:30 IST"),
                 ("Size", f"{doc['qty']:.3f} BTC per leg (${cfg['capital']:,.0f} x {cfg['leverage']:g}x)"), ("Credit", f"${r.get('credit_usd', 0):,.2f} at mark less 1%"),
-                ("Exit", "buy back at 16:45 IST" + (" or when worth 50% of the credit" if SLOTS[slot]["take"] else ""))])
+                ("Exit", "buy back at 16:45 IST" + (" or when worth 50% of the credit" if SLOTS[slot]["take"] else "")), ("Premium sign", _sign_line(entry_sign(doc)))])
     if r["status"] == "closed" and was != "closed":
         await event(f"{day.isoformat()} {slot}: closed ({r['exit']}). Net ${r.get('net', 0):+,.2f}", "good" if r.get("net", 0) > 0 else "warn", day)
         if doc.get("seen_live") and now_ts <= r["exit_ts"] + 1800:
@@ -423,15 +515,39 @@ async def preview(day, slot, now_ts, docs, cfg):
         strikes = " + ".join(f"{l['type'].lower()} {l['strike']:,.0f}" for l in sig["legs"])
     else:
         strikes = " + ".join(f"{'put' if t == 'P' else 'call'} near {p1 * (1 + off):,.0f}" for t, off in SLOTS[slot]["legs"])
-    sub = f"SIGNAL {_ist(te, '%H:%M')} IST: {mt} market, sell BTC {strikes}"
+    sg = _signal_sign(day, slot, mt, sig, p1, now_ts)
+    sub = f"SIGNAL {_ist(te, '%H:%M')} IST: {mt} market, sell BTC {strikes}" + (f" · {sg['color'].upper()} premium (IV {sg['iv']:.1%})" if sg and sg.get("ok") else "")
     lines = [("Market type now", f"{mt} (BTC {chg:+.1%} over 30 days; final check at {_ist(te - 60, '%H:%M')} IST)"), ("Entry", f"{_ist(te)} IST")]
     for l in sig["legs"]:
         lines.append((f"SELL BTC {l['type']} {l['expiry']}", f"strike {l['strike']:,.0f} · premium about ${l['premium']:,.1f} (bid) · {l['lots']:,} lots · target {l['target']}"))
-    lines += [("Target", sig["target_text"]), ("Stop", sig["stop_text"]), ("Exit", sig["exit_text"])]
+    lines += [("Premium sign", _sign_line(sg)), ("Target", sig["target_text"]), ("Stop", sig["stop_text"]), ("Exit", sig["exit_text"])]
     res = await alert(key, sub, lines)
     if res:
         await event(f"Signal: {sub}", "info", day)
     return res
+
+
+def _signal_sign(day, slot, mt, sig, price, now_ts):
+    """The sign for a signal's legs: their live marks, BTC now, time left to the 17:30 expiry."""
+    if not sig.get("legs"):
+        return None
+    return premium_sign(mt, [(l["strike"], l["type"][0]) for l in sig["legs"]], [l["mark"] for l in sig["legs"]], price, (expiry_ts(day) - now_ts) / YEAR_S, "now")
+
+
+_CH = {}
+
+
+async def _chain(day):
+    """Delta's live option chain for one expiry, reused for 30 seconds (the page asks every 30 seconds)."""
+    import optpicks as op
+    import time
+    hit = _CH.get(day)
+    if hit and time.monotonic() - hit[0] < 30:
+        return hit[1]
+    ch = await op.chain(day)
+    _CH.clear() if len(_CH) > 6 else None
+    _CH[day] = (time.monotonic(), ch)
+    return ch
 
 
 def _exp_label(day):
@@ -451,9 +567,8 @@ def _texts(slot, take_combined=None):
 
 async def signal_legs(day, slot, price, cfg):
     """What to sell for this slot right now: the nearest listed strikes to the rule's targets, live mark / bid / ask, lots, target per leg."""
-    import optpicks as op
     try:
-        ch = await op.chain(day)
+        ch = await _chain(day)
     except Exception as e:
         log.warning("mtplan chain: %s", e)
         ch = {}
@@ -546,6 +661,10 @@ def _view(d):
            "market": d.get("market"), "chg30": d.get("chg30"), "spot": d.get("spot"), "qty": d.get("qty"), "seen_live": d.get("seen_live"),
            "entry_ist": _ist(entry_ts(date.fromisoformat(d["expiry"]), slot)) if d.get("expiry") and slot else None}
     if d.get("legs"):
+        try:
+            out["sign"] = entry_sign(d)
+        except Exception:
+            out["sign"] = None
         legs = []
         for i, l in enumerate(d["legs"]):
             me = (d.get("market_entry") or [None] * 3)[i] if d.get("market_entry") else None
@@ -600,7 +719,7 @@ async def dashboard():
         v = _view(d)
         cum += v.get("net") or 0.0
         cum_m += v.get("market_net") or 0.0
-        journal.append({k: v.get(k) for k in ("id", "expiry", "slot", "label", "market", "chg30", "spot", "qty", "credit", "exit", "exit_ist", "gross", "costs", "net", "market_net", "seen_live", "entry_ist")}
+        journal.append({k: v.get(k) for k in ("id", "expiry", "slot", "label", "market", "chg30", "spot", "qty", "credit", "exit", "exit_ist", "gross", "costs", "net", "market_net", "seen_live", "entry_ist", "sign")}
                        | {"strikes": [l["strike"] for l in v["legs"]], "cumulative": round(cum, 2)})
     nets = [j["net"] for j in journal if j["net"] is not None]
     by = {}
@@ -616,14 +735,27 @@ async def dashboard():
                  "target": (f"${r0['fills'][i] * 0.5:,.1f}" if SLOTS[sl0]["take"] else "$0 (expires)"), "stop": None} for i, l in enumerate(d0["legs"])]
         action = {"kind": "open", "slot": sl0, "label": SLOTS[sl0]["label"], "entry_ist": _ist(entry_ts(day0, sl0)), "market": d0.get("market"), "chg30": d0.get("chg30"), "legs": legs,
                   "credit_per_btc": _r(r0.get("credit")), "credit_usd": r0.get("credit_usd"), "pnl_now": r0.get("pnl_now"), "cost_now_per_btc": _r(r0.get("cost_now")),
-                  **_texts(sl0, r0.get("take_at"))}
+                  "sign_entry": entry_sign(d0), "sign_now": await _live_sign(d0), **_texts(sl0, r0.get("take_at"))}
     elif nxt and cfg["enabled"]:
         dN, sN, teN = nxt[0]
         if teN - SIGNAL_AHEAD <= now.timestamp() < teN + 300:
             mn = await market_now()
             if mn and mn.get("market") == SLOTS[sN]["market"]:
                 sig = await signal_legs(dN, sN, mn["btc"], cfg)
-                action = {"kind": "signal", "slot": sN, "label": SLOTS[sN]["label"], "entry_ist": _ist(teN), "check_ist": _ist(teN - 60, "%H:%M"), "market": mn["market"], "chg30": mn["chg30"], **sig}
+                action = {"kind": "signal", "slot": sN, "label": SLOTS[sN]["label"], "entry_ist": _ist(teN), "check_ist": _ist(teN - 60, "%H:%M"), "market": mn["market"], "chg30": mn["chg30"],
+                          "sign": _signal_sign(dN, sN, mn["market"], sig, mn["btc"], now.timestamp()), **sig}
+    next_sign = None
+    if nxt and not open_ and nxt[0][2] - now.timestamp() <= 16 * 3600:
+        dN, sN, teN = nxt[0]
+        try:
+            mn = await market_now()
+            if mn and mn.get("btc"):
+                sig = await signal_legs(dN, sN, mn["btc"], cfg)
+                next_sign = {"slot": sN, "label": SLOTS[sN]["label"], "needs": SLOTS[sN]["market"], "entry_ist": _ist(teN), "expiry": _exp_label(dN), "market_now": mn.get("market"),
+                             "legs": [{k: l[k] for k in ("type", "strike", "mark", "bid", "ask", "expiry")} for l in sig["legs"]],
+                             "sign": _signal_sign(dN, sN, SLOTS[sN]["market"], sig, mn["btc"], now.timestamp())}
+        except Exception as e:
+            log.warning("mtplan next sign: %s", e)
     events = [{k: e.get(k) for k in ("at", "text", "level")} async for e in db[EVENTS].find({}).sort("at", -1).limit(40)]
     return {"name": NAME, "paper_only": True, "settings": cfg, "now_ist": now.strftime("%a %-d %b %H:%M"), "market_now": await market_now(), "action": action,
             "next": [{"expiry": d.isoformat(), "slot": s, "label": SLOTS[s]["label"], "needs": SLOTS[s]["market"], "entry_ist": _ist(te), "check_ist": _ist(te - 60, "%H:%M"),
@@ -631,7 +763,33 @@ async def dashboard():
             "today": sorted([_view(d) for d in today], key=lambda v: entry_ts(date.fromisoformat(v["expiry"]), v["slot"])), "open": open_,
             "summary": {"trades": len(nets), "wins": sum(1 for x in nets if x > 0), "losses": sum(1 for x in nets if x <= 0), "net": round(sum(nets), 2),
                         "best": max(nets) if nets else None, "worst": min(nets) if nets else None, "market_net": round(cum_m, 2), "by_market": by},
-            "journal": list(reversed(journal)), "events": events, "backtest": BACKTEST, "rules": RULES}
+            "journal": list(reversed(journal)), "events": events, "backtest": BACKTEST, "rules": RULES, "next_sign": next_sign, "bands": bands_table()}
+
+
+def bands_table():
+    out = []
+    for mt in ("Up", "Range", "Down"):
+        cheap, rich = BANDS[mt]
+        for b, rng in (("Cheap", f"below {cheap:.1%}"), ("Middle", f"{cheap:.1%} to {rich:.1%}"), ("Rich", f"above {rich:.1%}")):
+            n_, win, net, worst, losses = BAND_BT[(mt, b)]
+            out.append({"market": mt, "band": b, "iv": rng, "color": "red" if (mt, b) in RED else "green", "trades": n_, "win": win, "net": net, "worst": worst, "losses": losses})
+    return {"rows": out, "size": BT_SIZE, "red_when": RED_WHEN}
+
+
+async def _live_sign(d, ch=None, price=None):
+    """The sign of an open trade's legs now: Delta's live marks, BTC now, time left to the expiry."""
+    try:
+        day = date.fromisoformat(d["expiry"])
+        if ch is None:
+            ch = await _chain(day)
+        if price is None:
+            mn = await market_now()
+            price = mn and mn.get("btc")
+        marks = [(ch.get(l[0]) or {}).get("mark") for l in d["legs"]]
+        return premium_sign(d.get("market"), [(l[1], l[2]) for l in d["legs"]], marks, price, (expiry_ts(day) - datetime.now(IST).timestamp()) / YEAR_S, "now")
+    except Exception as e:
+        log.warning("mtplan live sign: %s", e)
+        return None
 
 
 async def open_trade_view():
@@ -652,7 +810,7 @@ async def open_trade_view():
     t = (await op._json("/v2/tickers/BTCUSD")).get("result") or {}
     price = float(t.get("close") or t.get("mark_price") or spot0)
     try:
-        ch = await op.chain(day)
+        ch = await _chain(day)
     except Exception:
         ch = {}
     credit, fees_in = r["credit"], r["fees_in"]
@@ -694,7 +852,8 @@ async def open_trade_view():
             "spot_entry": spot0, "price": price, "strike": k0, "breakeven": be, "legs": rows, "credit_usd": round(credit * q, 2), "credit_per_btc": _r(credit),
             "take_at_per_btc": _r(r.get("take_at")), "cost_now_per_btc": _r(sum(marks_now)), "pnl_marks": pnl_marks, "pnl_market": pnl_market, "pnl_rule": r.get("pnl_now"),
             "target_pnl": target_pnl, "max_profit": result([0.0] * len(legs)), "curve": curve, "now": {"pnl": now_v, "pct": round(now_v / cap, 5), "what": "if BTC is here at 16:45"},
-            "target_text": _texts(slot, r.get("take_at"))["target_text"], "stop_text": _texts(slot)["stop_text"], "last": last}
+            "target_text": _texts(slot, r.get("take_at"))["target_text"], "stop_text": _texts(slot)["stop_text"], "last": last,
+            "sign_entry": entry_sign(open_d), "sign_now": await _live_sign(open_d, ch, price)}
 
 
 RULES = [
@@ -709,5 +868,8 @@ RULES = [
     "Paper prices: Delta's 15-minute mark candles; sold at the mark less 1% (at least $0.10), bought back at the mark plus 1%. Delta's option fees with 18% GST on entry and exit.",
     "Market view: the live best bid when the bot saw the entry and the best ask at the exit, to check whether the rule's prices could be traded.",
     "Signals: about 15 minutes before an entry whose market type already matches, at the entry, 10 minutes before the 16:45 buy-back and at the exit: email (by the site's alert switches) and push to admin devices.",
+    "Premium sign (a sign only, no trade is skipped): the premium's implied volatility to the 17:30 IST expiry, from the premium, the BTC price, the strike and the hours left. "
+    "Up: RED when IV is above 45.4%. Range: RED when IV is 30.3% or above. Down strangle (one IV for both legs): RED when IV is below 48.2%. Otherwise GREEN. "
+    "Bands are the lowest, middle and highest third of each market's trades on Delta India 2024-25. Shown before the entry (signal) and after it (at the entry, fixed, and now).",
     "Paper only: no keys, no orders.",
 ]

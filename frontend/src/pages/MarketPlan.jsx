@@ -4,6 +4,7 @@ import { api, errText } from "@/lib/api";
 import { Card, PageHead, Empty, Note, RuleCard } from "@/components/desk/ui";
 import { Field, Input, Btn } from "@/components/desk/forms";
 import { n, signedUsd } from "@/lib/fmt";
+import { PremiumSign, SignPill, BandsTable } from "@/components/desk/PremiumSign";
 
 // Market-Type Plan, secure version (owner, 8 Dec 2026): signals before each entry and paper trading. Admin only, paper only:
 // the server holds no keys and places no orders (backend/mtplan.py, the backtest's own rule code).
@@ -58,6 +59,7 @@ function Trade({ t }) {
                 <td className="num">{l.market_in == null ? "—" : usd(l.market_in)}</td><td className="num">{usd(open ? l.mark_now : l.exit)}</td>
                 {!open && <td className="num">{l.market_out == null ? "—" : usd(l.market_out)}</td>}</tr>))}</tbody>
           </table></div>
+          {t.sign && <div className="mt-3"><PremiumSign s={t.sign} label="Premium at entry" /></div>}
           {t.market_credit != null && <p className="mt-2 text-[12px] text-slate-400">At the live best bid the credit was <span className="font-mono text-slate-200">{usd(t.market_credit)}</span>
             {t.market_net != null ? <>; result at market prices <span className={`font-mono ${tone(t.market_net)}`}>{signedUsd(t.market_net)}</span></> : null}.</p>}
         </>
@@ -77,6 +79,11 @@ function Action({ a }) {
         </div>
         <div className="text-[11.5px] text-slate-400">{open ? `credit ${usd(a.credit_usd)}${a.pnl_now != null ? ` · P&L now ${signedUsd(a.pnl_now)}` : ""}` : `final check ${a.check_ist} IST · prices live, the rule takes the nearest strike at entry`}</div>
       </div>
+      {open ? (
+        <div className="mt-2 grid gap-2 lg:grid-cols-2">
+          <PremiumSign s={a.sign_entry} label="At entry (fixed)" testid="mp-sign-entry" />
+          <PremiumSign s={a.sign_now} label="Now" testid="mp-sign-now" />
+        </div>) : a.sign ? <div className="mt-2"><PremiumSign s={a.sign} label="Before entry" testid="mp-sign" /></div> : null}
       {a.legs?.length ? (
         <div className="mt-2 overflow-x-auto scroll-thin"><table className="desk-table">
           <thead><tr><th>Order</th><th>Expiry</th><th className="num">Strike</th><th className="num">{open ? "Sold at (paper)" : "Premium (bid)"}</th>{open && <th className="num">Price now</th>}
@@ -140,31 +147,37 @@ export default function MarketPlan() {
         <Tile label="Backtest (Delta India)" value={`$${n(b.avg_month, 0)} / month`} sub={`${n(b.win * 100, 1)}% wins · max DD ${n(b.max_dd_fixed * 100, 1)}% · worst ${usd(b.worst, 0)}`} />
       </div>
       {nx && m?.market === nx.needs && <Note tone="teal" data-testid="mp-signal">Signal ahead: the market is <b>{m.market}</b> now, so if it is still {nx.needs} at {nx.check_ist} IST the plan sells {SLOT[nx.slot].split(" · ")[1]} at {nx.entry_ist} IST. You get an alert about 15 minutes before.</Note>}
+      {!d.action && d.next_sign?.sign && (
+        <Card title={`Premium now for the next entry · ${SLOT[d.next_sign.slot]} · ${d.next_sign.entry_ist} IST`} testid="mp-next-sign"
+          sub={`if the market is ${d.next_sign.needs} at the check (now ${d.next_sign.market_now || "—"}) · premiums move until the entry`}>
+          <PremiumSign s={d.next_sign.sign} label="Before entry" />
+          {d.next_sign.legs?.length ? <p className="mt-2 text-[12px] text-slate-400">Nearest strikes now: {d.next_sign.legs.map((l) => `${l.type} ${n(l.strike, 0)} (${l.expiry}) mark $${n(l.mark, 1)}`).join(" + ")}.</p> : null}
+        </Card>)}
       <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_340px]">
         <div className="min-w-0 space-y-3">
           {(d.open || []).map((t) => <Trade key={t.id} t={t} />)}
           <Card title="Today and tomorrow" sub="each check and what the plan did" pad={false} testid="mp-today">
             {today.length || (d.next || []).length ? (
               <div className="overflow-x-auto scroll-thin"><table className="desk-table">
-                <thead><tr><th>Expiry</th><th>Slot</th><th>Entry (IST)</th><th>Status</th><th>Market at check</th><th>Detail</th></tr></thead>
+                <thead><tr><th>Expiry</th><th>Slot</th><th>Entry (IST)</th><th>Status</th><th>Market at check</th><th>Premium at entry</th><th>Detail</th></tr></thead>
                 <tbody>
                   {today.map((t) => (
                     <tr key={t.id}><td className="font-mono">{t.expiry}</td><td>{SLOT[t.slot]}</td><td className="whitespace-nowrap">{t.entry_ist}</td><td><Badge status={t.status} /></td>
-                      <td className={MKT[t.market] || ""}>{t.market ? `${t.market} (${pct(t.chg30)})` : "—"}</td>
+                      <td className={MKT[t.market] || ""}>{t.market ? `${t.market} (${pct(t.chg30)})` : "—"}</td><td><SignPill s={t.sign} /></td>
                       <td className="text-[12px] text-slate-400">{t.status === "closed" ? <span className={tone(t.net)}>{t.exit}, net {signedUsd(t.net)}</span> : t.why || ""}</td></tr>))}
                   {(d.next || []).filter((x) => !today.some((t) => t.expiry === x.expiry && t.slot === x.slot)).map((x) => (
                     <tr key={`${x.expiry}-${x.slot}`}><td className="font-mono">{x.expiry}</td><td>{SLOT[x.slot]}</td><td className="whitespace-nowrap">{x.entry_ist}</td><td><Badge status="waiting" /></td>
-                      <td className="text-slate-500">needs {x.needs}</td><td className="text-[12px] text-slate-500">check at {x.check_ist} IST, in {until(x.hours)}</td></tr>))}
+                      <td className="text-slate-500">needs {x.needs}</td><td className="text-slate-500">—</td><td className="text-[12px] text-slate-500">check at {x.check_ist} IST, in {until(x.hours)}</td></tr>))}
                 </tbody></table></div>) : <div className="px-4 py-6 text-center text-[12.5px] text-slate-500">Nothing scheduled.</div>}
           </Card>
           <Card title="Paper journal" sub={`${s.trades} closed · net ${signedUsd(s.net)}${s.market_net ? ` · at market prices ${signedUsd(s.market_net)}` : ""}`} pad={false} testid="mp-journal">
             {d.journal.length ? (
               <div className="overflow-x-auto scroll-thin"><table className="desk-table">
-                <thead><tr><th>Expiry</th><th>Slot</th><th>Market</th><th className="num">BTC at entry</th><th className="num">Strike(s)</th><th className="num">Size / leg</th><th className="num">Credit</th>
+                <thead><tr><th>Expiry</th><th>Slot</th><th>Market</th><th className="num">BTC at entry</th><th className="num">Strike(s)</th><th className="num">Size / leg</th><th>Premium at entry</th><th className="num">Credit</th>
                   <th>How it ended</th><th className="num">Gross</th><th className="num">Costs</th><th className="num">Net</th><th className="num" title="Same trade at the live best bid / ask">Net at market</th><th className="num">Cumulative</th></tr></thead>
                 <tbody>{d.journal.map((j) => (
                   <tr key={j.id}><td className="whitespace-nowrap font-mono">{j.expiry}</td><td className="whitespace-nowrap">{SLOT[j.slot]}</td><td className={MKT[j.market]}>{j.market} {pct(j.chg30)}</td>
-                    <td className="num">{n(j.spot, 0)}</td><td className="num whitespace-nowrap">{j.strikes.map((k) => n(k, 0)).join(" / ")}</td><td className="num">{j.qty?.toFixed(3)}</td><td className="num">{usd(j.credit)}</td>
+                    <td className="num">{n(j.spot, 0)}</td><td className="num whitespace-nowrap">{j.strikes.map((k) => n(k, 0)).join(" / ")}</td><td className="num">{j.qty?.toFixed(3)}</td><td><SignPill s={j.sign} /></td><td className="num">{usd(j.credit)}</td>
                     <td className="whitespace-nowrap text-[12px] text-slate-400">{j.exit}, {j.exit_ist}</td><td className={`num ${tone(j.gross)}`}>{signedUsd(j.gross)}</td><td className="num">{usd(j.costs)}</td>
                     <td className={`num font-semibold ${tone(j.net)}`}>{signedUsd(j.net)}</td>
                     <td className={`num ${tone(j.market_net)}`}>{j.market_net == null ? <span className="text-slate-500">{j.seen_live ? "—" : "not seen live"}</span> : signedUsd(j.market_net)}</td>
@@ -195,6 +208,12 @@ export default function MarketPlan() {
           </Card>
         </div>
       </div>
+      {d.bands && (
+        <Card title="Premium sign: the bands" testid="mp-bands" sub={`a sign only, every trade is still taken · ${d.bands.size}`} pad={false}>
+          <BandsTable t={d.bands} />
+          <p className="px-4 py-2 text-[11.5px] text-slate-500">Implied vol = how rich the premium is, worked out from the premium, the BTC price, the strike and the hours left to the 17:30 IST expiry (the strangle: one IV for both legs).
+            Red: up {d.bands.red_when.Up} · range {d.bands.red_when.Range} · down {d.bands.red_when.Down}.</p>
+        </Card>)}
       <RuleCard items={d.rules.map((t, i) => ({ label: `${i + 1}`, text: t }))} testid="mp-rule" />
     </div>
   );

@@ -94,3 +94,64 @@ def test_signal_texts_and_expiry_label():
     t = mp._texts("down", 135.5)
     assert "$135.5" in t["target_text"] and t["stop_text"].startswith("none") and "16:45" in t["exit_text"]
     assert "about $0" in mp._texts("up")["target_text"]
+
+
+# ---------------------------------------------------------------- premium sign (owner, 9 Dec 2026): a sign only, nothing is skipped
+def _iv_of(legs, vol, spot=100000.0, hours=7.0):
+    import optmodel as om
+    t = hours * 3600 / mp.YEAR_S
+    prems = [om.price(typ, spot, k, t, vol) for k, typ in legs]
+    return mp.premium_iv(legs, prems, spot, t), prems, t
+
+
+def test_premium_iv_recovers_the_volatility_for_a_put_and_the_strangle():
+    iv, _, _ = _iv_of([(98000, "P")], 0.42)
+    assert abs(iv - 0.42) < 1e-4
+    iv2, prems, t = _iv_of([(96000, "P"), (104000, "C")], 0.55, hours=18)
+    assert abs(iv2 - 0.55) < 1e-4
+    assert mp.premium_iv([(98000, "P")], [0.0], 100000.0, t) is None and mp.premium_iv([(98000, "P")], [50.0], 100000.0, 0) is None
+
+
+def test_bands_and_colours_as_the_owner_chose():
+    assert mp.band("Up", 0.30) == "Cheap" and mp.band("Up", 0.40) == "Middle" and mp.band("Up", 0.454) == "Rich" and mp.band("Up", None) is None
+    assert mp.band("Range", 0.302) == "Cheap" and mp.band("Range", 0.303) == "Middle" and mp.band("Range", 0.39) == "Rich"
+    assert mp.band("Down", 0.48) == "Cheap" and mp.band("Down", 0.55) == "Middle" and mp.band("Down", 0.60) == "Rich"
+    assert mp.RED == {("Up", "Rich"), ("Range", "Middle"), ("Range", "Rich"), ("Down", "Cheap")}
+    assert set(mp.BAND_BT) == {(m, b) for m in ("Up", "Range", "Down") for b in ("Cheap", "Middle", "Rich")}
+
+
+def test_premium_sign_red_and_green_with_the_premium_where_it_turns():
+    legs = [(98000, "P")]
+    _, prems, t = _iv_of(legs, 0.50)
+    s = mp.premium_sign("Up", legs, prems, 100000.0, t, "now")
+    assert s["ok"] and s["band"] == "Rich" and s["color"] == "red" and s["title"].startswith("RED")
+    assert s["prem_levels"]["rich"] < s["premium"] and "45.4%" in s["red_when"] and s["bt"]["trades"] == 83
+    _, prems, t = _iv_of(legs, 0.40)
+    g = mp.premium_sign("Up", legs, prems, 100000.0, t, "now")
+    assert g["color"] == "green" and g["band"] == "Middle"
+    r = mp.premium_sign("Range", [(99000, "P")], [mp.premium_sign("Range", [(99000, "P")], [1.0], 100000.0, 5 * 3600 / mp.YEAR_S, "now")["prem_levels"]["cheap"] + 0.5], 100000.0,
+                        5 * 3600 / mp.YEAR_S, "now")
+    assert r["band"] == "Middle" and r["color"] == "red"                      # range middle is red too
+    strangle = [(96000, "P"), (104000, "C")]
+    _, prems, t = _iv_of(strangle, 0.45, hours=18)
+    d = mp.premium_sign("Down", strangle, prems, 100000.0, t, "entry")
+    assert d["band"] == "Cheap" and d["color"] == "red" and "below" in d["red_when"]
+    _, prems, t = _iv_of(strangle, 0.60, hours=18)
+    assert mp.premium_sign("Down", strangle, prems, 100000.0, t, "entry")["color"] == "green"
+    assert mp.premium_sign("Up", legs, [None], 100000.0, t, "now")["ok"] is False
+
+
+def test_entry_sign_of_a_stored_trade_uses_the_entry_marks_and_time_to_expiry():
+    import optmodel as om
+    te = mp.entry_ts(D, "up")
+    t = (mp.expiry_ts(D) - te) / mp.YEAR_S
+    m = om.price("P", 100000.0, 98000, t, 0.5)
+    d = {"expiry": D.isoformat(), "slot": "up", "market": "Up", "spot": 100000.0, "legs": [["P-98000", 98000, "P", 0.0001, 0.035]], "rule": {"marks": [m]}}
+    s = mp.entry_sign(d)
+    assert s["ok"] and abs(s["iv"] - 0.5) < 1e-3 and s["color"] == "red" and s["when"] == "entry"
+    assert mp.entry_sign({"expiry": D.isoformat(), "slot": "up"}) is None
+
+
+def test_bands_table_for_the_page():
+    t = mp.bands_table()
+    assert len(t["rows"]) == 9 and [r["color"] for r in t["rows"]] == ["green", "green", "red", "green", "red", "red", "red", "green", "green"]

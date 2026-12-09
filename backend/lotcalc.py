@@ -20,9 +20,12 @@ Rules:
                   Saturday: ONE stop for the whole trade: close all four legs when put + call - wings costs 2x the net credit.
   target          no early exit in either rule: hold to expiry, every sold leg ends at $0 and the premium is kept.
 """
+import logging
 import math
 import time
 from datetime import date, datetime, timedelta, timezone
+
+log = logging.getLogger("lotcalc")
 
 IST = timezone(timedelta(hours=5, minutes=30))
 LOT = 0.001
@@ -437,7 +440,15 @@ async def _live_mtplan(slot, wing):
         if wl and wl["k"] != leg["k"]:
             vals.update({f"{key}_wing": wl["mark"], f"{key}_wing_strike": wl["k"]})
     early = base["hours_to_entry"]
-    return {**base, "ok": True, **vals, "note": (f"Entry is about {early:.0f} h away: premiums now are higher than they will be at the entry." if early >= 1 else "")}
+    sign = None
+    try:
+        import mtplan
+        keys = [key for key, _, _ in MT_SLOTS[slot]["legs"]]
+        sign = mtplan.premium_sign(mtplan.SLOTS[slot]["market"], [(vals[f"{k}_strike"], t) for k, (_, t, _) in zip(keys, MT_SLOTS[slot]["legs"])], [vals[k] for k in keys], price,
+                                   (_texp(d) - now.timestamp()) / mtplan.YEAR_S, "now")
+    except Exception as e:
+        log.warning("lotcalc mtplan sign: %s", e)
+    return {**base, "ok": True, **vals, "sign": sign, "note": (f"Entry is about {early:.0f} h away: premiums now are higher than they will be at the entry." if early >= 1 else "")}
 
 
 async def _live(strategy):
