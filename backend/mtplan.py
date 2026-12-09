@@ -24,7 +24,7 @@ The rule is the backtested one (research: Delta India 2024-26, 772 trades, 95% w
 
 Beside the rule's paper fills it records the live best bid / ask when the bot saw the entry and the exit (the honest check of whether
 the rule's prices could be traded). The rule result is rebuilt from Delta's candles on every pass, so a restart loses nothing.
-Signals: about 15 minutes before an entry whose market type already matches, and at entry, close reminder and exit, an alert goes
+Signals: 5 minutes before an entry whose market type already matches (strikes final 1 minute before), and at entry, close reminder and exit, an alert goes
 to the admin (email by the site's alert switches, and push to admin devices).
 """
 import asyncio
@@ -45,7 +45,7 @@ CLOSE = 2700                                  # buy back at 16:45 IST = expiry -
 DAY30 = 30 * 86400
 LOT = 0.001
 TICK = 30
-SIGNAL_AHEAD = 900                            # pre-entry signal 15 minutes before
+SIGNAL_AHEAD = 300                            # pre-entry signal 5 minutes before (owner, 9 Dec 2026); strikes final one minute before
 SLOTS = {
     "down": {"h": 18, "legs": (("P", -0.04), ("C", 0.04)), "take": 0.5, "market": "Down", "weekdays": (0, 1, 2, 3, 4, 6),
              "label": "Down market: BTC strangle 4% (put 4% below + call 4% above)", "entry": "23:30 IST the evening before"},
@@ -591,7 +591,7 @@ async def slot_step(day, slot, now_ts, docs, cfg):
 
 
 async def preview(day, slot, now_ts, docs, cfg):
-    """The pre-entry signal: 15 minutes before an entry, the market type from the latest price. Alert when it already matches."""
+    """The pre-entry signal: 5 minutes before an entry, the market type from the latest price. Alert when it already matches."""
     te = entry_ts(day, slot)
     if not (te - SIGNAL_AHEAD <= now_ts < te) or not cfg["enabled"] or not trades_on(day, slot) or day < FIRST_DAY:
         return None
@@ -620,7 +620,28 @@ async def preview(day, slot, now_ts, docs, cfg):
     res = await alert(key, sub, lines)
     if res:
         await event(f"Signal: {sub}", "info", day)
+        await db[STATE].update_one({"_id": f"sig-{day.isoformat()}-{slot}"}, {"$set": {"strikes": [l["strike"] for l in sig["legs"]], "at": iso(now_utc())}}, upsert=True)
     return res
+
+
+async def final_check(day, slot, now_ts, docs, cfg):
+    """One minute before the entry: if BTC moved enough to change a strike since the 5-minute signal, send the final strikes."""
+    te = entry_ts(day, slot)
+    if not (te - 60 <= now_ts < te) or not cfg["enabled"] or busy(docs, te):
+        return None
+    sent = await db[STATE].find_one({"_id": f"sig-{day.isoformat()}-{slot}"})
+    if not sent or await db.alerts_log.find_one({"_id": f"mtplan-final-{day.isoformat()}-{slot}"}, {"_id": 1}):
+        return None
+    mn = await market_now()
+    if not mn or mn.get("market") != SLOTS[slot]["market"]:
+        return None
+    sig = await signal_legs(day, slot, mn["btc"], cfg)
+    now_k = [l["strike"] for l in sig["legs"]]
+    if not now_k or now_k == sent.get("strikes"):
+        return None
+    lines = [("BTC now", f"${mn['btc']:,.0f}"), ("Entry", f"{_ist(te)} IST")] + [
+        (f"{l['side']} {'wing ' if l['side'] == 'BUY' else ''}{opt_name(day, l['strike'], l['type'])}", f"about ${l['premium']:,.1f} · {l['lots']:,} lots") for l in sig["legs"]]
+    return await alert(f"mtplan-final-{day.isoformat()}-{slot}", f"FINAL strikes changed for {_ist(te, '%H:%M')} IST: " + " + ".join(f"{l['side'].lower()} {l['strike']:,.0f} {l['type'].lower()}" for l in sig["legs"]), lines)
 
 
 def _signal_sign(day, slot, mt, sig, price, now_ts):
@@ -639,12 +660,17 @@ async def _chain(day):
     import optpicks as op
     import time
     hit = _CH.get(day)
-    if hit and time.monotonic() - hit[0] < 30:
+    if hit and time.monotonic() - hit[0] < 8:
         return hit[1]
     ch = await op.chain(day)
     _CH.clear() if len(_CH) > 6 else None
     _CH[day] = (time.monotonic(), ch)
     return ch
+
+
+def opt_name(day, k, typ):
+    """Delta's option in words: BTC 10 Dec 26 · 46,000 PUT."""
+    return f"BTC {day.day} {day.strftime('%b')} {day.strftime('%y')} · {k:,.0f} {'PUT' if str(typ).upper().startswith('P') else 'CALL'}"
 
 
 def _exp_label(day):
@@ -727,6 +753,7 @@ async def step(now=None):
                 continue
             try:
                 await preview(day, slot, now_ts, docs, cfg)
+                await final_check(day, slot, now_ts, docs, cfg)
             except Exception:
                 log.exception("mtplan preview failed")
             doc = await slot_step(day, slot, now_ts, docs, cfg)
@@ -885,11 +912,71 @@ async def dashboard():
     events = [{k: e.get(k) for k in ("at", "text", "level")} async for e in db[EVENTS].find({}).sort("at", -1).limit(40)]
     return {"name": NAME, "paper_only": True, "settings": cfg, "now_ist": now.strftime("%a %-d %b %H:%M"), "market_now": await market_now(), "action": action,
             "next": [{"expiry": d.isoformat(), "slot": s, "label": SLOTS[s]["label"], "needs": SLOTS[s]["market"], "entry_ist": _ist(te), "check_ist": _ist(te - 60, "%H:%M"),
-                      "hours": round((te - now.timestamp()) / 3600, 2)} for d, s, te in nxt],
+                      "signal_ist": _ist(te - SIGNAL_AHEAD, "%H:%M"), "hours": round((te - now.timestamp()) / 3600, 2)} for d, s, te in nxt],
             "today": sorted([_view(d) for d in today], key=lambda v: entry_ts(date.fromisoformat(v["expiry"]), v["slot"])), "open": open_,
             "summary": {"trades": len(nets), "wins": sum(1 for x in nets if x > 0), "losses": sum(1 for x in nets if x <= 0), "net": round(sum(nets), 2),
                         "best": max(nets) if nets else None, "worst": min(nets) if nets else None, "market_net": round(cum_m, 2), "by_market": by},
-            "journal": list(reversed(journal)), "events": events, "backtest": BACKTEST, "rules": RULES, "playbook": PLAYBOOK, "next_sign": next_sign, "bands": bands_table()}
+            "journal": list(reversed(journal)), "events": events, "backtest": BACKTEST, "rules": RULES, "playbook": PLAYBOOK, "next_sign": next_sign, "bands": bands_table(),
+            "ticket": await ticket(now, cfg, docs, nxt)}
+
+
+def _target_text(slot, sold_px):
+    if SLOTS[slot]["take"]:
+        return f"Buy back both sold legs when together they cost ${0.5 * sum(sold_px):,.1f} or less (50% of the premium)"
+    return "No early target: the put is worth about $0 at 16:45 if BTC stays above the strike, so you keep the premium"
+
+
+async def ticket(now, cfg, docs, nxt):
+    """The one card the page leads with: the open trade, the live signal (from 5 minutes before the entry, strikes final 1 minute before),
+    or the next entry with a preview of its strikes. Lines: SELL / BUY wing, option name, price, lots, dollar amount."""
+    now_ts = now.timestamp()
+    mn = await market_now() or {}
+    od = next((d for d in docs if d.get("status") == "open"), None)
+    exit_text = "If the target is not hit, buy back the sold option(s) at 16:45 IST and sell the wing(s) at the same time"
+    stop_text = "None. The insurance wing limits a crash"
+    if od:
+        r, day, slot = od["rule"], date.fromisoformat(od["expiry"]), od["slot"]
+        q = od.get("qty") or 0.0
+        lines = [{"side": "SELL", "name": opt_name(day, l[1], l[2]), "symbol": l[0], "price": _r(r["fills"][i]), "now": _r((r.get("last_marks") or r["marks"])[i]), "lots": int(round(q / LOT)), "btc": q,
+                  "amount": round(r["fills"][i] * q, 2), "share": None} for i, l in enumerate(od["legs"])]
+        for j, w in enumerate(od.get("wings") or []):
+            wm = (r.get("wing_marks") or [None] * 9)[j]
+            paid = wm + slip(wm) if wm else None
+            lines.append({"side": "BUY", "name": opt_name(day, w["k"], w["type"]), "symbol": w["sym"], "price": _r(paid), "now": _r((r.get("wing_now") or [None] * 9)[j]), "lots": int(round(w["qty"] / LOT)),
+                          "btc": w["qty"], "amount": round(-(paid or 0) * w["qty"], 2), "share": round(w["qty"] / q, 3) if q else None})
+        te = entry_ts(day, slot)
+        return {"state": "open", "slot": slot, "label": SLOTS[slot]["label"], "needs": SLOTS[slot]["market"], "market_now": mn.get("market"), "chg30": od.get("chg30"), "btc": mn.get("btc"),
+                "entry_ist": _ist(te), "expiry_label": f"{_ist(expiry_ts(day), '%a %-d %b')} 17:30 IST", "close_ist": _ist(close_ts(day)), "seconds_to_close": round(close_ts(day) - now_ts),
+                "lines": lines, "credit_usd": r.get("credit_usd"), "wing_cost_usd": r.get("wing_cost_usd"), "pnl_now": r.get("pnl_now"), "qty": q, "nlegs": len(od["legs"]),
+                "target_text": (f"Buy back both sold legs when together they cost ${r['take_at']:,.1f} per BTC or less (now ${r.get('cost_now', 0):,.1f})" if r.get("take_at") else _target_text(slot, [])),
+                "exit_text": exit_text, "stop_text": stop_text, "sign": entry_sign(od)}
+    if not nxt:
+        return {"state": "none"}
+    pick = next(((d_, s_, t_) for d_, s_, t_ in nxt if SLOTS[s_]["market"] == mn.get("market") and t_ - now_ts <= 26 * 3600), nxt[0])
+    day, slot, te = pick
+    secs = te - now_ts
+    matches = mn.get("market") == SLOTS[slot]["market"]
+    state = "signal" if (matches and te - SIGNAL_AHEAD <= now_ts < te + 300 and cfg["enabled"]) else "next"
+    lines, sign, tgt = [], None, _target_text(slot, [])
+    price = mn.get("btc")
+    if price and secs <= 26 * 3600:
+        try:
+            sig = await signal_legs(day, slot, price, cfg)
+            for l in sig["legs"]:
+                amt = (l["premium"] or 0) * l["btc"] * (1 if l["side"] == "SELL" else -1)
+                lines.append({"side": l["side"], "name": opt_name(day, l["strike"], l["type"]), "symbol": l["symbol"], "price": l["premium"], "mark": l["mark"], "bid": l.get("bid"), "ask": l.get("ask"),
+                              "lots": l["lots"], "btc": l["btc"], "amount": round(amt, 2), "share": l.get("share"), "note": l.get("note")})
+            sign = _signal_sign(day, slot, SLOTS[slot]["market"], sig, price, now_ts)
+            tgt = _target_text(slot, [l["premium"] for l in sig["legs"] if l["side"] == "SELL"])
+        except Exception as e:
+            log.warning("mtplan ticket: %s", e)
+    note = ("Strikes follow BTC live" + (" · FINAL strikes (BTC one minute before the entry)" if now_ts >= te - 60 else f" · final at {_ist(te - 60, '%H:%M')} IST")) if state == "signal" else (
+        f"The signal opens at {_ist(te - SIGNAL_AHEAD, '%H:%M')} IST if the market is still {SLOTS[slot]['market']}. Prices now are a preview: they move until then." if matches else
+        f"This slot trades only in a {SLOTS[slot]['market']} market; the market is {mn.get('market') or '—'} now, so no trade is expected unless it changes by {_ist(te - 60, '%H:%M')} IST.")
+    return {"state": state, "slot": slot, "label": SLOTS[slot]["label"], "needs": SLOTS[slot]["market"], "market_now": mn.get("market"), "chg30": mn.get("chg30"), "btc": price, "matches": matches,
+            "entry_ist": _ist(te), "signal_ist": _ist(te - SIGNAL_AHEAD, "%H:%M"), "final_ist": _ist(te - 60, "%H:%M"), "seconds_left": round(secs), "final": now_ts >= te - 60,
+            "expiry_label": f"{_ist(expiry_ts(day), '%a %-d %b')} 17:30 IST", "lines": lines, "nlegs": len(SLOTS[slot]["legs"]), "size_price": price,
+            "target_text": tgt, "exit_text": exit_text, "stop_text": stop_text, "sign": sign, "note": note}
 
 
 def bands_table():
@@ -1016,7 +1103,7 @@ RULES = [
     "Size: capital x leverage / (sold legs x BTC price), rounded down to 0.001 BTC per leg. Defaults $4,000 at 10x. An open trade keeps its size.",
     "Paper prices: Delta's 15-minute mark candles; sold at the mark less 1% (at least $0.10), bought back at the mark plus 1%. Delta's option fees with 18% GST on entry and exit.",
     "Market view: the live best bid when the bot saw the entry and the best ask at the exit, to check whether the rule's prices could be traded.",
-    "Signals: about 15 minutes before an entry whose market type already matches, at the entry, 10 minutes before the 16:45 buy-back and at the exit: email (by the site's alert switches) and push to admin devices.",
+    "Signals: 5 minutes before an entry whose market type already matches (a second alert 1 minute before if BTC moved the strikes), at the entry, 10 minutes before the 16:45 buy-back and at the exit: email (by the site's alert switches) and push to admin devices.",
     "Premium sign (a sign only, no trade is skipped): the premium's implied volatility to the 17:30 IST expiry, from the premium, the BTC price, the strike and the hours left. "
     "Up: RED when IV is above 45.4%. Range: RED when IV is 30.3% or above. Down strangle (one IV for both legs): RED when IV is below 48.2%. Otherwise GREEN. "
     "Bands are the lowest, middle and highest third of each market's trades on Delta India 2024-25. Shown before the entry (signal) and after it (at the entry, fixed, and now).",
@@ -1027,7 +1114,7 @@ RULES = [
 ]
 
 PLAYBOOK = [
-    {"when": "Every day", "do": "Look at the page 15 minutes before each check (10:15 for up, 12:15 for range, 23:15 for down). If the market type already matches, the green SIGNAL ticket shows what to sell and which wing to buy.",
+    {"when": "Every day", "do": "Open this page 5 minutes before each entry (10:25 for up, 12:25 for range, 23:25 for down). If the market type matches, the green SIGNAL ticket shows what to sell and which wing to buy, with lots. At 1 minute before (10:29, 12:29, 23:29) the strikes are FINAL: use those.",
      "dont": "Do not trade a slot whose market type does not match, and do not open a second trade while one is open."},
     {"when": "At the entry (10:30 up · 12:30 range · 23:30 down)", "do": "1) SELL the option(s) on the ticket, the lots shown. 2) Right after, BUY the wing on the ticket: its strike and its lots "
      "(all the lots when it costs 10% of the premium or less, otherwise only the share shown).", "dont": "Do not buy a nearer, more expensive wing or more wing lots than shown: that is what costs the profit. Do not skip the sold leg because the sign is red."},

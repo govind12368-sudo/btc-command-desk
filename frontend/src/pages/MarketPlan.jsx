@@ -1,12 +1,13 @@
 import React, { useEffect, useState } from "react";
 import { useFetch } from "@/hooks/useFetch";
 import { api, errText } from "@/lib/api";
-import { Card, PageHead, Empty, Note, RuleCard } from "@/components/desk/ui";
-import { Field, Input, Btn } from "@/components/desk/forms";
+import { Card, Empty, Note, RuleCard } from "@/components/desk/ui";
+import { Input, Btn } from "@/components/desk/forms";
 import { n, signedUsd } from "@/lib/fmt";
 import { PremiumSign, SignPill, BandsTable } from "@/components/desk/PremiumSign";
 
-// Market-Type Plan, secure version (owner, 8 Dec 2026): signals before each entry and paper trading. Admin only, paper only:
+// Market-Type Plan (owner, 8-9 Dec 2026): one simple order ticket (signal 5 minutes before, final strikes 1 minute before), paper trading,
+// the insurance wing. Admin only, paper only:
 // the server holds no keys and places no orders (backend/mtplan.py, the backtest's own rule code).
 const usd = (v, d = 2) => (v == null ? "—" : `${v < 0 ? "−" : ""}$${n(Math.abs(v), d)}`);
 const pct = (v, d = 1) => (v == null ? "—" : `${v > 0 ? "+" : v < 0 ? "−" : ""}${n(Math.abs(v) * 100, d)}%`);
@@ -74,62 +75,137 @@ function Trade({ t }) {
   );
 }
 
-/** The signal or the open trade, written as an order ticket: what to sell, premium, lots, target, stop, exit. */
-function Action({ a }) {
-  const open = a.kind === "open";
+
+const clock = (sec) => {
+  if (sec == null) return "";
+  const x = Math.max(0, Math.round(sec));
+  if (x >= 3600) return `${Math.floor(x / 3600)} h ${Math.floor((x % 3600) / 60)} min`;
+  return `${Math.floor(x / 60)}:${String(x % 60).padStart(2, "0")}`;
+};
+const lotsFor = (cap, lev, nlegs, price) => (cap > 0 && lev > 0 && price > 0 ? Math.floor((cap * lev) / nlegs / price / 0.001 + 1e-6) : 0);
+
+/** A collapsed section: the details the trader rarely needs. */
+function Section({ title, sub, children, testid, open = false }) {
   return (
-    <div className={`rounded-lg border-2 px-4 py-3 ${open ? "border-amber-400/60 bg-amber-500/5" : "border-teal-400/60 bg-teal-500/5"}`} data-testid="mp-action">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <div className={`font-mono text-[13px] font-bold ${open ? "text-amber-300" : "text-teal-300"}`}>
-          {open ? `OPEN TRADE (paper) · entered ${a.entry_ist} IST` : `SIGNAL · entry ${a.entry_ist} IST`} · {a.market} market ({pct(a.chg30)} over 30 days)
-        </div>
-        <div className="text-[11.5px] text-slate-400">{open ? `credit ${usd(a.credit_usd)}${a.pnl_now != null ? ` · P&L now ${signedUsd(a.pnl_now)}` : ""}` : `final check ${a.check_ist} IST · prices live, the rule takes the nearest strike at entry`}</div>
+    <details className="group rounded-lg border border-line bg-panel/60" data-testid={testid} open={open}>
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-2.5 text-[13.5px] font-semibold text-slate-100">
+        <span>{title}{sub ? <span className="ml-2 text-[12px] font-normal text-slate-400">{sub}</span> : null}</span>
+        <span className="text-slate-500 transition-transform group-open:rotate-180">▾</span>
+      </summary>
+      <div className="border-t border-line p-3">{children}</div>
+    </details>
+  );
+}
+
+/** Capital and leverage for the paper bot and the ticket's lots. Typing updates the lots at once; Save applies them from the next entry. */
+function SizeBar({ s, cap, lev, setCap, setLev, tk, onSaved }) {
+  const [msg, setMsg] = useState(null);
+  const save = async (patch) => {
+    setMsg(null);
+    try { onSaved((await api.post("/mtplan/settings", patch)).data); setMsg({ ok: true, text: patch.enabled === undefined ? "Saved. Used from the next entry." : "" }); }
+    catch (e) { setMsg({ ok: false, text: errText(e) }); }
+  };
+  const nl = tk?.nlegs || 1, price = tk?.size_price || tk?.btc;
+  const lots = lotsFor(Number(cap), Number(lev), nl, price);
+  const changed = Number(cap) !== s.capital || Number(lev) !== s.leverage;
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-panel/60 px-4 py-2.5" data-testid="mp-size">
+      <div className="flex flex-wrap items-center gap-3">
+        <label className="flex items-center gap-2 whitespace-nowrap text-[12.5px] text-slate-300">Capital ($)<span className="w-28"><Input data-testid="mp-capital" type="number" min="0" step="any" value={cap} onChange={(e) => setCap(e.target.value)} onWheel={(e) => e.currentTarget.blur()} /></span></label>
+        <label className="flex items-center gap-2 whitespace-nowrap text-[12.5px] text-slate-300">Leverage (x)<span className="w-20"><Input data-testid="mp-leverage" type="number" min="0" step="any" value={lev} onChange={(e) => setLev(e.target.value)} onWheel={(e) => e.currentTarget.blur()} /></span></label>
+        <Btn data-testid="mp-save" onClick={() => save({ capital: Number(cap), leverage: Number(lev) })}>{changed ? "Save" : "Saved"}</Btn>
+        {msg?.text && <span className={`text-[12px] ${msg.ok ? "text-teal-300" : "text-red-300"}`}>{msg.text}</span>}
       </div>
-      {open ? (
-        <div className="mt-2 grid gap-2 lg:grid-cols-2">
-          <PremiumSign s={a.sign_entry} label="At entry (fixed)" testid="mp-sign-entry" />
-          <PremiumSign s={a.sign_now} label="Now" testid="mp-sign-now" />
-        </div>) : a.sign ? <div className="mt-2"><PremiumSign s={a.sign} label="Before entry" testid="mp-sign" /></div> : null}
-      {a.legs?.length ? (
-        <div className="mt-2 overflow-x-auto scroll-thin"><table className="desk-table">
-          <thead><tr><th>Order</th><th>Expiry</th><th className="num">Strike</th><th className="num">{open ? "Sold / bought at (paper)" : "Price (sell at bid · buy at ask)"}</th>{open && <th className="num">Price now</th>}
-            <th className="num">Lots</th><th className="num">Target (buy back at)</th><th>Stop</th></tr></thead>
-          <tbody>{a.legs.map((l) => (
-            <tr key={l.symbol} className={l.side === "BUY" ? "bg-teal-500/5" : ""}><td className="whitespace-nowrap text-[14px] font-bold">{l.side === "BUY" ? <span className="text-teal-300">BUY wing</span> : <span className="text-amber-300">SELL</span>} BTC {l.type}</td><td className="whitespace-nowrap font-mono">{l.expiry}</td>
-              <td className="num text-[14px] font-bold">{n(l.strike, 0)}</td><td className="num text-[14px] font-semibold">{usd(l.premium, 1)}</td>{open && <td className="num">{usd(l.mark_now, 1)}</td>}
-              <td className="num">{n(l.lots, 0)} <span className="text-[11px] text-slate-500">({l.btc?.toFixed(3)} BTC{l.side === "BUY" && l.share < 0.999 ? `, ${n(l.share * 100, 0)}% of the sold lots` : ""})</span></td>
-              <td className="num text-teal-300">{l.target}</td><td className="text-slate-400">none</td></tr>))}</tbody>
-        </table></div>) : <p className="mt-2 text-[12.5px] text-slate-400">Delta has not listed a strike near the rule's price yet.</p>}
-      {a.wing_text && <p className="mt-2 rounded-md border border-teal-400/40 bg-teal-500/5 px-2 py-1.5 text-[12.5px] text-teal-100" data-testid="mp-wing">
-        <b>Insurance wing:</b> {a.wing_text}{a.wing_cost_usd != null ? ` · cost about ${usd(a.wing_cost_usd)}` : ""}. Buy it right after selling; sell it back at 16:45 with the sold legs (or let it expire if worth under $0.50).</p>}
-      <ul className="mt-2 space-y-0.5 text-[12.5px] text-slate-300">
-        <li><b className="text-teal-300">Target:</b> {a.target_text}{!open && a.credit_per_btc ? ` (credit about $${n(a.credit_per_btc, 1)} per BTC, ${usd(a.credit_usd)} in total)` : ""}.</li>
-        <li><b className="text-red-300">Stop:</b> {a.stop_text}.</li>
-        <li><b className="text-amber-300">Exit:</b> {a.exit_text}. 1 lot = 0.001 BTC.</li>
-      </ul>
+      <div className="text-[13px] text-slate-200">
+        Size: <b className="font-mono text-amber-300">{(lots / 1000).toFixed(3)} BTC</b> per sold leg <span className="text-slate-400">({n(lots, 0)} lots{nl > 1 ? ", half the money on each leg" : ""})</span>
+        <button type="button" data-testid="mp-toggle" onClick={() => save({ enabled: !s.enabled })}
+          className={`ml-3 rounded-sm border px-2 py-0.5 font-mono text-[11px] ${s.enabled ? "border-teal-400/50 bg-teal-500/10 text-teal-300" : "border-amber-400/50 bg-amber-500/10 text-amber-300"}`}>{s.enabled ? "Paper ON" : "Paper PAUSED · start"}</button>
+      </div>
     </div>
   );
 }
 
-function Settings({ s, onSaved }) {
-  const [v, setV] = useState({ capital: String(s.capital), leverage: String(s.leverage) });
-  const [msg, setMsg] = useState(null);
-  useEffect(() => { setV({ capital: String(s.capital), leverage: String(s.leverage) }); }, [s.capital, s.leverage]);
-  const save = async (patch) => {
-    setMsg(null);
-    try { onSaved((await api.post("/mtplan/settings", patch)).data); setMsg({ ok: true, text: "Saved. Applies from the next entry." }); } catch (e) { setMsg({ ok: false, text: errText(e) }); }
-  };
-  const box = (k, label) => <Field label={label}><Input type="number" min="0" step="any" inputMode="decimal" value={v[k]} onWheel={(e) => e.currentTarget.blur()} onChange={(e) => setV((x) => ({ ...x, [k]: e.target.value }))} /></Field>;
+/** The one card: the next trade, the live signal (5 minutes before, final strikes 1 minute before) or the open trade. */
+function Ticket({ tk, cap, lev }) {
+  const open = tk?.state === "open", sig = tk?.state === "signal";
+  const [left, setLeft] = useState(null);
+  useEffect(() => { setLeft(open ? tk?.seconds_to_close : tk?.seconds_left); }, [tk?.seconds_left, tk?.seconds_to_close, open]);
+  useEffect(() => { const t = setInterval(() => setLeft((x) => (x == null ? x : x - 1)), 1000); return () => clearInterval(t); }, []);
+  if (!tk || tk.state === "none") return <Card><Empty>No entry is scheduled.</Empty></Card>;
+  const lots = open ? null : lotsFor(Number(cap), Number(lev), tk.nlegs || 1, tk.size_price);
+  const lines = (tk.lines || []).map((l) => {
+    if (open || !lots) return l;
+    const lt = l.side === "BUY" && l.share != null && l.share < 0.999 ? Math.floor(lots * l.share + 1e-6) : lots;
+    return { ...l, lots: lt, btc: lt / 1000, amount: (l.side === "SELL" ? 1 : -1) * (l.price || 0) * lt / 1000 };
+  });
+  const net = lines.reduce((a, l) => a + (l.amount || 0), 0);
+  const tone_ = open ? "border-amber-400/70 bg-amber-500/5" : sig ? "border-teal-400/80 bg-teal-500/5" : tk.matches ? "border-line2 bg-panel/60" : "border-line bg-panel/40";
+  const title = open ? `Open trade (paper) · entered ${tk.entry_ist} IST` : sig ? (tk.final ? `Final strikes · place the orders at ${tk.entry_ist.split(" ").pop()} IST` : `Signal · trade at ${tk.entry_ist.split(" ").pop()} IST`)
+    : tk.matches ? `Next trade · ${tk.entry_ist} IST` : `Next check · ${tk.entry_ist} IST · no trade expected`;
   return (
-    <Card title="Paper settings" testid="mp-settings" right={
-      <button type="button" data-testid="mp-toggle" onClick={() => save({ enabled: !s.enabled })}
-        className={`rounded-sm border px-2 py-1 font-mono text-[11px] ${s.enabled ? "border-teal-400/50 bg-teal-500/10 text-teal-300" : "border-line2 text-slate-400"}`}>{s.enabled ? "ON · click to pause" : "PAUSED · click to start"}</button>}>
-      <div className="grid grid-cols-2 gap-3">{box("capital", "Capital ($)")}{box("leverage", "Leverage (x)")}</div>
-      <div className="mt-3 flex items-center gap-3">
-        <Btn data-testid="mp-save" onClick={() => save({ capital: Number(v.capital), leverage: Number(v.leverage) })}>Save</Btn>
-        {msg && <span className={`text-[12px] ${msg.ok ? "text-teal-300" : "text-red-300"}`}>{msg.text}</span>}
+    <div className={`rounded-lg border-2 px-4 py-3 ${tone_}`} data-testid="mp-ticket">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <div className={`text-[15px] font-bold ${open ? "text-amber-300" : sig ? "text-teal-300" : "text-slate-100"}`}>{title}</div>
+        <div className="font-mono text-[20px] font-bold text-slate-50">{clock(left)} <span className="text-[11.5px] font-normal text-slate-400">{open ? `to the ${tk.close_ist} buy-back` : "to the entry"}</span></div>
       </div>
-      <p className="mt-2 text-[11px] text-slate-500">Size per leg = capital × leverage ÷ (sold legs × BTC price), rounded down to 0.001 BTC. The strangle has half on each leg.</p>
+      <div className="mt-1 text-[12.5px] text-slate-400">
+        {tk.label} · expiry {tk.expiry_label} · BTC now <b className="font-mono text-slate-100">${n(tk.btc, 0)}</b> · market now <b className={MKT[tk.market_now]}>{tk.market_now || "—"}</b> ({pct(tk.chg30)} in 30 days)
+      </div>
+      {!open && (
+        <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11.5px]">
+          {[[`${tk.signal_ist} signal`, sig && !tk.final], [`${tk.final_ist} final strikes`, sig && tk.final], [`${tk.entry_ist.split(" ").pop()} place orders`, false], ["buy back by 16:45", false]].map(([t, on], i) => (
+            <React.Fragment key={t}>{i > 0 && <span className="text-slate-600">→</span>}<span className={`rounded-sm border px-1.5 py-0.5 ${on ? "border-teal-400/60 bg-teal-500/15 text-teal-200" : "border-line2 text-slate-400"}`}>{t}</span></React.Fragment>))}
+        </div>)}
+      {lines.length > 0 && (
+        <ul className="mt-3 space-y-1.5 md:hidden" data-testid="mp-lines-mobile">{lines.map((l) => (
+          <li key={l.symbol} className={`rounded-md border px-3 py-2 ${l.side === "BUY" ? "border-teal-500/30 bg-teal-500/5" : "border-amber-500/30 bg-amber-500/5"}`}>
+            <div className="flex items-baseline justify-between gap-2">
+              <span className={`text-[13px] font-bold ${l.side === "BUY" ? "text-teal-300" : "text-amber-300"}`}>{l.side === "BUY" ? "BUY wing" : "SELL"}</span>
+              <span className="font-mono text-[15px] font-bold text-slate-50">{usd(l.price, 1)}{open && <span className="ml-1.5 text-[11px] font-normal text-slate-400">now {usd(l.now, 1)}</span>}</span>
+            </div>
+            <div className="text-[14px] font-semibold text-slate-50">{l.name}</div>
+            <div className="flex items-baseline justify-between gap-2 text-[12px] text-slate-400">
+              <span>{n(l.lots, 0)} lots ({(l.btc ?? 0).toFixed(3)} BTC){l.side === "BUY" && l.share != null && l.share < 0.999 ? ` · ${n(l.share * 100, 0)}% of the lots` : ""}</span>
+              <span className={`font-mono ${l.amount >= 0 ? "text-teal-300" : "text-slate-300"}`}>{signedUsd(l.amount)}</span>
+            </div>
+          </li>))}</ul>)}
+      {lines.length ? (
+        <div className="mt-3 hidden overflow-x-auto scroll-thin md:block"><table className="desk-table">
+          <thead><tr><th>Action</th><th>Option</th><th className="num">{open ? "Sold / bought at" : "Price"}</th>{open && <th className="num">Price now</th>}<th className="num">Lots</th><th className="num">Amount</th></tr></thead>
+          <tbody>{lines.map((l) => (
+            <tr key={l.symbol} className={l.side === "BUY" ? "bg-teal-500/5" : ""}>
+              <td className={`whitespace-nowrap text-[14px] font-bold ${l.side === "BUY" ? "text-teal-300" : "text-amber-300"}`}>{l.side === "BUY" ? "BUY wing" : "SELL"}</td>
+              <td className="whitespace-nowrap text-[14px] font-semibold text-slate-50">{l.name}{l.side === "BUY" && l.share != null && l.share < 0.999 ? <span className="ml-1.5 text-[11.5px] font-normal text-slate-400">{n(l.share * 100, 0)}% of the lots</span> : null}</td>
+              <td className="num text-[14px] font-semibold">{usd(l.price, 1)}</td>{open && <td className="num">{usd(l.now, 1)}</td>}
+              <td className="num">{n(l.lots, 0)} <span className="text-[11px] text-slate-500">({(l.btc ?? 0).toFixed(3)} BTC)</span></td>
+              <td className={`num ${l.amount >= 0 ? "text-teal-300" : "text-slate-300"}`}>{signedUsd(l.amount)}</td></tr>))}</tbody>
+        </table></div>) : <p className="mt-3 text-[12.5px] text-slate-400">Delta has not listed the options for this expiry yet.</p>}
+      <div className="mt-1.5 text-[11.5px] text-slate-500">
+        {open ? <>Credit {usd(tk.credit_usd)}{tk.wing_cost_usd ? ` · wings ${usd(tk.wing_cost_usd)}` : ""} · <b className={tone(tk.pnl_now)}>P&L now {signedUsd(tk.pnl_now)}</b></>
+          : <>Sell at the bid, buy at the ask · 1 lot = 0.001 BTC · net credit about <b className="text-slate-300">{usd(net, 0)}</b></>}
+      </div>
+      <div className="mt-3 grid gap-2 md:grid-cols-3">
+        {[["Target", tk.target_text, "text-teal-300"], ["Exit", tk.exit_text, "text-amber-300"], ["Stop", tk.stop_text, "text-red-300"]].map(([k, t, c]) => (
+          <div key={k} className="rounded-md border border-line bg-panel2/50 px-3 py-2"><div className={`text-[11px] font-semibold ${c}`}>{k}</div><div className="text-[12.5px] leading-snug text-slate-200">{t}</div></div>))}
+      </div>
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[12px] text-slate-400">
+        <span>{tk.sign ? <SignPill s={tk.sign} /> : null} <span className="ml-1">premium sign: a warning only</span></span>
+        {tk.note && <span className={tk.final ? "text-teal-200" : ""}>{tk.note}</span>}
+      </div>
+    </div>
+  );
+}
+
+function TodayCard({ d }) {
+  const rows = [...(d.today || []).map((t) => ({ k: t.id, at: t.entry_ist, what: SLOT[t.slot],
+    txt: t.status === "closed" ? `closed · ${t.exit} · net ${signedUsd(t.net)}` : t.status === "open" ? "open now" : t.status === "no trade" ? `no trade (${t.market || "—"} market)` : t.status === "skipped" ? "skipped" : "waiting",
+    cls: t.status === "closed" ? tone(t.net) : t.status === "open" ? "text-amber-300" : "text-slate-400" })),
+  ...(d.next || []).filter((x) => !(d.today || []).some((t) => t.expiry === x.expiry && t.slot === x.slot)).slice(0, 3).map((x) => ({ k: `${x.expiry}-${x.slot}`, at: x.entry_ist, what: SLOT[x.slot],
+    txt: d.market_now?.market === x.needs ? `signal ${x.signal_ist || x.check_ist} · final strikes ${x.check_ist}` : `trades only in ${x.needs} (now ${d.market_now?.market || "—"})`, cls: d.market_now?.market === x.needs ? "text-teal-300" : "text-slate-500" }))];
+  return (
+    <Card title="Today and next" testid="mp-today">
+      <ul className="space-y-1 text-[12.5px]">{rows.length ? rows.map((r) => (
+        <li key={r.k} className="flex items-baseline justify-between gap-3"><span className="whitespace-nowrap text-slate-200">{r.at} · {r.what}</span><span className={`text-right ${r.cls}`}>{r.txt}</span></li>)) : <li className="text-slate-500">Nothing scheduled.</li>}</ul>
     </Card>
   );
 }
@@ -137,48 +213,44 @@ function Settings({ s, onSaved }) {
 export default function MarketPlan() {
   const { data, error, reload } = useFetch("/mtplan", 30000, { topic: null });
   const [d, setD] = useState(null);
+  const [cap, setCap] = useState(""), [lev, setLev] = useState("");
   useEffect(() => { if (data) setD(data); }, [data]);
+  useEffect(() => { if (d?.settings) { setCap(String(d.settings.capital)); setLev(String(d.settings.leverage)); } }, [d?.settings?.capital, d?.settings?.leverage]); // eslint-disable-line react-hooks/exhaustive-deps
+  const tk = d?.ticket;
+  const fast = !!tk && (tk.state === "signal" || (tk.state === "next" && tk.matches && tk.seconds_left < 900));
+  useEffect(() => { if (!fast) return undefined; const t = setInterval(() => { if (document.visibilityState === "visible") reload(); }, 10000); return () => clearInterval(t); }, [fast]); // eslint-disable-line react-hooks/exhaustive-deps
   if (error && !d) return <Empty>Could not load this page: {error}</Empty>;
   if (!d) return <Empty>Loading…</Empty>;
-  const s = d.summary, m = d.market_now, nx = d.next?.[0], b = d.backtest;
-  const shown = new Set((d.open || []).map((t) => t.id));
-  const today = (d.today || []).filter((t) => !shown.has(t.id));
+  const s = d.summary, m = d.market_now, b = d.backtest;
+  const trades = [...(d.open || []), ...(d.today || []).filter((t) => t.legs && !(d.open || []).some((o) => o.id === t.id))];
   return (
     <div className="space-y-3" data-testid="market-plan">
-      <PageHead title="Market-Type Plan · Signals & paper trading" sub={`Secure plan: up → BTC put 2% below at 10:30 · range → put 1% below at 12:30 · down → 4% strangle at 23:30 · all closed by 16:45 IST · paper only, no orders are placed`}
-        right={<Btn tone="ghost" onClick={reload}>Refresh</Btn>} />
-      {!d.settings.enabled && <Note tone="amber">Paper trading is paused: no new trade or signal until you switch it on.</Note>}
-      {d.action && <Action a={d.action} />}
-      <div className="grid grid-cols-2 gap-2 md:grid-cols-4" data-testid="mp-top">
-        <Tile testid="mp-market" label={`Market type now (${m?.at_ist || "—"} IST)`} value={m?.market || "—"} cls={MKT[m?.market]} sub={m ? `BTC $${n(m.btc, 0)} · ${pct(m.chg30)} vs 30 days ago ($${n(m.btc_30d, 0)})` : "no price"} />
-        <Tile testid="mp-next" label="Next check" value={nx ? `${nx.check_ist} IST` : "—"} sub={nx ? `${SLOT[nx.slot]} · needs ${nx.needs} · in ${until(nx.hours)}` : ""} cls={nx && m?.market === nx.needs ? "text-teal-300" : "text-slate-50"} />
-        <Tile label="Paper result" value={signedUsd(s.net)} cls={tone(s.net)} sub={`${s.trades} closed · ${s.wins} won · ${s.losses} lost`} />
-        <Tile label={`Backtest (Delta India, $${n(b.capital, 0)} at ${b.leverage}x)`} value={`$${n(b.avg_month, 0)} / month`} sub={`${n(b.win * 100, 1)}% wins · max DD ${n(b.max_dd_fixed * 100, 1)}% · worst ${usd(b.worst, 0)}`} />
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div><h1 className="text-[20px] font-bold text-slate-50">Market-Type Plan</h1><div className="text-[12px] text-slate-400">paper trading · signals · the insurance wing · no real orders are placed</div></div>
+        <div className="flex items-center gap-2">
+          <span className={`rounded-md border border-line2 px-2.5 py-1 text-[12.5px] ${MKT[m?.market] || "text-slate-300"}`} data-testid="mp-market">Market now: <b>{m?.market || "—"}</b> · BTC {pct(m?.chg30)} in 30 days · ${n(m?.btc, 0)}</span>
+          <Btn tone="ghost" onClick={reload}>Refresh</Btn>
+        </div>
       </div>
-      {nx && m?.market === nx.needs && <Note tone="teal" data-testid="mp-signal">Signal ahead: the market is <b>{m.market}</b> now, so if it is still {nx.needs} at {nx.check_ist} IST the plan sells {SLOT[nx.slot].split(" · ")[1]} at {nx.entry_ist} IST. You get an alert about 15 minutes before.</Note>}
-      {!d.action && d.next_sign?.sign && (
-        <Card title={`Premium now for the next entry · ${SLOT[d.next_sign.slot]} · ${d.next_sign.entry_ist} IST`} testid="mp-next-sign"
-          sub={`if the market is ${d.next_sign.needs} at the check (now ${d.next_sign.market_now || "—"}) · premiums move until the entry`}>
-          <PremiumSign s={d.next_sign.sign} label="Before entry" />
-          {d.next_sign.legs?.length ? <p className="mt-2 text-[12px] text-slate-400">Nearest strikes now: {d.next_sign.legs.map((l) => `${l.side === "BUY" ? "buy wing " : "sell "}${l.type} ${n(l.strike, 0)} (${l.expiry}) mark $${n(l.mark, 1)}${l.side === "BUY" && l.share < 0.999 ? ` · ${n(l.share * 100, 0)}% of the lots` : ""}`).join(" + ")}.</p> : null}
-        </Card>)}
-      <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_340px]">
-        <div className="min-w-0 space-y-3">
-          {(d.open || []).map((t) => <Trade key={t.id} t={t} />)}
-          <Card title="Today and tomorrow" sub="each check and what the plan did" pad={false} testid="mp-today">
-            {today.length || (d.next || []).length ? (
-              <div className="overflow-x-auto scroll-thin"><table className="desk-table">
-                <thead><tr><th>Expiry</th><th>Slot</th><th>Entry (IST)</th><th>Status</th><th>Market at check</th><th>Premium at entry</th><th>Detail</th></tr></thead>
-                <tbody>
-                  {today.map((t) => (
-                    <tr key={t.id}><td className="font-mono">{t.expiry}</td><td>{SLOT[t.slot]}</td><td className="whitespace-nowrap">{t.entry_ist}</td><td><Badge status={t.status} /></td>
-                      <td className={MKT[t.market] || ""}>{t.market ? `${t.market} (${pct(t.chg30)})` : "—"}</td><td><SignPill s={t.sign} /></td>
-                      <td className="text-[12px] text-slate-400">{t.status === "closed" ? <span className={tone(t.net)}>{t.exit}, net {signedUsd(t.net)}</span> : t.why || ""}</td></tr>))}
-                  {(d.next || []).filter((x) => !today.some((t) => t.expiry === x.expiry && t.slot === x.slot)).map((x) => (
-                    <tr key={`${x.expiry}-${x.slot}`}><td className="font-mono">{x.expiry}</td><td>{SLOT[x.slot]}</td><td className="whitespace-nowrap">{x.entry_ist}</td><td><Badge status="waiting" /></td>
-                      <td className="text-slate-500">needs {x.needs}</td><td className="text-slate-500">—</td><td className="text-[12px] text-slate-500">check at {x.check_ist} IST, in {until(x.hours)}</td></tr>))}
-                </tbody></table></div>) : <div className="px-4 py-6 text-center text-[12.5px] text-slate-500">Nothing scheduled.</div>}
-          </Card>
+      {!d.settings.enabled && <Note tone="amber">Paper trading is paused: no new trade or signal until you start it.</Note>}
+      <SizeBar s={d.settings} cap={cap} lev={lev} setCap={setCap} setLev={setLev} tk={tk} onSaved={setD} />
+      <Ticket tk={tk} cap={cap} lev={lev} />
+      <div className="grid gap-3 md:grid-cols-2">
+        <TodayCard d={d} />
+        <Card title="Paper results" testid="mp-results">
+          <div className={`font-mono text-[22px] font-bold ${tone(s.net)}`}>{signedUsd(s.net)}</div>
+          <div className="text-[12px] text-slate-400">{s.trades} closed · {s.wins} won · {s.losses} lost{s.worst != null ? ` · worst ${signedUsd(s.worst)}` : ""} · backtest ${n(b.avg_month, 0)} a month at ${n(b.capital, 0)} × {b.leverage}x</div>
+        </Card>
+      </div>
+      <Section title="How to trade it, step by step" sub="what to do and what not to do" testid="mp-playbook">
+        <div className="overflow-x-auto scroll-thin"><table className="desk-table">
+          <thead><tr><th>When</th><th>Do</th><th>Do not</th></tr></thead>
+          <tbody>{(d.playbook || []).map((p) => (
+            <tr key={p.when}><td className="whitespace-nowrap align-top font-semibold text-slate-100">{p.when}</td><td className="align-top text-[12.5px] text-teal-100">{p.do}</td><td className="align-top text-[12.5px] text-red-200">{p.dont}</td></tr>))}</tbody>
+        </table></div>
+      </Section>
+      {trades.length > 0 && <Section title="Trade details" sub="every leg, paper fills and market prices" testid="mp-details"><div className="space-y-3">{trades.map((t) => <Trade key={t.id} t={t} />)}</div></Section>}
+      <Section title="Journal" sub={`${s.trades} closed · net ${signedUsd(s.net)}`} testid="mp-journal-sec">
           <Card title="Paper journal" sub={`${s.trades} closed · net ${signedUsd(s.net)}${s.market_net ? ` · at market prices ${signedUsd(s.market_net)}` : ""}`} pad={false} testid="mp-journal">
             {d.journal.length ? (
               <div className="overflow-x-auto scroll-thin"><table className="desk-table">
@@ -194,13 +266,14 @@ export default function MarketPlan() {
                     <td className={`num ${tone(j.cumulative)}`}>{signedUsd(j.cumulative)}</td></tr>))}</tbody>
               </table></div>) : <div className="px-4 py-6 text-center text-[12.5px] text-slate-500">No closed paper trade yet. The first check is the down-market check at 23:29 IST on 8 Dec.</div>}
           </Card>
-          {Object.keys(s.by_market || {}).length > 0 && (
-            <Card title="By market type" testid="mp-by-market"><div className="grid grid-cols-3 gap-2">
-              {["Up", "Range", "Down"].map((k) => { const x = s.by_market[k]; return <Tile key={k} label={k} value={x ? signedUsd(x.net) : "—"} cls={x ? tone(x.net) : "text-slate-500"} sub={x ? `${x.trades} trades · ${x.wins} won` : "no trade yet"} />; })}
-            </div></Card>)}
-        </div>
+      </Section>
+      {d.bands && (
+        <Section title="Premium sign: the bands" sub="green / red by implied volatility" testid="mp-bands">
+          <BandsTable t={d.bands} />
+          <p className="px-1 py-2 text-[11.5px] text-slate-500">Red: up {d.bands.red_when.Up} · range {d.bands.red_when.Range} · down {d.bands.red_when.Down}. {d.bands.size}.</p>
+        </Section>)}
+      <Section title="Rules and backtest" testid="mp-rules">
         <div className="space-y-3">
-          <Settings s={d.settings} onSaved={setD} />
           <Card title="Backtest reference" testid="mp-backtest">
             <div className="space-y-1 text-[12.5px] text-slate-300">
               <div>{b.period}: {b.trades} trades ({n(b.per_month, 1)} a month), {n(b.win * 100, 1)}% wins.</div>
@@ -210,6 +283,10 @@ export default function MarketPlan() {
               {b.without_wing && <div className="text-slate-400">Without the wing: net {usd(b.without_wing.net_fixed, 0)} fixed, {usd(b.without_wing.net_comp, 0)} compounded, worst trade {usd(b.without_wing.worst, 0)}, drawdown {n(b.without_wing.max_dd_fixed * 100, 1)}% / {n(b.without_wing.max_dd_comp * 100, 1)}%.</div>}
             </div>
           </Card>
+          <RuleCard items={d.rules.map((t, i) => ({ label: `${i + 1}`, text: t }))} testid="mp-rule" />
+        </div>
+      </Section>
+      <Section title="Event log" testid="mp-events">
           <Card title="Event log" pad={false}>
             <ul className="max-h-[420px] divide-y divide-line overflow-y-auto scroll-thin text-[12px]">
               {d.events.length ? d.events.map((e, i) => (
@@ -217,23 +294,7 @@ export default function MarketPlan() {
                   <div className={e.level === "warn" ? "text-amber-200" : e.level === "good" ? "text-teal-200" : "text-slate-300"}>{e.text}</div></li>)) : <li className="px-3 py-4 text-slate-500">Nothing yet.</li>}
             </ul>
           </Card>
-        </div>
-      </div>
-      {d.playbook && (
-        <Card title="How to trade it, step by step" testid="mp-playbook" sub="what to do and what not to do" pad={false}>
-          <div className="overflow-x-auto scroll-thin"><table className="desk-table">
-            <thead><tr><th>When</th><th>Do</th><th>Do not</th></tr></thead>
-            <tbody>{d.playbook.map((p) => (
-              <tr key={p.when}><td className="whitespace-nowrap align-top font-semibold text-slate-100">{p.when}</td><td className="align-top text-[12.5px] text-teal-100">{p.do}</td><td className="align-top text-[12.5px] text-red-200">{p.dont}</td></tr>))}</tbody>
-          </table></div>
-        </Card>)}
-      {d.bands && (
-        <Card title="Premium sign: the bands" testid="mp-bands" sub={`a sign only, every trade is still taken · ${d.bands.size}`} pad={false}>
-          <BandsTable t={d.bands} />
-          <p className="px-4 py-2 text-[11.5px] text-slate-500">Implied vol = how rich the premium is, worked out from the premium, the BTC price, the strike and the hours left to the 17:30 IST expiry (the strangle: one IV for both legs).
-            Red: up {d.bands.red_when.Up} · range {d.bands.red_when.Range} · down {d.bands.red_when.Down}.</p>
-        </Card>)}
-      <RuleCard items={d.rules.map((t, i) => ({ label: `${i + 1}`, text: t }))} testid="mp-rule" />
+      </Section>
     </div>
   );
 }

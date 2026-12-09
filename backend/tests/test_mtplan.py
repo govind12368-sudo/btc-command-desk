@@ -217,3 +217,10 @@ def test_run_with_a_wing_pays_for_it_and_gets_paid_back():
 
 def test_playbook_and_rules_explain_the_wing():
     assert any("INSURANCE WING" in r for r in mp.RULES) and len(mp.PLAYBOOK) == 5 and all({"when", "do", "dont"} <= set(p) for p in mp.PLAYBOOK)
+
+
+def test_signal_five_minutes_before_and_option_names():
+    assert mp.SIGNAL_AHEAD == 300
+    assert mp.opt_name(date(2026, 12, 10), 46000, "P") == "BTC 10 Dec 26 · 46,000 PUT"
+    assert mp.opt_name(date(2026, 12, 10), 49800.0, "CALL") == "BTC 10 Dec 26 · 49,800 CALL"
+    assert "$164.5" in mp._target_text("down", [172.0, 157.0]) and "No early target" in mp._target_text("up", [40.0])
