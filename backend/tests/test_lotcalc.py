@@ -200,3 +200,14 @@ def test_predict_time_and_price_surface():
     assert r["greeks"]["theta"] > 0 and r["greeks"]["delta"] > 0                                  # a sold put: time decay earns, price up earns
     r2 = lc.predict({**body, "strategy": "picks", "take": 0, "stop_mult": 2, "stop_scope": "leg"})
     assert r2["legs"][0]["stop_price"] == 594.0 and r2["rows"][-1]["stop_down"] is not None
+
+
+def test_market_type_plan_insurance_wing_share():
+    """The insurance wing rule: the wing is bought on a share of the sold lots; the loss is then not fully capped."""
+    base = {"strategy": "mtplan", "slot": "up", "capital": 16000, "keep_free": 0, "leverage": 10, "price": 50000, "put": 50.0, "put_strike": 49000, "put_wing": 40.0, "put_wing_strike": 48500}
+    full = lc.calc(base, day=date(2026, 12, 9))
+    part = lc.calc({**base, "put_wing_share": 0.25}, day=date(2026, 12, 9))
+    assert full["ok"] and part["ok"] and full["max_loss_capped"] and not part["max_loss_capped"]
+    wl = [l for l in part["legs"] if l["side"] == "BUY"][0]
+    assert wl["lots"] == int(part["lots"] * 0.25) and "25% of the lots" in wl["label"]
+    assert part["credit"] > full["credit"]                    # a quarter of the wing costs a quarter as much

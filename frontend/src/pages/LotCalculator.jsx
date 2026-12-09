@@ -302,12 +302,14 @@ function MtOpenTrade() {
         </div>
         <div className="mt-1 text-[11.5px] text-slate-400">{t.market} market ({pct(t.chg30)} over 30 days) · expiry {t.expiry_label} · buy back {t.close_ist} IST{h > 0 ? ` (in ${h >= 1 ? `${Math.floor(h)} h ${Math.round((h % 1) * 60)} min` : `${Math.round(h * 60)} min`})` : ""} · BTC now ${n(t.price, 0)}</div>
         <div className="mt-2 overflow-x-auto scroll-thin"><table className="desk-table">
-          <thead><tr><th>Order</th><th>Expiry</th><th className="num">Strike</th><th className="num">Sold at</th><th className="num">Price now (mark)</th><th className="num">Bid / ask now</th><th className="num">Lots</th><th className="num">Leg P&L now</th></tr></thead>
+          <thead><tr><th>Order</th><th>Expiry</th><th className="num">Strike</th><th className="num">Sold / bought at</th><th className="num">Price now (mark)</th><th className="num">Bid / ask now</th><th className="num">Lots</th><th className="num">Leg P&L now</th></tr></thead>
           <tbody>{t.legs.map((l) => (
-            <tr key={l.symbol}><td className="whitespace-nowrap text-[14px] font-bold"><span className="text-amber-300">SELL</span> BTC {l.type}</td><td className="font-mono">{l.expiry}</td><td className="num text-[14px] font-bold">{n(l.strike, 0)}</td>
+            <tr key={l.symbol}><td className="whitespace-nowrap text-[14px] font-bold">{l.side === "BUY" ? <span className="text-teal-300">BUY wing</span> : <span className="text-amber-300">SELL</span>} BTC {l.type}
+              {l.side === "BUY" && l.share < 0.999 ? <span className="ml-1 text-[11px] font-normal text-slate-400">({n(l.share * 100, 0)}% of the lots)</span> : null}</td><td className="font-mono">{l.expiry}</td><td className="num text-[14px] font-bold">{n(l.strike, 0)}</td>
               <td className="num">{usd(l.sold_at)}</td><td className="num">{usd(l.mark_now)}</td><td className="num">{l.bid_now == null ? "—" : `${usd(l.bid_now)} / ${usd(l.ask_now)}`}</td>
               <td className="num">{n(l.lots, 0)}</td><td className={`num font-semibold ${tone(l.pnl_now)}`}>{signedUsd(l.pnl_now)}</td></tr>))}</tbody>
         </table></div>
+        {t.wing_text ? <p className="mt-2 text-[12px] text-teal-200">Insurance wing: {t.wing_text}{t.wing_cost_usd != null ? ` · paid ${usd(t.wing_cost_usd)}` : ""}. Sell it at 16:45 with the sold legs.</p> : null}
       </div>
       <div className="grid gap-2 lg:grid-cols-2" data-testid="mt-open-signs">
         <PremiumSign s={t.sign_entry} label="At entry (fixed)" />
@@ -323,7 +325,7 @@ function MtOpenTrade() {
       </div>
       <Card title="Predicted result at the 16:45 buy-back, by BTC price" sub="Move the pointer over the chart"><Payoff res={t} /></Card>
       <TimeChart title="Premiums and result over time (predicted)" req={{ strategy: "mtplan", price: t.price, capital: t.capital, leverage: 10, expiry: t.expiry, exit_ts: t.close_ts, qty: t.qty, take: t.take_at_per_btc != null ? 0.5 : 0, stop_mult: 0, credit: t.credit_per_btc,
-        legs: t.legs.map((l) => ({ key: l.type.toLowerCase(), type: l.type[0], strike: l.strike, qty_sign: -1, mark: l.mark_now, entry: l.sold_at })) }} />
+        legs: t.legs.map((l) => ({ key: `${l.side === "BUY" ? "wing_" : ""}${l.type.toLowerCase()}`, type: l.type[0], strike: l.strike, qty_sign: l.side === "BUY" ? (l.share || 1) : -1, mark: l.mark_now, entry: l.sold_at })) }} />
       <Note tone="slate">Target: {t.target_text}. Stop: {t.stop_text}. The chart uses the options' value at expiry for each BTC price (45 minutes before expiry they are close to it); before 16:45 the result also moves with time and volatility.</Note>
     </div>
   );
@@ -342,7 +344,7 @@ function MtPlanCalc({ v, setV, levs }) {
   const fetchLive = async () => {
     const id = ++seq.current; setBusy(true);
     try {
-      const r = (await api.get("/lot-calculator/live", { params: { strategy: "mtplan", slot: v.slot, wing_pct: num(v.wing_pct) || 2 } })).data;
+      const r = (await api.get("/lot-calculator/live", { params: { strategy: "mtplan", slot: v.slot, wing_pct: v.wing_pct === "rule" ? "rule" : num(v.wing_pct) || 2 } })).data;
       if (id !== seq.current) return;
       setQ(r);
       setV((s) => ({ ...s, ...(r.price ? { price: r2(r.price) } : {}), ...(r.ok ? { put: r2(r.put), call: r2(r.call), put_wing: r2(r.put_wing), call_wing: r2(r.call_wing) } : {}) }));
@@ -360,7 +362,8 @@ function MtPlanCalc({ v, setV, levs }) {
   useEffect(() => {
     const id = ++cseq.current;
     const body = { strategy: "mtplan", slot: v.slot, capital: num(v.capital), keep_free: num(v.keep_free) || 0, leverage: num(v.leverage), price: num(v.price), put: num(v.put), call: down ? num(v.call) : null,
-      wing_pct: num(v.wing_pct) || 2, ...(v.wing ? { put_wing: num(v.put_wing), call_wing: down ? num(v.call_wing) : null } : {}),
+      wing_pct: v.wing_pct === "rule" ? "rule" : num(v.wing_pct) || 2, ...(v.wing ? { put_wing: num(v.put_wing), call_wing: down ? num(v.call_wing) : null } : {}),
+      ...(v.wing && v.wing_pct === "rule" && q?.ok ? { put_wing_share: q.put_wing_share, call_wing_share: down ? q.call_wing_share : null } : {}),
       ...(nearLive ? { put_strike: q.put_strike, call_strike: q.call_strike, ...(v.wing ? { put_wing_strike: q.put_wing_strike, call_wing_strike: q.call_wing_strike } : {}) } : {}), ...(live && q?.ok ? { put_bid: q.put_bid, call_bid: q.call_bid } : {}) };
     const t = setTimeout(async () => {
       try { const r = (await api.post("/lot-calculator/calc", body)).data; if (id === cseq.current) { setRes(r); setErr(null); } } catch (e) { if (id === cseq.current) setErr(errText(e)); }
@@ -395,13 +398,19 @@ function MtPlanCalc({ v, setV, levs }) {
                 <NumIn data-testid={`mt-${k}`} value={v[k]} onChange={set(k, true)} /></Field>))}
           </div>
           <label className="mt-3 flex items-center gap-2 text-[12.5px] text-slate-200" data-testid="mt-wing-toggle">
-            <input type="checkbox" checked={!!v.wing} onChange={(e) => setV((s) => ({ ...s, wing: e.target.checked }))} /> Buy a wing to cap the loss
-            <Select value={String(v.wing_pct)} onChange={set("wing_pct")} options={[1, 2, 3, 4].map((x) => ({ value: String(x), label: `${x}% beyond` }))} />
+            <input type="checkbox" checked={!!v.wing} onChange={(e) => setV((s) => ({ ...s, wing: e.target.checked }))} /> Buy a wing
+            <Select value={String(v.wing_pct)} onChange={set("wing_pct")} options={[{ value: "rule", label: "Insurance rule (plan)" }, ...[1, 2, 3, 4].map((x) => ({ value: String(x), label: `${x}% beyond, all lots` }))]} />
           </label>
           {v.wing && <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-2.5">
             {wingsIn.map(([k, label, strike]) => (
-              <Field key={k} label={label} hint={strike && nearLive ? `strike ${n(strike, 0)}` : undefined}><NumIn data-testid={`mt-${k}`} value={v[k]} onChange={set(k, true)} /></Field>))}
+              <Field key={k} label={label} hint={[strike && nearLive ? `strike ${n(strike, 0)}` : null, v.wing_pct === "rule" && q?.[`${k}_share`] != null ? `${n(q[`${k}_share`] * 100, 0)}% of the lots` : null].filter(Boolean).join(" · ") || undefined}>
+                <NumIn data-testid={`mt-${k}`} value={v[k]} onChange={set(k, true)} /></Field>))}
           </div>}
+          {v.wing && v.wing_pct === "rule" && live && q?.ok && (q.put_wing_note || q.call_wing_note) && (
+            <div className="mt-2 rounded-md border border-teal-400/40 bg-teal-500/5 px-2 py-1.5 text-[11.5px] leading-snug text-teal-100" data-testid="mt-wing-rule">
+              {[q.put_wing_note, down ? q.call_wing_note : null].filter(Boolean).map((t) => <div key={t}>{t}</div>)}
+              <div className="mt-1 text-slate-400">Rule: the nearest wing costing at most 10% of the premium, all lots; if none, the nearest wing with its lots cut so it costs 10%.</div>
+            </div>)}
           <div className="mt-3 flex items-center justify-between gap-2">
             <span className="min-w-0 text-[11px] leading-snug text-slate-500">{live ? (q?.expiry_label ? `Expiry ${q.expiry_label} · ${untilEntry(q.hours_to_entry, q.entry_label) || ""}` : "Fetching from Delta…") : "You typed a price: live update is paused."}</span>
             {live ? <Btn tone="ghost" disabled={busy} onClick={fetchLive}>Refresh</Btn> : <Btn onClick={() => setLive(true)}>Back to live</Btn>}
@@ -533,7 +542,7 @@ export default function LotCalculator() {
   const [strategy, setStrategy] = useState(saved.strategy === "saturday" || saved.strategy === "mtplan" ? saved.strategy : "picks");
   const [open, setOpen] = useState(null);                 // the owner's open trade, while one is on (temporary)
   const calcKey = strategy === "open" ? "saturday" : strategy;
-  const [forms, setForms] = useState(() => ({ picks: { ...BLANK, ...saved.picks }, saturday: { ...BLANK, ...saved.saturday }, mtplan: { ...BLANK, leverage: "10", keep_free: "0", slot: "up", wing: false, wing_pct: "2", ...saved.mtplan } }));
+  const [forms, setForms] = useState(() => ({ picks: { ...BLANK, ...saved.picks }, saturday: { ...BLANK, ...saved.saturday }, mtplan: { ...BLANK, leverage: "10", keep_free: "0", slot: "up", wing: true, wing_pct: "rule", ...saved.mtplan, ...(saved.mtplan?.wing_rule_v1 ? {} : { wing: true, wing_pct: "rule" }), wing_rule_v1: true } }));
   const [live, setLive] = useState(true);
   const [quote, setQuote] = useState({});                 // the last answer from Delta, per strategy
   const [res, setRes] = useState(null);
@@ -549,7 +558,7 @@ export default function LotCalculator() {
   // remember only the owner's own choices; prices always come fresh
   useEffect(() => {
     const own = (x) => ({ capital: x.capital, keep_free: x.keep_free, leverage: x.leverage });
-    save({ strategy: calcKey, picks: own(forms.picks), saturday: own(forms.saturday), mtplan: { ...own(forms.mtplan), slot: forms.mtplan.slot, wing: forms.mtplan.wing, wing_pct: forms.mtplan.wing_pct } });
+    save({ strategy: calcKey, picks: own(forms.picks), saturday: own(forms.saturday), mtplan: { ...own(forms.mtplan), slot: forms.mtplan.slot, wing: forms.mtplan.wing, wing_pct: forms.mtplan.wing_pct, wing_rule_v1: true } });
   }, [strategy, forms]);
 
   // the open trade: asked once on arrival (it opens on that tab), then refreshed while that tab is in front

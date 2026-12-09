@@ -18,6 +18,9 @@ The rule is the backtested one (research: Delta India 2024-26, 772 trades, 95% w
            price away. Paper fills: mark less max($0.10, 1%) when selling, mark plus max($0.10, 1%) when buying back.
   fees     Delta's option fee (rate x BTC price, capped at a share of the premium) + 18% GST, on entry and on exit.
   size     capital x leverage / (sold legs x BTC price), rounded down to 0.001 BTC per leg: the strangle has half the money on each leg.
+  wing     (owner, 9 Dec 2026) the insurance wing: for each sold option, at the entry, the nearest listed strike about 1/2/3/5% further out
+           that costs at most 10% of the premium received is bought with the same lots; if none is that cheap, the nearest one is bought with
+           its lots cut so it costs exactly 10% of the premium. Sold back at the exit (left to expire when worth under $0.50).
 
 Beside the rule's paper fills it records the live best bid / ask when the bot saw the entry and the exit (the honest check of whether
 the rule's prices could be traded). The rule result is rebuilt from Delta's candles on every pass, so a restart loses nothing.
@@ -33,7 +36,7 @@ from core import db, iso, now_utc
 
 log = logging.getLogger("mtplan")
 IST = timezone(timedelta(hours=5, minutes=30))
-NAME = "Market-Type Plan · paper"
+NAME = "Market-Type Plan · insurance wing · paper"
 COLL, EVENTS, STATE = "mtplan_trades", "mtplan_events", "mtplan_state"
 DEFAULTS = {"enabled": True, "capital": 4000.0, "leverage": 10.0}
 FIRST_DAY = date(2026, 12, 9)                 # first expiry traded: its down check is 8 Dec 23:29 IST
@@ -52,9 +55,69 @@ SLOTS = {
               "label": "Range market: BTC put 1% below", "entry": "12:30 IST"},
 }
 ORDER = ("down", "up", "range")
-BACKTEST = {"period": "Delta India 15 Feb 2024 - 7 Dec 2026", "capital": 16000, "leverage": 10, "stop": "no stop", "trades": 772, "per_month": 22.1, "win": 0.951,
-            "net_fixed": 24354, "net_comp": 51870, "avg_month": 696, "max_dd_fixed": 0.145, "max_dd_comp": 0.231, "worst": -2949, "losing_months": "4 of 35",
-            "years": {"2024": 9095, "2025": 5983, "2026": 9276}}      # owner, 9 Dec 2026: the card at $16,000 x 10x with no stop
+BACKTEST = {"period": "Delta India 15 Feb 2024 - 7 Dec 2026", "capital": 16000, "leverage": 10, "stop": "no stop, with the insurance wing", "trades": 772, "per_month": 22.1, "win": 0.947,
+            "net_fixed": 20900, "net_comp": 39127, "avg_month": 597, "max_dd_fixed": 0.142, "max_dd_comp": 0.230, "worst": -2678, "losing_months": "4 of 35",
+            "years": {"2024": 7621, "2025": 5028, "2026": 8251},
+            "without_wing": {"net_fixed": 24354, "net_comp": 51870, "worst": -2949, "max_dd_fixed": 0.145, "max_dd_comp": 0.231}}
+# owner, 9 Dec 2026: the plan with the insurance wing (reduced lots), $16,000 x 10x. Research: Delta India 2024-26 with 1-minute and 15-minute
+# marks; 752 of 772 trades bought a wing (448 full lots, the rest cut to 10%). Delta global 2021-26: 87% of the profit, worst -$3,786 (plan -$4,910).
+
+# ---------------------------------------------------------------- insurance wing (owner, 9 Dec 2026: "Reduced-lot wing: rule, else NEAREST wing cut to 10%")
+# For each sold option, at the entry, look at the listed strikes about 1%, 2%, 3% and 5% further out (same expiry). Buy the NEAREST one that costs
+# at most 10% of the premium received (mark + slippage + fee + GST), with the same lots. If none is that cheap, buy the nearest one anyway with its
+# lots cut so it costs exactly 10% of the premium. Sold back at the exit with the sold legs (left to expire when worth under $0.50).
+WING_BUDGET = 0.10
+WING_STEPS = (0.01, 0.02, 0.03, 0.05)
+
+
+def wing_strikes(prods, k, typ, te=None):
+    """[(step, sym, strike)] nearest first: for each step the listed strike nearest k x (1 - step) for a put (1 + step for a call), strictly
+    further out than k, launched by te. A strike already taken by a nearer step is not repeated."""
+    out, seen = [], set()
+    for w in WING_STEPS:
+        tgt = k * (1 - w) if typ == "P" else k * (1 + w)
+        c = sorted((abs(p["k"] - tgt), p["k"], s_) for s_, p in prods.items() if p.get("type") == typ and ((p["k"] < k) if typ == "P" else (p["k"] > k))
+                   and not (te and p.get("launch") and p["launch"] > te))
+        if c and c[0][2] not in seen:
+            seen.add(c[0][2]); out.append((w, c[0][2], c[0][1]))
+    return out
+
+
+def wing_cost(mark, spot, p, day):
+    """What a wing costs per 1 BTC: mark + slippage + Delta fee + GST. None without a price."""
+    if mark is None or mark <= 0:
+        return None
+    return mark + slip(mark) + fee1(mark, spot, p or {}, day)
+
+
+def pick_wing(options, fill, budget=WING_BUDGET):
+    """options [(step, sym, strike, cost per BTC)] nearest first; fill = the premium received per BTC for the sold option.
+    The nearest wing costing at most budget x fill, full lots (share 1); otherwise the nearest wing with its lots cut so it costs exactly
+    budget x fill (share = budget x fill / cost). Returns {"sym", "k", "share", "cost", "cost_pct", "cut"} or None."""
+    ok = [o for o in options if o[3] is not None and o[3] > 0]
+    if not ok or not fill or fill <= 0:
+        return None
+    lim = budget * fill
+    for o in ok:
+        if o[3] <= lim + 1e-12:
+            return {"sym": o[1], "k": o[2], "share": 1.0, "cost": o[3], "cost_pct": o[3] / fill, "cut": False}
+    o = ok[0]
+    return {"sym": o[1], "k": o[2], "share": lim / o[3], "cost": o[3], "cost_pct": o[3] / fill, "cut": True}
+
+
+def wing_lots(qty, share):
+    return math.floor(qty * share / LOT + 1e-6) * LOT if qty and share else 0.0
+
+
+def wing_text(w, typ_sold):
+    """One line for a ticket / alert: what to buy and why that many lots."""
+    if not w:
+        return "no wing (none listed with a price)"
+    name = "put" if typ_sold == "P" else "call"
+    if not w["cut"]:
+        return f"BUY {w['k']:,.0f} {name}, ALL the lots (costs {w['cost_pct']:.0%} of the premium, within 10%)"
+    return f"BUY {w['k']:,.0f} {name}, only {w['share']:.0%} of the lots (it costs {w['cost_pct']:.0%} of the premium; lots cut so it costs 10%)"
+
 
 # ---------------------------------------------------------------- premium sign (owner, 9 Dec 2026). A sign only: no trade is skipped.
 # How rich the premium is, as implied volatility to the 17:30 IST expiry: the premium, the BTC price, the strike and the time left together
@@ -67,10 +130,10 @@ YEAR_S = 31_557_600
 BANDS = {"Up": (0.354, 0.454), "Range": (0.303, 0.390), "Down": (0.482, 0.584)}
 RED = {("Up", "Rich"), ("Range", "Middle"), ("Range", "Rich"), ("Down", "Cheap")}
 RED_WHEN = {"Up": "IV above 45.4%", "Range": "IV 30.3% or above", "Down": "IV below 48.2%"}
-BT_SIZE = "Delta India 15 Feb 2024 - 7 Dec 2026, $16,000 at 10x, same size every trade, no stop"
-BAND_BT = {("Up", "Cheap"): (109, 0.972, 702, -16, 3), ("Up", "Middle"): (116, 0.983, 2134, -33, 2), ("Up", "Rich"): (83, 0.916, 4980, -2949, 7),
-           ("Range", "Cheap"): (101, 0.941, 1777, -145, 6), ("Range", "Middle"): (82, 0.915, 816, -2462, 7), ("Range", "Rich"): (66, 0.894, 7035, -1754, 7),
-           ("Down", "Cheap"): (63, 0.968, -234, -965, 2), ("Down", "Middle"): (73, 0.973, 1011, -1053, 2), ("Down", "Rich"): (79, 0.975, 6133, -2052, 2)}   # sums to BACKTEST net_fixed
+BT_SIZE = "Delta India 15 Feb 2024 - 7 Dec 2026, $16,000 at 10x, same size every trade, with the insurance wing"
+BAND_BT = {("Up", "Cheap"): (109, 0.963, 630, -16, 4), ("Up", "Middle"): (116, 0.983, 1940, -34, 2), ("Up", "Rich"): (83, 0.916, 4224, -2678, 7),
+           ("Range", "Cheap"): (101, 0.941, 1614, -147, 6), ("Range", "Middle"): (82, 0.915, 521, -2421, 7), ("Range", "Rich"): (66, 0.894, 6311, -1755, 7),
+           ("Down", "Cheap"): (63, 0.937, -297, -965, 4), ("Down", "Middle"): (73, 0.973, 731, -1054, 2), ("Down", "Rich"): (79, 0.975, 5228, -1888, 2)}   # with the insurance wing; sums to the card (rounding)
 BAND_NOTE = {("Up", "Cheap"): "Small premium on a calm morning: small profit, losses tiny.",
              ("Up", "Middle"): "Normal premium: the up market's steadiest band.",
              ("Up", "Rich"): "Rich premium: most of the up profit, but all of the up market's big losses came from here. The trade is still taken: keep the worst day free in cash and do not add lots.",
@@ -79,7 +142,7 @@ BAND_NOTE = {("Up", "Cheap"): "Small premium on a calm morning: small profit, lo
              ("Range", "Rich"): "Rich premium: most of the range profit, but 7 losses. The trade is still taken: keep the worst day free in cash and do not add lots.",
              ("Down", "Cheap"): "Cheap strangle: lost a little on Delta India (all won on Delta global), so only a weak warning. The trade is still taken.",
              ("Down", "Middle"): "Normal premium for the strangle.",
-             ("Down", "Rich"): "Rich premium: most of the down profit (worst trade -$2,052 in the backtest)."}
+             ("Down", "Rich"): "Rich premium: most of the down profit (worst trade -$1,888 in the backtest)."}
 
 
 def premium_iv(legs, prems, spot, t_years):
@@ -235,8 +298,9 @@ def size(capital, leverage, spot, nlegs):
     return math.floor(capital * leverage / nlegs / spot / LOT + 1e-6) * LOT
 
 
-def run(day, slot, legs, spot, series, prods, now_ts, qty=None):
-    """The trade from public 15-minute mark candles up to now_ts (only completed candles count). Per 1 BTC per leg, and in dollars with qty."""
+def run(day, slot, legs, spot, series, prods, now_ts, qty=None, wings=None):
+    """The trade from public 15-minute mark candles up to now_ts (only completed candles count). Per 1 BTC per leg, and in dollars with qty.
+    wings: [{"sym", "k", "type", "qty", "taker", "cap"}] bought at the entry (insurance wing); their share of the sold lots is qty / the sold qty."""
     te, tc = entry_ts(day, slot), close_ts(day)
     m0 = [entry_mark(series.get(s) or {}, te) for s, _, _ in legs]
     if any(m is None for m in m0):
@@ -246,10 +310,16 @@ def run(day, slot, legs, spot, series, prods, now_ts, qty=None):
         return {"status": "skipped", "why": "no credit left after slippage", "marks": m0}
     fees_in = sum(fee1(m, spot, prods.get(s, {}), day) for (s, _, _), m in zip(legs, m0))
     take = SLOTS[slot]["take"]
+    wings = wings or []
+    wm0 = [entry_mark(series.get(w["sym"]) or {}, te) for w in wings]
+    sh = [((w.get("qty") or 0) / qty if qty else w.get("share", 0.0)) if m is not None else 0.0 for w, m in zip(wings, wm0)]
+    wcost = sum(s_ * (m + slip(m) + fee1(m, spot, w, day)) for w, m, s_ in zip(wings, wm0, sh) if m is not None)
+    wlast = [m or 0.0 for m in wm0]
     last, t, kind, xt, xm, now_m, t_now = list(m0), te + STEP, None, None, None, list(m0), None
     while t <= tc and t <= now_ts:
         cur = [(series.get(s) or {}).get(t - STEP, last[i]) for i, (s, _, _) in enumerate(legs)]
         last = cur
+        wlast = [(series.get(w["sym"]) or {}).get(t - STEP, wlast[j]) for j, w in enumerate(wings)]
         now_m, t_now = cur, t
         cost = sum(cur)
         if t == tc:
@@ -259,25 +329,31 @@ def run(day, slot, legs, spot, series, prods, now_ts, qty=None):
             kind, xt, xm = "Take 50%", t, cur
             break
         t += STEP
-    base = {"marks": m0, "fills": [m - slip(m) for m in m0], "credit": credit, "fees_in": fees_in, "entry_ts": te, "close_ts": tc}
+    base = {"marks": m0, "fills": [m - slip(m) for m in m0], "credit": credit, "fees_in": fees_in, "entry_ts": te, "close_ts": tc,
+            "wing_marks": wm0, "wing_share": sh, "wing_cost": wcost}
+    wgross_in = sum(s_ * (m or 0.0) for s_, m in zip(sh, wm0))
     if kind is None:
         cost_now = sum(now_m)
+        wnow = sum(s_ * x for s_, x in zip(sh, wlast))
         r = {**base, "status": "open", "last_marks": now_m, "t_now": t_now, "cost_now": cost_now, "take_at": (1 - take) * credit if take else None,
-             "pnl_now_btc": credit - cost_now - fees_in}
+             "wing_now": wlast, "pnl_now_btc": credit - cost_now - fees_in - wcost + wnow}
     else:
         exits = [m + slip(m) for m in xm]
         fees_out = sum(fee1(m, spot, prods.get(s, {}), day) for (s, _, _), m in zip(legs, xm))
-        gross = sum(m0) - sum(xm)
-        net = credit - sum(exits) - fees_in - fees_out
+        wx = list(wlast)
+        wval = sum(s_ * (max(x - slip(x), 0.0) - fee1(x, spot, w, day)) for w, x, s_ in zip(wings, wx, sh) if s_ > 0 and x >= 0.5)
+        gross = sum(m0) - sum(xm) - wgross_in + sum(s_ * x for s_, x in zip(sh, wx))
+        net = credit - sum(exits) - fees_in - fees_out - wcost + wval
         r = {**base, "status": "closed", "exit": kind, "exit_ts": xt, "exit_marks": xm, "exits": exits, "fees_out": fees_out, "gross_btc": gross,
-             "costs_btc": gross - net, "net_btc": net}
+             "costs_btc": gross - net, "net_btc": net, "wing_exit": wx, "wing_value": wval}
     if qty:
         r["qty"] = qty
         r["credit_usd"] = round(credit * qty, 2)
+        r["wing_cost_usd"] = round(wcost * qty, 2)
         if r["status"] == "open":
             r["pnl_now"] = round(r["pnl_now_btc"] * qty, 2)
         else:
-            r.update(gross=round(r["gross_btc"] * qty, 2), costs=round(r["costs_btc"] * qty, 2), net=round(r["net_btc"] * qty, 2))
+            r.update(gross=round(r["gross_btc"] * qty, 2), costs=round(r["costs_btc"] * qty, 2), net=round(r["net_btc"] * qty, 2), wing_value_usd=round(r["wing_value"] * qty, 2))
     return r
 
 
@@ -453,7 +529,19 @@ async def slot_step(day, slot, now_ts, docs, cfg):
         qty = size(cfg["capital"], cfg["leverage"], p1, len(legs))
         m0 = [entry_mark(marks.get(s_) or {}, te) for s_, _, _ in legs]
         doc["sign"] = premium_sign(mt, [(k, t) for _, k, t in legs], m0, p1, (expiry_ts(day) - te) / YEAR_S, "entry")
-        doc.update(spot=p1, legs=[[s, k, t, prods[s].get("taker"), prods[s].get("cap")] for s, k, t in legs], qty=qty, settings=cfg,
+        wopts = {i: wing_strikes(prods, k_, t_, te) for i, (_, k_, t_) in enumerate(legs)}
+        wsyms = sorted({s_ for o in wopts.values() for _, s_, _ in o})
+        wmarks = await _marks(wsyms, te - 2 * STEP, te) if wsyms else {}
+        wings, wnotes = [], []
+        for i, (_, k_, t_) in enumerate(legs):
+            opts = [(w_, s_, kk, wing_cost(entry_mark(wmarks.get(s_) or {}, te), p1, prods.get(s_), day)) for w_, s_, kk in wopts[i]]
+            pk = pick_wing(opts, m0[i] - slip(m0[i]) if m0[i] else 0)
+            wq = wing_lots(qty, pk["share"]) if pk else 0.0
+            if pk and wq > 0:
+                wings.append({"leg": i, "sym": pk["sym"], "k": pk["k"], "type": t_, "qty": wq, "share": pk["share"], "cost_pct": pk["cost_pct"], "cut": pk["cut"],
+                              "taker": prods[pk["sym"]].get("taker"), "cap": prods[pk["sym"]].get("cap")})
+            wnotes.append(wing_text(pk, t_) if pk and wq > 0 else "no wing: none listed with a price")
+        doc.update(spot=p1, legs=[[s, k, t, prods[s].get("taker"), prods[s].get("cap")] for s, k, t in legs], qty=qty, settings=cfg, wings=wings, wing_notes=wnotes,
                    seen_live=now_ts < te + 600, created=iso(now_utc()))
         if doc["seen_live"]:
             try:
@@ -463,8 +551,9 @@ async def slot_step(day, slot, now_ts, docs, cfg):
                 log.warning("mtplan quotes at entry: %s", e)
     legs = [(l[0], l[1], l[2]) for l in doc["legs"]]
     prods = {l[0]: {"k": l[1], "type": l[2], "taker": l[3], "cap": l[4]} for l in doc["legs"]}
-    series = await _marks([s for s, _, _ in legs], te - 2 * STEP, min(close_ts(day), now_ts))
-    r = run(day, slot, legs, doc["spot"], series, prods, now_ts, doc.get("qty"))
+    wings = doc.get("wings") or []
+    series = await _marks([s for s, _, _ in legs] + [w["sym"] for w in wings], te - 2 * STEP, min(close_ts(day), now_ts))
+    r = run(day, slot, legs, doc["spot"], series, prods, now_ts, doc.get("qty"), wings)
     if r["status"] == "waiting":
         if now_ts > te + 3 * 3600:
             doc.update(status="skipped", why="no mark price at the entry")
@@ -488,12 +577,15 @@ async def slot_step(day, slot, now_ts, docs, cfg):
             await alert(f"mtplan-entry-{key}", f"Market-Type Plan: SELL {strikes} (paper)", [
                 ("Market type", f"{doc['market']} (BTC {doc['chg30']:+.1%} over 30 days)"), ("Trade", SLOTS[slot]["label"]), ("Sold", strikes + f" · expiry {_ist(expiry_ts(day), '%a %-d %b')} 17:30 IST"),
                 ("Size", f"{doc['qty']:.3f} BTC per leg (${cfg['capital']:,.0f} x {cfg['leverage']:g}x)"), ("Credit", f"${r.get('credit_usd', 0):,.2f} at mark less 1%"),
+                *[(f"Insurance wing {i + 1}", f"{n_} · {w['qty']:.3f} BTC" if (w := next((x for x in doc.get('wings') or [] if x['leg'] == i), None)) else n_) for i, n_ in enumerate(doc.get("wing_notes") or [])],
+                ("Wing cost", f"${r.get('wing_cost_usd', 0):,.2f}"),
                 ("Exit", "buy back at 16:45 IST" + (" or when worth 50% of the credit" if SLOTS[slot]["take"] else "")), ("Premium sign", _sign_line(entry_sign(doc)))])
     if r["status"] == "closed" and was != "closed":
         await event(f"{day.isoformat()} {slot}: closed ({r['exit']}). Net ${r.get('net', 0):+,.2f}", "good" if r.get("net", 0) > 0 else "warn", day)
         if doc.get("seen_live") and now_ts <= r["exit_ts"] + 1800:
             await alert(f"mtplan-exit-{key}", f"Market-Type Plan closed: {r['exit']} {'+' if r.get('net', 0) >= 0 else '-'}${abs(r.get('net', 0)):,.2f}", [
                 ("Trade", SLOTS[slot]["label"]), ("Sold", strikes), ("Exit", f"{r['exit']} at {_ist(r['exit_ts'])} IST"), ("Gross", f"${r.get('gross', 0):+,.2f}"),
+                ("Wings", f"paid ${r.get('wing_cost_usd', 0):,.2f}, sold back ${r.get('wing_value_usd', 0):,.2f}" if doc.get("wings") else "none"),
                 ("Costs (slippage + fees)", f"${r.get('costs', 0):,.2f}"), ("Net", f"${r.get('net', 0):+,.2f}")])
     return doc
 
@@ -513,14 +605,17 @@ async def preview(day, slot, now_ts, docs, cfg):
         return None
     sig = await signal_legs(day, slot, p1, cfg)
     if sig["legs"]:
-        strikes = " + ".join(f"{l['type'].lower()} {l['strike']:,.0f}" for l in sig["legs"])
+        strikes = " + ".join(f"{l['type'].lower()} {l['strike']:,.0f}" for l in sig["legs"] if l["side"] == "SELL")
     else:
         strikes = " + ".join(f"{'put' if t == 'P' else 'call'} near {p1 * (1 + off):,.0f}" for t, off in SLOTS[slot]["legs"])
     sg = _signal_sign(day, slot, mt, sig, p1, now_ts)
     sub = f"SIGNAL {_ist(te, '%H:%M')} IST: {mt} market, sell BTC {strikes}" + (f" · {sg['color'].upper()} premium (IV {sg['iv']:.1%})" if sg and sg.get("ok") else "")
     lines = [("Market type now", f"{mt} (BTC {chg:+.1%} over 30 days; final check at {_ist(te - 60, '%H:%M')} IST)"), ("Entry", f"{_ist(te)} IST")]
     for l in sig["legs"]:
-        lines.append((f"SELL BTC {l['type']} {l['expiry']}", f"strike {l['strike']:,.0f} · premium about ${l['premium']:,.1f} (bid) · {l['lots']:,} lots · target {l['target']}"))
+        if l["side"] == "SELL":
+            lines.append((f"SELL BTC {l['type']} {l['expiry']}", f"strike {l['strike']:,.0f} · premium about ${l['premium']:,.1f} (bid) · {l['lots']:,} lots · target {l['target']}"))
+        else:
+            lines.append((f"BUY wing BTC {l['type']} {l['expiry']}", f"strike {l['strike']:,.0f} · about ${l['premium']:,.1f} (ask) · {l['lots']:,} lots ({l['share']:.0%} of the sold lots) · {l['note']}"))
     lines += [("Premium sign", _sign_line(sg)), ("Target", sig["target_text"]), ("Stop", sig["stop_text"]), ("Exit", sig["exit_text"])]
     res = await alert(key, sub, lines)
     if res:
@@ -530,9 +625,10 @@ async def preview(day, slot, now_ts, docs, cfg):
 
 def _signal_sign(day, slot, mt, sig, price, now_ts):
     """The sign for a signal's legs: their live marks, BTC now, time left to the 17:30 expiry."""
-    if not sig.get("legs"):
+    sold = [l for l in sig.get("legs") or [] if l["side"] == "SELL"]
+    if not sold:
         return None
-    return premium_sign(mt, [(l["strike"], l["type"][0]) for l in sig["legs"]], [l["mark"] for l in sig["legs"]], price, (expiry_ts(day) - now_ts) / YEAR_S, "now")
+    return premium_sign(mt, [(l["strike"], l["type"][0]) for l in sold], [l["mark"] for l in sold], price, (expiry_ts(day) - now_ts) / YEAR_S, "now")
 
 
 _CH = {}
@@ -562,8 +658,8 @@ def _texts(slot, take_combined=None):
                else "buy back BOTH legs when together they cost 50% of the credit received or less")
     else:
         tgt = "keep the premium: the put is worth about $0 at 16:45 if BTC stays above the strike (no early target in the rule)"
-    return {"target_text": tgt, "stop_text": "none in the rule (tested stops lost money); the time exit at 16:45 IST limits the trade",
-            "exit_text": "if the target is not hit, buy back at 16:45 IST on the expiry day, whatever the price"}
+    return {"target_text": tgt, "stop_text": "none in the rule (tested stops lost money); the insurance wing and the 16:45 IST exit limit the trade",
+            "exit_text": "if the target is not hit, buy back at 16:45 IST on the expiry day, whatever the price; sell the wing at the same time (or let it expire if worth under $0.50)"}
 
 
 async def signal_legs(day, slot, price, cfg):
@@ -587,14 +683,29 @@ async def signal_legs(day, slot, price, cfg):
                      "bid": v.get("bid"), "ask": v.get("ask"), "lots": int(round(qty / LOT)), "btc": qty,
                      "target": (f"${prem * 0.5:,.1f}" if SLOTS[slot]["take"] else "$0 (expires)"), "target_px": round(prem * 0.5, 1) if SLOTS[slot]["take"] else 0.0, "stop": None})
     comb = sum(l["premium"] for l in legs)
-    return {"legs": legs, "qty": qty, "credit_per_btc": round(comb, 1), "credit_usd": round(comb * qty, 2), **_texts(slot, comb * 0.5 if SLOTS[slot]["take"] else None)}
+    wings = []
+    for l in list(legs):
+        typ = l["type"][0]
+        opts = [(w_, s_, kk, wing_cost((ch.get(s_) or {}).get("mark"), price, {}, day)) for w_, s_, kk in wing_strikes({k_: v_ for k_, v_ in ch.items() if v_.get("mark")}, l["strike"], typ)]
+        pk = pick_wing(opts, l["mark"] - slip(l["mark"]))
+        wq = wing_lots(qty, pk["share"]) if pk else 0.0
+        if pk and wq > 0:
+            v = ch.get(pk["sym"]) or {}
+            wings.append({"side": "BUY", "type": l["type"], "expiry": l["expiry"], "symbol": pk["sym"], "strike": pk["k"], "premium": round(v.get("ask") or v.get("mark"), 1), "mark": round(v.get("mark"), 1),
+                          "bid": v.get("bid"), "ask": v.get("ask"), "lots": int(round(wq / LOT)), "btc": wq, "share": round(pk["share"], 3), "cost_pct": round(pk["cost_pct"], 3), "cut": pk["cut"],
+                          "wing_for": l["strike"], "note": wing_text(pk, typ), "target": "sell back at 16:45 (or let it expire)", "stop": None})
+    wcost = sum((w["mark"] + slip(w["mark"])) * w["btc"] for w in wings)
+    return {"legs": legs + wings, "qty": qty, "credit_per_btc": round(comb, 1), "credit_usd": round(comb * qty, 2), "wing_cost_usd": round(wcost, 2),
+            "wing_text": " · ".join(w["note"] for w in wings) if wings else "no wing listed with a price", **_texts(slot, comb * 0.5 if SLOTS[slot]["take"] else None)}
 
 
 async def close_reminder(day, slot, doc, now_ts):
     tc = close_ts(day)
     if doc.get("status") == "open" and doc.get("seen_live") and tc - 600 <= now_ts < tc:
         strikes = " / ".join(f"{l[1]:,.0f} {l[2]}" for l in doc["legs"])
-        await alert(f"mtplan-close-{doc['_id']}", f"Market-Type Plan: buy back {strikes} at 16:45 IST", [("Trade", SLOTS[slot]["label"]), ("Action", "buy back all sold legs at 16:45 IST (paper closes on the 16:45 mark)")])
+        wl = " / ".join(f"{w['k']:,.0f} {w['type']}" for w in doc.get("wings") or [])
+        await alert(f"mtplan-close-{doc['_id']}", f"Market-Type Plan: buy back {strikes} at 16:45 IST", [("Trade", SLOTS[slot]["label"]),
+                    ("Action", "buy back all sold legs at 16:45 IST (paper closes on the 16:45 mark)"), ("Wing", f"sell {wl} at the same time (or let it expire if worth under $0.50)" if wl else "none")])
 
 
 def days_now(now):
@@ -673,6 +784,13 @@ def _view(d):
             legs.append({"symbol": l[0], "strike": l[1], "type": l[2], "mark_entry": _r((r.get("marks") or [None] * 3)[i]), "fill": _r((r.get("fills") or [None] * 3)[i]),
                          "mark_now": _r((r.get("last_marks") or [None] * 3)[i]) if r.get("status") == "open" else None, "exit": _r((r.get("exits") or [None] * 3)[i]) if r.get("exits") else None,
                          "market_in": me and me["bid"], "market_out": mx and mx["ask"]})
+        wl = []
+        for j, w in enumerate(d.get("wings") or []):
+            wm = (r.get("wing_marks") or [None] * 9)[j]
+            wl.append({"symbol": w["sym"], "strike": w["k"], "type": w["type"], "qty": w["qty"], "share": round((w["qty"] / d["qty"]) if d.get("qty") else w.get("share", 0), 3), "cut": w.get("cut"),
+                       "cost_pct": w.get("cost_pct"), "mark_entry": _r(wm), "paid": _r(wm + slip(wm)) if wm else None, "mark_now": _r((r.get("wing_now") or [None] * 9)[j]) if r.get("status") == "open" else None,
+                       "mark_exit": _r((r.get("wing_exit") or [None] * 9)[j]) if r.get("wing_exit") else None})
+        out.update(wings=wl, wing_notes=d.get("wing_notes") or [], wing_cost=r.get("wing_cost_usd"), wing_value=r.get("wing_value_usd"))
         out.update(legs=legs, credit=r.get("credit_usd"), credit_per_btc=_r(r.get("credit")), take_at_per_btc=_r(r.get("take_at")), cost_now_per_btc=_r(r.get("cost_now")),
                    pnl_now=r.get("pnl_now"), checked_ist=_ist(r["t_now"], "%H:%M") if r.get("t_now") else None, exit=r.get("exit"),
                    exit_ist=_ist(r["exit_ts"]) if r.get("exit_ts") else None, gross=r.get("gross"), costs=r.get("costs"), net=r.get("net"))
@@ -720,7 +838,8 @@ async def dashboard():
         v = _view(d)
         cum += v.get("net") or 0.0
         cum_m += v.get("market_net") or 0.0
-        journal.append({k: v.get(k) for k in ("id", "expiry", "slot", "label", "market", "chg30", "spot", "qty", "credit", "exit", "exit_ist", "gross", "costs", "net", "market_net", "seen_live", "entry_ist", "sign")}
+        journal.append({k: v.get(k) for k in ("id", "expiry", "slot", "label", "market", "chg30", "spot", "qty", "credit", "exit", "exit_ist", "gross", "costs", "net", "market_net", "seen_live", "entry_ist", "sign",
+                                               "wings", "wing_cost", "wing_value")}
                        | {"strikes": [l["strike"] for l in v["legs"]], "cumulative": round(cum, 2)})
     nets = [j["net"] for j in journal if j["net"] is not None]
     by = {}
@@ -734,8 +853,14 @@ async def dashboard():
         legs = [{"side": "SELL", "type": "PUT" if l[2] == "P" else "CALL", "expiry": _exp_label(day0), "symbol": l[0], "strike": l[1], "premium": _r(r0["fills"][i]), "mark": _r(r0["marks"][i]),
                  "mark_now": _r((r0.get("last_marks") or r0["marks"])[i]), "lots": int(round((d0.get("qty") or 0) / LOT)), "btc": d0.get("qty"),
                  "target": (f"${r0['fills'][i] * 0.5:,.1f}" if SLOTS[sl0]["take"] else "$0 (expires)"), "stop": None} for i, l in enumerate(d0["legs"])]
+        for j, w in enumerate(d0.get("wings") or []):
+            wm = (r0.get("wing_marks") or [None] * 9)[j]; wn = (r0.get("wing_now") or [None] * 9)[j]
+            legs.append({"side": "BUY", "type": "PUT" if w["type"] == "P" else "CALL", "expiry": _exp_label(day0), "symbol": w["sym"], "strike": w["k"], "premium": _r(wm + slip(wm)) if wm else None,
+                         "mark": _r(wm), "mark_now": _r(wn), "lots": int(round(w["qty"] / LOT)), "btc": w["qty"], "share": round((w["qty"] / d0["qty"]) if d0.get("qty") else w.get("share", 0), 3),
+                         "note": (d0.get("wing_notes") or [""] * 3)[w["leg"]], "target": "sell at 16:45 with the sold legs", "stop": None})
         action = {"kind": "open", "slot": sl0, "label": SLOTS[sl0]["label"], "entry_ist": _ist(entry_ts(day0, sl0)), "market": d0.get("market"), "chg30": d0.get("chg30"), "legs": legs,
                   "credit_per_btc": _r(r0.get("credit")), "credit_usd": r0.get("credit_usd"), "pnl_now": r0.get("pnl_now"), "cost_now_per_btc": _r(r0.get("cost_now")),
+                  "wing_cost_usd": r0.get("wing_cost_usd"), "wing_text": " · ".join(d0.get("wing_notes") or []) or None,
                   "sign_entry": entry_sign(d0), "sign_now": await _live_sign(d0), **_texts(sl0, r0.get("take_at"))}
     elif nxt and cfg["enabled"]:
         dN, sN, teN = nxt[0]
@@ -753,7 +878,7 @@ async def dashboard():
             if mn and mn.get("btc"):
                 sig = await signal_legs(dN, sN, mn["btc"], cfg)
                 next_sign = {"slot": sN, "label": SLOTS[sN]["label"], "needs": SLOTS[sN]["market"], "entry_ist": _ist(teN), "expiry": _exp_label(dN), "market_now": mn.get("market"),
-                             "legs": [{k: l[k] for k in ("type", "strike", "mark", "bid", "ask", "expiry")} for l in sig["legs"]],
+                             "legs": [{k: l.get(k) for k in ("side", "type", "strike", "mark", "bid", "ask", "expiry", "lots", "share", "note")} for l in sig["legs"]], "wing_text": sig.get("wing_text"),
                              "sign": _signal_sign(dN, sN, SLOTS[sN]["market"], sig, mn["btc"], now.timestamp())}
         except Exception as e:
             log.warning("mtplan next sign: %s", e)
@@ -764,7 +889,7 @@ async def dashboard():
             "today": sorted([_view(d) for d in today], key=lambda v: entry_ts(date.fromisoformat(v["expiry"]), v["slot"])), "open": open_,
             "summary": {"trades": len(nets), "wins": sum(1 for x in nets if x > 0), "losses": sum(1 for x in nets if x <= 0), "net": round(sum(nets), 2),
                         "best": max(nets) if nets else None, "worst": min(nets) if nets else None, "market_net": round(cum_m, 2), "by_market": by},
-            "journal": list(reversed(journal)), "events": events, "backtest": BACKTEST, "rules": RULES, "next_sign": next_sign, "bands": bands_table()}
+            "journal": list(reversed(journal)), "events": events, "backtest": BACKTEST, "rules": RULES, "playbook": PLAYBOOK, "next_sign": next_sign, "bands": bands_table()}
 
 
 def bands_table():
@@ -820,21 +945,42 @@ async def open_trade_view():
         c = ch.get(sym) or {}
         m = c.get("mark") if c.get("mark") is not None else (r.get("last_marks") or r["marks"])[i]
         marks_now.append(m); asks.append(c.get("ask"))
-        rows.append({"symbol": sym, "type": "PUT" if typ == "P" else "CALL", "strike": k, "expiry": _exp_label(day), "sold_at": _r(r["fills"][i]), "mark_entry": _r(r["marks"][i]),
+        rows.append({"side": "SELL", "symbol": sym, "type": "PUT" if typ == "P" else "CALL", "strike": k, "expiry": _exp_label(day), "sold_at": _r(r["fills"][i]), "mark_entry": _r(r["marks"][i]),
                      "mark_now": _r(m), "bid_now": c.get("bid"), "ask_now": c.get("ask"), "lots": int(round(q / LOT)), "btc": q,
                      "pnl_now": round((r["fills"][i] - m - fee1(r["marks"][i], spot0, pr, day) - fee1(m, spot0, pr, day)) * q, 2)})
-    def result(costs):
-        return round((credit - sum(x + slip(x) for x in costs) - fees_in - sum(fee1(x, spot0, pr, day) for x, (_, _, _, pr) in zip(costs, legs))) * q, 2)
-    pnl_marks = result(marks_now)
-    pnl_market = result([a - slip(a) for a in asks]) if all(a for a in asks) else None        # bought at the ask, no extra slippage
+    wings = open_d.get("wings") or []
+    wm0 = list(r.get("wing_marks") or [None] * len(wings))
+    wsh = [((w["qty"] / q) if q else 0.0) if wm0[j] is not None else 0.0 for j, w in enumerate(wings)]
+    wcost = r.get("wing_cost") or 0.0
+    wnow = []
+    for j, w in enumerate(wings):
+        c = ch.get(w["sym"]) or {}
+        m = c.get("mark") if c.get("mark") is not None else ((r.get("wing_now") or wm0)[j] or 0.0)
+        wnow.append(m)
+        paid = (wm0[j] + slip(wm0[j])) if wm0[j] else None
+        rows.append({"side": "BUY", "symbol": w["sym"], "type": "PUT" if w["type"] == "P" else "CALL", "strike": w["k"], "expiry": _exp_label(day), "sold_at": _r(paid), "mark_entry": _r(wm0[j]),
+                     "mark_now": _r(m), "bid_now": c.get("bid"), "ask_now": c.get("ask"), "lots": int(round(w["qty"] / LOT)), "btc": w["qty"], "share": round(wsh[j], 3),
+                     "pnl_now": round((m - paid - fee1(wm0[j], spot0, w, day) - fee1(m, spot0, w, day)) * w["qty"], 2) if paid else None})
+
+    def wpart(vals):
+        return sum(s_ * (max(v - slip(v), 0.0) - fee1(v, spot0, w, day)) for w, v, s_ in zip(wings, vals, wsh) if s_ > 0 and v >= 0.5) - wcost
+
+    def result(costs, wvals=None):
+        wv = wpart(wvals if wvals is not None else [0.0] * len(wings)) if wings else 0.0
+        return round((credit - sum(x + slip(x) for x in costs) - fees_in - sum(fee1(x, spot0, pr, day) for x, (_, _, _, pr) in zip(costs, legs)) + wv) * q, 2)
+    pnl_marks = result(marks_now, wnow)
+    pnl_market = result([a - slip(a) for a in asks], wnow) if all(a for a in asks) else None        # bought at the ask, no extra slippage
     take = SLOTS[slot]["take"]
     target_pnl = result([r["take_at"] / len(legs)] * len(legs)) if take else result([0.0] * len(legs))
 
     def intrinsic(sx):
         return [max(k - sx, 0.0) if typ == "P" else max(sx - k, 0.0) for _, k, typ, _ in legs]
 
+    def wing_intrinsic(sx):
+        return [max(w["k"] - sx, 0.0) if w["type"] == "P" else max(sx - w["k"], 0.0) for w in wings]
+
     def at(sx):
-        return result(intrinsic(sx))
+        return result(intrinsic(sx), wing_intrinsic(sx))
     lo, hi = (-0.10, 0.10) if len(legs) == 2 else (-0.10, 0.04)
     curve = []
     k0 = legs[0][1]
@@ -854,6 +1000,8 @@ async def open_trade_view():
             "take_at_per_btc": _r(r.get("take_at")), "cost_now_per_btc": _r(sum(marks_now)), "pnl_marks": pnl_marks, "pnl_market": pnl_market, "pnl_rule": r.get("pnl_now"),
             "target_pnl": target_pnl, "max_profit": result([0.0] * len(legs)), "curve": curve, "now": {"pnl": now_v, "pct": round(now_v / cap, 5), "what": "if BTC is here at 16:45"},
             "target_text": _texts(slot, r.get("take_at"))["target_text"], "stop_text": _texts(slot)["stop_text"], "last": last,
+            "wings": [{"strike": w["k"], "type": w["type"], "qty": w["qty"], "share": round(sh_, 3)} for w, sh_ in zip(wings, wsh)], "wing_cost_usd": r.get("wing_cost_usd"),
+            "wing_text": " · ".join(open_d.get("wing_notes") or []) or None,
             "sign_entry": entry_sign(open_d), "sign_now": await _live_sign(open_d, ch, price)}
 
 
@@ -872,5 +1020,21 @@ RULES = [
     "Premium sign (a sign only, no trade is skipped): the premium's implied volatility to the 17:30 IST expiry, from the premium, the BTC price, the strike and the hours left. "
     "Up: RED when IV is above 45.4%. Range: RED when IV is 30.3% or above. Down strangle (one IV for both legs): RED when IV is below 48.2%. Otherwise GREEN. "
     "Bands are the lowest, middle and highest third of each market's trades on Delta India 2024-25. Shown before the entry (signal) and after it (at the entry, fixed, and now).",
+    "INSURANCE WING (owner, 9 Dec 2026): at the entry, for each sold option look at the listed strikes about 1%, 2%, 3% and 5% further out, same expiry. "
+    "Buy the NEAREST one that costs at most 10% of the premium received (mark + slippage + fee + GST) with the same lots. If none is that cheap, buy the nearest one "
+    "anyway with its lots cut so it costs exactly 10% of the premium. Sell it back at the exit with the sold legs (let it expire if worth under $0.50).",
     "Paper only: no keys, no orders.",
+]
+
+PLAYBOOK = [
+    {"when": "Every day", "do": "Look at the page 15 minutes before each check (10:15 for up, 12:15 for range, 23:15 for down). If the market type already matches, the green SIGNAL ticket shows what to sell and which wing to buy.",
+     "dont": "Do not trade a slot whose market type does not match, and do not open a second trade while one is open."},
+    {"when": "At the entry (10:30 up · 12:30 range · 23:30 down)", "do": "1) SELL the option(s) on the ticket, the lots shown. 2) Right after, BUY the wing on the ticket: its strike and its lots "
+     "(all the lots when it costs 10% of the premium or less, otherwise only the share shown).", "dont": "Do not buy a nearer, more expensive wing or more wing lots than shown: that is what costs the profit. Do not skip the sold leg because the sign is red."},
+    {"when": "While it is open", "do": "Nothing, unless the down strangle reaches its target: buy BOTH sold legs back when together they cost 50% of the credit (shown on the ticket), and sell the wings at the same time.",
+     "dont": "No stop loss: do not buy back early because the price jumps (stops lost money in every test). Do not add lots on a red sign."},
+    {"when": "16:45 IST on the expiry day", "do": "Buy back the sold option(s), whatever the price, and sell the wing(s) in the same minute (let a wing expire if it is worth under $0.50).",
+     "dont": "Do not wait for 17:30: holding to 16:59 lost more on bad days in the backtest. Keep nothing open 16:59-17:30."},
+    {"when": "Money", "do": "Keep at least the worst backtest day free in cash (about $2,700 at $16,000 x 10x). Size = capital x leverage / (sold legs x BTC price).",
+     "dont": "Do not compound or raise the leverage until several months of paper results match the backtest."},
 ]

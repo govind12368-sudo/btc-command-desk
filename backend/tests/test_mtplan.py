@@ -157,14 +157,63 @@ def test_bands_table_for_the_page():
     assert len(t["rows"]) == 9 and [r["color"] for r in t["rows"]] == ["green", "green", "red", "green", "red", "red", "red", "green", "green"]
 
 
-def test_backtest_card_is_16000_at_10x_no_stop():
+def test_backtest_card_is_16000_at_10x_with_the_insurance_wing():
     b = mp.BACKTEST
-    assert (b["capital"], b["leverage"], b["stop"]) == (16000, 10, "no stop")
-    assert (b["net_fixed"], b["net_comp"], b["worst"], b["max_dd_fixed"], b["max_dd_comp"]) == (24354, 51870, -2949, 0.145, 0.231)
-    assert sum(b["years"].values()) == 24354
+    assert (b["capital"], b["leverage"]) == (16000, 10) and "insurance wing" in b["stop"]
+    assert (b["net_fixed"], b["net_comp"], b["worst"], b["max_dd_fixed"], b["max_dd_comp"]) == (20900, 39127, -2678, 0.142, 0.230)
+    assert sum(b["years"].values()) == 20900 and b["without_wing"]["net_fixed"] == 24354
 
 
 def test_band_numbers_match_the_backtest_card():
     assert sum(v[0] for v in mp.BAND_BT.values()) == mp.BACKTEST["trades"]
-    assert sum(v[2] for v in mp.BAND_BT.values()) == mp.BACKTEST["net_fixed"]
+    assert abs(sum(v[2] for v in mp.BAND_BT.values()) - mp.BACKTEST["net_fixed"]) <= 5      # rounding of nine bands
     assert min(v[3] for v in mp.BAND_BT.values()) == mp.BACKTEST["worst"] and "10x" in mp.BT_SIZE
+
+
+
+# ---------------------------------------------------------------- insurance wing (owner, 9 Dec 2026): rule, else the nearest wing cut to 10%
+WP = {"P-98000": {"k": 98000, "type": "P"}, "P-97000": {"k": 97000, "type": "P"}, "P-96000": {"k": 96000, "type": "P"}, "P-94000": {"k": 94000, "type": "P"}, "P-90000": {"k": 90000, "type": "P"},
+      "P-99000": {"k": 99000, "type": "P"}, "C-104000": {"k": 104000, "type": "C"}, "C-105000": {"k": 105000, "type": "C"}, "C-107000": {"k": 107000, "type": "C"}}
+
+
+def test_wing_strikes_are_further_out_nearest_first():
+    w = mp.wing_strikes(WP, 98000, "P")
+    assert [x[2] for x in w] == [97000, 96000, 94000] and all(k < 98000 for *_, k in w)     # 3% lands on 96,000 again: listed once
+    c = mp.wing_strikes(WP, 104000, "C")
+    assert [x[2] for x in c][0] == 105000 and all(k > 104000 for *_, k in c)
+    late = {**WP, "P-97000": {"k": 97000, "type": "P", "launch": 200}}
+    assert mp.wing_strikes(late, 98000, "P", te=100)[0][2] == 96000                    # not listed yet at the entry
+
+
+def test_pick_wing_full_lots_when_cheap_else_nearest_cut_to_10_percent():
+    opts = [(0.01, "P-97000", 97000, 30.0), (0.02, "P-96000", 96000, 12.0), (0.03, "P-94000", 94000, 6.0)]
+    w = mp.pick_wing(opts, 100.0)                       # budget $10: the 3% wing ($6) is the nearest within budget
+    assert w["k"] == 94000 and w["share"] == 1.0 and not w["cut"]
+    w = mp.pick_wing(opts, 40.0)                        # budget $4: none within -> the NEAREST ($30) with 4/30 of the lots
+    assert w["k"] == 97000 and w["cut"] and abs(w["share"] - 4 / 30) < 1e-9 and abs(w["cost_pct"] - 0.75) < 1e-9
+    assert mp.pick_wing([(0.01, "x", 1, None)], 40.0) is None and mp.pick_wing(opts, 0) is None
+    assert mp.wing_lots(2.446, 0.236) == 0.577 and mp.wing_lots(1.0, 0) == 0.0
+    assert "ALL the lots" in mp.wing_text({"k": 94000, "share": 1.0, "cost_pct": 0.06, "cut": False}, "P")
+    assert "only 24% of the lots" in mp.wing_text({"k": 97000, "share": 0.236, "cost_pct": 0.42, "cut": True}, "P")
+
+
+def test_run_with_a_wing_pays_for_it_and_gets_paid_back():
+    day = D; te = mp.entry_ts(day, "up"); tc = mp.close_ts(day)
+    legs = [("P-98000", 98000, "P")]
+    wing = [{"sym": "P-97000", "k": 97000, "type": "P", "qty": 0.5, "taker": None, "cap": None}]
+    t_all = range(te - mp.STEP, tc, mp.STEP)
+    series = {"P-98000": {t: (100.0 if t < te else 1500.0) for t in t_all}, "P-97000": {t: (20.0 if t < te else 600.0) for t in t_all}}
+    no = mp.run(day, "up", legs, 100000.0, series, {}, tc + 10, qty=1.0)
+    yes = mp.run(day, "up", legs, 100000.0, series, {}, tc + 10, qty=1.0, wings=wing)
+    assert no["status"] == yes["status"] == "closed"
+    paid = 0.5 * (20.0 + mp.slip(20.0) + mp.fee1(20.0, 100000.0, {}, day)); back = 0.5 * (600.0 - mp.slip(600.0) - mp.fee1(600.0, 100000.0, {}, day))
+    assert abs((yes["net_btc"] - no["net_btc"]) - (back - paid)) < 1e-9 and yes["net"] > no["net"]
+    assert abs(yes["wing_cost"] - paid) < 1e-9 and yes["wing_share"] == [0.5]
+    quiet = {"P-98000": {t: (100.0 if t < te else 0.5) for t in t_all}, "P-97000": {t: (20.0 if t < te else 0.1) for t in t_all}}
+    q = mp.run(day, "up", legs, 100000.0, quiet, {}, tc + 10, qty=1.0, wings=wing)
+    q0 = mp.run(day, "up", legs, 100000.0, quiet, {}, tc + 10, qty=1.0)
+    assert abs((q0["net_btc"] - q["net_btc"]) - paid) < 1e-9                       # a quiet day: the wing just costs its price (expires)
+
+
+def test_playbook_and_rules_explain_the_wing():
+    assert any("INSURANCE WING" in r for r in mp.RULES) and len(mp.PLAYBOOK) == 5 and all({"when", "do", "dont"} <= set(p) for p in mp.PLAYBOOK)
