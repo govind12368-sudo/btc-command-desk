@@ -162,3 +162,9 @@ def test_backtest_card_is_16000_at_10x_no_stop():
     assert (b["capital"], b["leverage"], b["stop"]) == (16000, 10, "no stop")
     assert (b["net_fixed"], b["net_comp"], b["worst"], b["max_dd_fixed"], b["max_dd_comp"]) == (24354, 51870, -2949, 0.145, 0.231)
     assert sum(b["years"].values()) == 24354
+
+
+def test_band_numbers_match_the_backtest_card():
+    assert sum(v[0] for v in mp.BAND_BT.values()) == mp.BACKTEST["trades"]
+    assert sum(v[2] for v in mp.BAND_BT.values()) == mp.BACKTEST["net_fixed"]
+    assert min(v[3] for v in mp.BAND_BT.values()) == mp.BACKTEST["worst"] and "10x" in mp.BT_SIZE

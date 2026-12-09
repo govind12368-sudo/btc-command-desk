@@ -67,10 +67,10 @@ YEAR_S = 31_557_600
 BANDS = {"Up": (0.354, 0.454), "Range": (0.303, 0.390), "Down": (0.482, 0.584)}
 RED = {("Up", "Rich"), ("Range", "Middle"), ("Range", "Rich"), ("Down", "Cheap")}
 RED_WHEN = {"Up": "IV above 45.4%", "Range": "IV 30.3% or above", "Down": "IV below 48.2%"}
-BT_SIZE = "Delta India 15 Feb 2024 - 7 Dec 2026, $16,000 at 8x, same size every trade"
-BAND_BT = {("Up", "Cheap"): (109, 0.972, 562, -13, 3), ("Up", "Middle"): (116, 0.983, 1707, -26, 2), ("Up", "Rich"): (83, 0.916, 3983, -2360, 7),
-           ("Range", "Cheap"): (101, 0.941, 1421, -116, 6), ("Range", "Middle"): (82, 0.915, 654, -1968, 7), ("Range", "Rich"): (66, 0.894, 5627, -1403, 7),
-           ("Down", "Cheap"): (63, 0.968, -187, -772, 2), ("Down", "Middle"): (73, 0.973, 809, -842, 2), ("Down", "Rich"): (79, 0.975, 4905, -1642, 2)}
+BT_SIZE = "Delta India 15 Feb 2024 - 7 Dec 2026, $16,000 at 10x, same size every trade, no stop"
+BAND_BT = {("Up", "Cheap"): (109, 0.972, 702, -16, 3), ("Up", "Middle"): (116, 0.983, 2134, -33, 2), ("Up", "Rich"): (83, 0.916, 4980, -2949, 7),
+           ("Range", "Cheap"): (101, 0.941, 1777, -145, 6), ("Range", "Middle"): (82, 0.915, 816, -2462, 7), ("Range", "Rich"): (66, 0.894, 7035, -1754, 7),
+           ("Down", "Cheap"): (63, 0.968, -234, -965, 2), ("Down", "Middle"): (73, 0.973, 1011, -1053, 2), ("Down", "Rich"): (79, 0.975, 6133, -2052, 2)}   # sums to BACKTEST net_fixed
 BAND_NOTE = {("Up", "Cheap"): "Small premium on a calm morning: small profit, losses tiny.",
              ("Up", "Middle"): "Normal premium: the up market's steadiest band.",
              ("Up", "Rich"): "Rich premium: most of the up profit, but all of the up market's big losses came from here. The trade is still taken: keep the worst day free in cash and do not add lots.",
@@ -79,7 +79,7 @@ BAND_NOTE = {("Up", "Cheap"): "Small premium on a calm morning: small profit, lo
              ("Range", "Rich"): "Rich premium: most of the range profit, but 7 losses. The trade is still taken: keep the worst day free in cash and do not add lots.",
              ("Down", "Cheap"): "Cheap strangle: lost a little on Delta India (all won on Delta global), so only a weak warning. The trade is still taken.",
              ("Down", "Middle"): "Normal premium for the strangle.",
-             ("Down", "Rich"): "Rich premium: most of the down profit (worst trade -$1,642 in the backtest)."}
+             ("Down", "Rich"): "Rich premium: most of the down profit (worst trade -$2,052 in the backtest)."}
 
 
 def premium_iv(legs, prems, spot, t_years):
