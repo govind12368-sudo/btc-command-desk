@@ -377,13 +377,15 @@ async def compute():
 
 
 async def compute_loop():
+    # Every 5 seconds (was 2; owner, 14 Dec 2026, server load). Scalp signals are captured on completed candles, so a few seconds
+    # change nothing for Flush Short v3 or Auto-Trade, and the quote on the pages comes from the websocket anyway.
     while True:
         try:
             await compute()
         except Exception as e:
             log.exception("compute failed")
             STATE["compute_error"] = f"{type(e).__name__}: {e}"
-        await asyncio.sleep(2)
+        await asyncio.sleep(5)
 
 
 async def slow_loop():

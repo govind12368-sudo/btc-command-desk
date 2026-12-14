@@ -754,7 +754,8 @@ async def compute():
     STATE["skips"] = {(k, r["day"]): r["skip"] for k in ORDER for r in raw.get(k, []) if r.get("skip")}
     days = [doc["_id"] async for doc in db.opt_backtest.find({"_id": {"$gt": HISTORY_TO.isoformat()}}, {"_id": 1})]
     period_to = max(days + [HISTORY_TO.isoformat()])           # the last expiry checked (history file, then the server's own days)
-    rows, per = priced(raw, sizing, period_to)
+    raw = {k: v for k, v in raw.items() if k in ENABLED}       # owner, 14 Dec 2026 (memory): only the enabled pick is kept and priced; the other four rule sets stay in the history file
+    rows, per = priced(raw, sizing, period_to, ENABLED)
     STATE["raw"], STATE["period_to"] = raw, period_to
     STATE["rows"] = rows
     STATE.update(data={"backtest": per, "sizing": sizing}, computed_at=iso(now_utc()), error=None)

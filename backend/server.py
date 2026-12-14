@@ -992,7 +992,7 @@ async def admin_server(u=Depends(admin_user)):
 
 @api.get("/health/deep")
 async def health_deep(response: Response):
-    """Public liveness check for Docker / uptime monitors. Returns 503 if the 2-second
+    """Public liveness check for Docker / uptime monitors. Returns 503 if the 5-second
     calculation loop has stalled, so the container is restarted automatically."""
     age = None
     if engine.STATE.get("computed_at"):
@@ -1951,8 +1951,9 @@ async def startup():
     except Exception:
         logging.getLogger("alerts").exception("could not load alert channel settings")
     for coro in (workbook_archive.ensure_loaded(), recovery.scheduler_loop(), engine.compute_loop(), engine.slow_loop(), recovery.recovery_loop(), delta_loop(),
-                 daily_summary.scheduler_loop(), maintenance_loop(), plan_a.loop(), flush.loop(), runs.loop(), trio.loop(), elite.loop(), sysmon.loop(), optpicks.loop(), satpaper.loop(), mtplan.loop(), stream.pulse_loop(), broker_keys.loop(), fundmgr.loop(), straddle.watchdog(), autotrade.loop(), daytype.loop(), scanner.loop(lambda: engine.STATE), intel.start()):
-        # regime.loop() and observer.loop() no longer run (owner, 14 Dec 2026): their pages are retired; the routes compute on demand.
+                 daily_summary.scheduler_loop(), maintenance_loop(), plan_a.loop(), regime.loop(), flush.loop(), runs.loop(), trio.loop(), elite.loop(), sysmon.loop(), optpicks.loop(), satpaper.loop(), mtplan.loop(), stream.pulse_loop(), broker_keys.loop(), fundmgr.loop(), straddle.watchdog(), autotrade.loop(), daytype.loop(), scanner.loop(lambda: engine.STATE), intel.start()):
+        # regime.loop() stays: it writes the per-signal features (regime_feat) that Flush Short v3 needs for every new scalp signal.
+        # observer.loop() no longer runs (owner, 14 Dec 2026): its page is retired; the route computes on demand.
         asyncio.create_task(coro)
     straddle.start(asyncio.get_running_loop())   # the straddle bot has its own thread, event loop and database connection
 
