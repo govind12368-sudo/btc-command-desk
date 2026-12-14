@@ -1,5 +1,7 @@
-# Auto-deploy: every push to main updates the live server over SSH (free GitHub Actions minutes).
-# One-time setup in GitHub → Settings → Secrets and variables → Actions → New repository secret:
+# Auto-deploy: every push to main whose CI passed updates the live server over SSH (free GitHub Actions minutes).
+# Owner, 14 Dec 2026: the two Docker images are BUILT HERE on GitHub's machine and sent to the server as one file; the server
+# only loads and starts them (deploy/update.sh). Its 1.87 GB of memory cannot build the frontend without swapping.
+# One-time setup in GitHub -> Settings -> Secrets and variables -> Actions -> New repository secret:
 #   SSH_HOST  = your server IP          SSH_USER = ubuntu
 #   SSH_KEY   = the private SSH key that can log in to the server
 # Without these secrets this workflow does nothing.
@@ -28,10 +30,27 @@ jobs:
       - name: Skip when server secrets are not set
         if: env.SSH_HOST == ''
         run: echo "SSH_HOST secret not set — skipping deploy."
-      - name: Update server
+      - uses: actions/checkout@v4
+        if: env.SSH_HOST != ''
+      - name: Build the two images here (not on the server)
+        if: env.SSH_HOST != ''
+        run: |
+          docker build -t vantage-btc-backend:latest -f backend/Dockerfile .
+          docker build -t vantage-btc-web:latest --build-arg REACT_APP_NAME="My BTC Partner" -f frontend/Dockerfile .
+          docker save vantage-btc-backend:latest vantage-btc-web:latest | gzip -1 > vantage-images.tar.gz
+          ls -la vantage-images.tar.gz
+      - name: Never restart the site while the straddle bot is trading (16:45-17:40 IST)
+        if: env.SSH_HOST != ''
+        run: |
+          while true; do
+            HM=$(TZ=Asia/Kolkata date +%H%M)
+            if [ "$HM" -ge 1645 ] && [ "$HM" -lt 1740 ]; then echo "waiting: straddle trade window ($HM IST)"; sleep 60; else break; fi
+          done
+      - name: Send the images and start them on the server
         if: env.SSH_HOST != ''
         run: |
           install -m 700 -d ~/.ssh
           printf '%s\n' "$SSH_KEY" > ~/.ssh/id && chmod 600 ~/.ssh/id
+          scp -i ~/.ssh/id -o StrictHostKeyChecking=accept-new vantage-images.tar.gz "${SSH_USER:-ubuntu}@${SSH_HOST}:/tmp/vantage-images.tar.gz"
           ssh -i ~/.ssh/id -o StrictHostKeyChecking=accept-new "${SSH_USER:-ubuntu}@${SSH_HOST}" \
-            'cd /opt/vantage && sudo bash deploy/update.sh'
+            'cd /opt/vantage && sudo git pull --ff-only && sudo bash deploy/update.sh /tmp/vantage-images.tar.gz'

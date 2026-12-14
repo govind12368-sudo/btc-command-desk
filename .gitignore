@@ -95,3 +95,6 @@ credentials.json
 
 # replay scratch (backend/tools/mtplan_replay.py keeps its progress here)
 backend/mtplan_replay.partial.json
+
+# written by deploy/update.sh
+.deployed_commit
