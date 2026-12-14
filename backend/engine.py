@@ -395,14 +395,8 @@ async def slow_loop():
                 await update_signal_observations()
             if n % 20 == 0:
                 await VA.sync_history()
-                await VA.evaluate_snapshots()
-                s, _ = await get_settings()
-                prod = R["delta_product"].data
-                if prod:
-                    bars = await VA.load_bars(int(now_utc().timestamp()) - 30 * 86400)
-                    VA.BACKTEST.update(VA.run_backtest(bars, s, prod["tick_size"]))
-                    VA.BACKTEST["computed_at"] = iso(now_utc())
-                    VA.BACKTEST["bars"] = len(bars)
+                # The Trade Validation page is retired (owner, 28 Nov 2026): its snapshot grading and 30-day backtest no longer run every
+                # 5 minutes (owner, 14 Dec 2026, server load). The page's route still answers with what it last had.
                 await oi_snapshot()
         except Exception:
             log.exception("slow loop failed")

@@ -122,6 +122,7 @@ async def candles(tf: str = "5m", u=Depends(current_user)):
 async def market(u=Depends(viewer.page("/market"))):
     p = REGISTRY["delta_product"]
     p.active_until = now_utc() + timedelta(seconds=60)
+    sources.want_book(30)                       # the order-book stream runs only while this page is open (owner, 14 Dec 2026)
     live = WS["status"] == "connected" and WS.get("book")
     book = WS.get("book") if live else (REGISTRY["delta_ticker"].data or {}).get("book")
     ok = REGISTRY["okx"].data or {}
@@ -1931,11 +1932,17 @@ async def startup():
                 await db.oi_history.delete_many({"t": {"$lt": iso(now - timedelta(days=37))}})
                 await db.alerts_log.delete_many({"at": {"$lt": iso(now - timedelta(days=180))}, "test": {"$ne": False}})
                 await db.alerts_log.delete_many({"dry_run": True, "at": {"$lt": iso(now - timedelta(days=60))}})
-                await db.candles_1m.delete_many({"_id": {"$lt": int(now.timestamp()) - 45 * 86400}})
+                await db.candles_1m.delete_many({"_id": {"$lt": int(now.timestamp()) - 10 * 86400}})        # Plan A's 1-minute cache: 10 days is enough for open signals (was 45)
+                # Owner, 14 Dec 2026 (server load): the confirmed-direction snapshots are kept 14 days (they were growing without limit),
+                # the retired Trade Validation history is kept 14 days too, and the old liquidation store is gone (intel keeps 24 h in memory).
+                await db.direction_snapshots.delete_many({"bar_close": {"$lt": int(now.timestamp()) - 14 * 86400}})
+                await db.history_5m.delete_many({"_id": {"$lt": int(now.timestamp()) - 14 * 86400}})
+                await db.intel_liqs.drop()
                 await db.news_items.delete_many({"published_at": {"$lt": iso(now - timedelta(days=120))}, "review_status": {"$nin": ["REVIEWED"]}})
             except Exception:
                 logging.getLogger("maintenance").exception("prune failed")
             await asyncio.sleep(6 * 3600)
+        # (the first prune runs at start-up, so the clean-up above happens as soon as the server comes up)
 
     import daily_summary
     import workbook_archive
@@ -1944,7 +1951,8 @@ async def startup():
     except Exception:
         logging.getLogger("alerts").exception("could not load alert channel settings")
     for coro in (workbook_archive.ensure_loaded(), recovery.scheduler_loop(), engine.compute_loop(), engine.slow_loop(), recovery.recovery_loop(), delta_loop(),
-                 daily_summary.scheduler_loop(), maintenance_loop(), plan_a.loop(), regime.loop(), flush.loop(), runs.loop(), trio.loop(), elite.loop(), sysmon.loop(), optpicks.loop(), satpaper.loop(), mtplan.loop(), stream.pulse_loop(), broker_keys.loop(), fundmgr.loop(), straddle.watchdog(), observer.loop(), autotrade.loop(), daytype.loop(), scanner.loop(lambda: engine.STATE), intel.start()):
+                 daily_summary.scheduler_loop(), maintenance_loop(), plan_a.loop(), flush.loop(), runs.loop(), trio.loop(), elite.loop(), sysmon.loop(), optpicks.loop(), satpaper.loop(), mtplan.loop(), stream.pulse_loop(), broker_keys.loop(), fundmgr.loop(), straddle.watchdog(), autotrade.loop(), daytype.loop(), scanner.loop(lambda: engine.STATE), intel.start()):
+        # regime.loop() and observer.loop() no longer run (owner, 14 Dec 2026): their pages are retired; the routes compute on demand.
         asyncio.create_task(coro)
     straddle.start(asyncio.get_running_loop())   # the straddle bot has its own thread, event loop and database connection
 

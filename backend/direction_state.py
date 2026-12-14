@@ -269,10 +269,11 @@ async def stable_direction(db, pillars, raw, source, settings, settings_version,
                 sid = f"{MODEL_VERSION}:{int(anchor)}"
                 payload = {"context": context_doc, "pillars": assessed_pillars, "result": assessed_raw,
                            "candle_history": assessed_bars}
+                # Stored slim (owner, 14 Dec 2026): the candle history and pillars were 20 KB a snapshot and are never read back;
+                # the input hash still covers them, so the record of what was assessed is unchanged.
                 doc = {"_id": sid, "model_version": MODEL_VERSION, "bar_close": anchor,
-                       "assessed_at": _iso(now), "context": context, "score": raw["score"],
-                       "result": assessed_raw, "pillars": assessed_pillars,
-                       "candle_history": assessed_bars,
+                       "assessed_at": _iso(now), "at_dt": now, "context": context, "score": raw["score"],
+                       "result": assessed_raw,
                        "input_hash": _digest(payload),
                        "provenance": {**context_doc, "settings_version": settings_version,
                                       "candle_close": _iso(anchor), "retrieved_at": assessed_retrieved,

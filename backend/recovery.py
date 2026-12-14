@@ -40,6 +40,8 @@ async def scheduler_loop():
                 continue
             if s.key == "delta_product" and s.active_until and s.active_until > now and s.last_attempt and age_sec(s.last_attempt) >= 15:
                 s.next_run = now
+            if s.key == "delta_ticker" and not _ws_down() and s.last_success and age_sec(s.last_success) < 60:
+                continue                                   # the websocket ticker is live: the REST ticker is a backup, once a minute is enough (owner, 14 Dec 2026)
             if now >= s.next_run:
                 asyncio.create_task(_run(s))
         await asyncio.sleep(1)

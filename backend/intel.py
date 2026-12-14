@@ -319,11 +319,7 @@ async def add_liq(ex, uid, ts, side, usd, price):
         return
     _seen.add(key)
     ev = {"_id": key, "t": int(ts), "ex": ex, "side": side, "usd": float(usd), "price": float(price)}
-    LIQS.append(ev)
-    try:
-        await db.intel_liqs.update_one({"_id": key}, {"$setOnInsert": {k: v for k, v in ev.items() if k != "_id"}}, upsert=True)
-    except Exception:
-        pass
+    LIQS.append(ev)          # memory only (owner, 14 Dec 2026): liquidations are no longer written to the database (it was 300k rows a week)
 
 
 def _prune():
@@ -701,11 +697,8 @@ def register():
 async def start():
     register()
     try:
-        await db.intel_liqs.create_index("t", expireAfterSeconds=8 * 86400)
         cut = int(now_utc().timestamp()) - 86400
-        async for e in db.intel_liqs.find({"t": {"$gte": cut}}).sort("t", 1):
-            LIQS.append(e)
-            _seen.add(e["_id"])
+        await db.intel_liqs.drop()                                   # the old liquidation store (owner, 14 Dec 2026: removed, memory only now)
         await db.intel_deriv.delete_many({"_id": {"$lt": cut - 40 * 86400}})
     except Exception as e:
         log.warning("intel start-up: %s", e)

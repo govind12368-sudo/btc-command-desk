@@ -1,5 +1,6 @@
 import asyncio
 import json
+import time
 import os
 import re
 import hashlib
@@ -174,21 +175,46 @@ async def delta_candles():
 
 # Delta websocket live state
 WS = {"status": "disconnected", "connected_at": None, "last_msg": None, "last_heartbeat": None, "reconnects": 0,
-      "quote": None, "book": None, "trades": [], "error": None}
+      "quote": None, "book": None, "trades": [], "error": None, "book_until": 0.0}
+
+
+def want_book(seconds=30):
+    """The Live Market page calls this on every poll: the order-book stream stays subscribed for `seconds` more."""
+    WS["book_until"] = time.time() + seconds
+
+
+def _stop(task):
+    if task and not task.done():
+        task.cancel()
+
+
+async def _book_subscription(ws):
+    """Subscribe to the L2 order book only while someone is looking at it (owner, 14 Dec 2026: it is the busiest feed and only the
+    Live Market page shows it). The ticker and trades channels stay on for the bots and the quote."""
+    on = False
+    while True:
+        want = WS.get("book_until", 0) > time.time()
+        if want != on:
+            await ws.send(json.dumps({"type": "subscribe" if want else "unsubscribe", "payload": {"channels": [{"name": "l2_orderbook", "symbols": ["BTCUSD"]}]}}))
+            on = want
+            if not want:
+                WS["book"] = None
+        await asyncio.sleep(3)
 
 
 async def delta_ws_loop():
     backoff = 1
     while True:
+        book_task = None
         try:
             WS["status"] = "connecting"
             async with websockets.connect(DELTA_WS, ping_interval=20, ping_timeout=20, max_size=2**22) as ws:
                 await ws.send(json.dumps({"type": "subscribe", "payload": {"channels": [
-                    {"name": "v2/ticker", "symbols": ["BTCUSD"]}, {"name": "l2_orderbook", "symbols": ["BTCUSD"]},
-                    {"name": "all_trades", "symbols": ["BTCUSD"]}]}}))
+                    {"name": "v2/ticker", "symbols": ["BTCUSD"]}, {"name": "all_trades", "symbols": ["BTCUSD"]}]}}))
                 await ws.send(json.dumps({"type": "enable_heartbeat"}))
-                WS.update(status="connected", connected_at=iso(now_utc()), error=None)
+                WS.update(status="connected", connected_at=iso(now_utc()), error=None, book=None)
                 backoff = 1
+                book_task = asyncio.create_task(_book_subscription(ws))
                 while True:
                     msg = json.loads(await asyncio.wait_for(ws.recv(), timeout=45))
                     WS["last_msg"] = iso(now_utc())
@@ -218,10 +244,12 @@ async def delta_ws_loop():
                             WS["_pruned"] = nowts
                             WS["trades"] = [x for x in WS["trades"] if x["ts"] >= nowts - 900][-20000:]
         except asyncio.CancelledError:
+            _stop(book_task)
             WS["status"] = "disconnected"
             raise
         except Exception as e:
-            WS.update(status="reconnecting", error=f"{type(e).__name__}: {str(e)[:150]}")
+            _stop(book_task)
+            WS.update(status="reconnecting", error=f"{type(e).__name__}: {str(e)[:150]}", book=None)
             WS["reconnects"] += 1
             await asyncio.sleep(backoff)
             backoff = min(backoff * 2, 60)
