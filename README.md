@@ -15,7 +15,7 @@ Emergent account, no paid AI API and no paid hosting**.
 | HTTPS + domain | Caddy + Let's Encrypt; free address `<your-ip>.sslip.io` or your own domain |
 | Email alerts | Gmail App Password (SMTP), or Resend / Brevo free tiers |
 | Telegram, phone-call alerts | Telegram bot + CallMeBot (free) |
-| Updates | Push to GitHub → GitHub Actions deploys automatically (free minutes) |
+| Updates | Push to GitHub → tests + image build on GitHub (free minutes) → the server downloads and starts them within 10 minutes |
 | "Desk Brief" summary | Rule-based, runs on the server — no AI service, no API bill |
 
 ---
@@ -106,9 +106,12 @@ The 8 PM IST daily recap runs from a timer inside the server and follows the sam
 ## 3. Making changes later (no Emergent, no paid platform)
 
 * Edit the code (GitHub website, VS Code, or Claude Code with your normal Claude plan) and push to `main`.
-* GitHub Actions runs the tests and, if you added the server secrets once, deploys automatically:
-  repository **Settings → Secrets and variables → Actions**: `SSH_HOST` (server IP), `SSH_USER` (`ubuntu`), `SSH_KEY` (your private SSH key).
-* Servers installed with the current installer **update themselves**: every 10 minutes they check GitHub and deploy new commits once the automatic tests have passed (log: `/var/log/vantage-update.log`). Older servers: run `cd /opt/vantage && git pull && bash deploy/enable-auto-update.sh` once.
+* GitHub Actions runs the tests on every push and then **builds the two Docker images on GitHub** and publishes them as the
+  rolling release `images-latest` (the server is too small to build the frontend without swapping).
+* Servers installed with the current installer **update themselves**: every 10 minutes they check GitHub and, once the tests
+  have passed, download the built images and start them (`deploy/auto-update.sh` → `deploy/update.sh <file>`; log:
+  `/var/log/vantage-update.log`). No build runs on the server; a local build is only the fallback an hour after a commit.
+  Older servers: run `cd /opt/vantage && git pull && bash deploy/enable-auto-update.sh` once.
 * Or deploy by hand: `cd /opt/vantage && sudo bash deploy/update.sh`
 * Change the site name: `APP_NAME=` in `.env`, then `sudo docker compose up -d --build`.
 
