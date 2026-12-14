@@ -39,7 +39,7 @@ async def _option_picks(admin):
     key = op.ENABLED[0]
     bt = ((d.get("backtest") or {}).get(key) or {}).get("stats") or {}
     card = {"key": "optpicks", "name": "Option Picks", "to": "/option-picks", "kind": "options", "when": "17:00 IST, expiry 17:30 · every day except Saturday",
-            "backtest": {"trades": bt.get("trades"), "win_rate": bt.get("win_rate"), "net": bt.get("net"), "since": "1 Jan 2024"}}
+            "backtest": {"trades": bt.get("trades"), "win_rate": bt.get("win_rate"), "net": bt.get("net"), "since": "2024-01-01", "size": d.get("size_label")}}
     if admin:
         today = datetime.now(IST).date().isoformat()
         t = next((x for x in d.get("live") or [] if x.get("key") == key and x.get("day") == today), None)
@@ -55,7 +55,7 @@ async def _saturday(admin, name):
     import satfly
     o = await asyncio.to_thread(satfly.overview)
     st = (o or {}).get("stats") or {}
-    card["backtest"] = {"trades": st.get("trades"), "win_rate": st.get("win_rate"), "net": st.get("net"), "since": o.get("first_day")}
+    card["backtest"] = {"trades": st.get("trades"), "win_rate": st.get("win_rate"), "net": st.get("net"), "since": o.get("first_day"), "size": o.get("size_label")}
     if admin:
         import satpaper
         d = await _safe(satpaper.dashboard(), "saturday paper")
@@ -97,7 +97,7 @@ def _plan_backtest(cap, lev):
         return None
     net = sum(r["net_btc"] * (math.floor(cap * lev / (r.get("nlegs") or 1) / r["spot"] / 0.001 + 1e-9) * 0.001) for r in rows)
     wins = sum(1 for r in rows if r["net_btc"] > 0)
-    return {"trades": len(rows), "win_rate": wins / len(rows), "net": round(net, 2), "since": bt.get("from"), "size": f"${cap:,.0f} × {lev:g}x"}
+    return {"trades": len(rows), "win_rate": wins / len(rows), "net": round(net, 2), "since": rows[0].get("day") or bt.get("from"), "size": f"${cap:,.0f} × {lev:g}x · fixed"}
 
 
 async def _elite(admin):
@@ -105,9 +105,9 @@ async def _elite(admin):
     d = await _safe(elite.dashboard(journals=True), "elite")
     if not d:
         return None
-    a = ((d.get("A") or {}).get("stats") or {})
+    a = ((d.get("A") or {}).get("combined") or {})
     card = {"key": "elite", "name": "Elite 4 Edge", "to": "/elite-4-edge", "kind": "futures", "when": "4 futures rules on completed candles · one trade at a time",
-            "backtest": {"trades": a.get("trades"), "win_rate": a.get("win_rate"), "net": a.get("net"), "since": "1 Jan 2023"}}
+            "backtest": {"trades": a.get("trades"), "win_rate": a.get("win_rate"), "net": a.get("net"), "since": "2023-01-01", "size": f"${elite.NOTIONAL:,.0f} a position"}}
     if admin:
         lv = d.get("live") or {}
         ps, ot = lv.get("paper_stats") or {}, lv.get("open_trade")
