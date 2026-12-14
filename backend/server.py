@@ -58,6 +58,7 @@ import research
 import results
 import satfly
 import combined
+import combined3
 from strategy import sided_ok
 from urllib.parse import urlparse
 import uuid
@@ -1144,6 +1145,13 @@ async def lot_calculator_live(strategy: str = "picks", slot: str = "up", wing_pc
     except Exception as e:
         logging.getLogger("lotcalc").warning("lot calculator live fetch: %s", e)
         return {"ok": False, "strategy": strategy, "note": "Delta did not answer just now. Type the prices in, or try again."}
+
+
+@api.get("/combined")
+async def combined_get(u=Depends(admin_user)):
+    """Three strategies together (admin only): Option Picks + Market-Type Plan + Saturday SL 2x on one account, per 1 BTC per leg,
+    sized in the browser. Static: built once per process from the history files; no database, no Delta call. Nothing here places an order."""
+    return combined3.overview()
 
 
 @api.get("/combined-10k")
