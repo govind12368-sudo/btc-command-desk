@@ -70,7 +70,9 @@ def journal(capital=CAPITAL, leverage=LEVERAGE):
                      "wing_call": t["wing_call"], "credit": round(t["credit"], 2), "exit": t["exit"], "exit_ist": t["exit_ist"], "settle": round(t["settle"], 1),
                      "cost_close": round(t["cost_close"], 2), "qty": round(q, 3), "credit_usd": round(t["credit"] * q, 2), "capital_before": round(before, 2),
                      "gross": round(gross, 2), "fees": round(fees, 2), "net": round(net, 2), "result": "Win" if net > 0 else "Loss",
-                     "cumulative": round(eq - capital, 2), "equity": round(eq, 2), "drawdown": round(pk - eq, 2), "_net": net, "_gross": gross, "_fees": fees})
+                     "cumulative": round(eq - capital, 2), "equity": round(eq, 2), "drawdown": round(pk - eq, 2), "_net": net, "_gross": gross, "_fees": fees,
+                     # per 1 BTC per leg (owner, 14 Dec 2026): the page re-sizes every figure to the viewer's capital and leverage
+                     "gross_btc": round(t["gross_btc"], 4), "costs_btc": round(t["fees_btc"], 4), "net_btc": round(t["gross_btc"] - t["fees_btc"], 4)})
     return rows
 
 

@@ -79,3 +79,17 @@ def test_paper_only():
     src = inspect.getsource(sp)
     for w in ("delta_broker", "broker_keys", "place_order", "/v2/orders", "api-key", "DELTA_TRADE"):
         assert w not in src, w
+
+
+def test_view_shows_stop_price_stop_loss_and_per_btc_figures():
+    """Owner, 14 Dec 2026: the page shows the stop as a price and a loss, and re-sizes every figure from per-BTC values (the bot keeps its own size)."""
+    r = sp.run(D, ET, ST, 50010.0, LEGS, PRODS, series(), ST + 1, settle=50300.0, lots=100)
+    legs = [[-1, "P-50000", 50000, "P", None, None], [-1, "C-50000", 50000, "C", None, None], [1, "P-47600", 47600, "P", None, None], [1, "C-52400", 52400, "C", None, None]]
+    v = sp._view({"expiry": D.isoformat(), "status": "closed", "rule": r, "legs": legs, "lots": 100, "spot": 50010.0, "settings": {"capital": 1000.0, "leverage": 10.0, "keep_free_pct": 10.0}})
+    credit = 594 + 613.8 - 60.6 - 50.5
+    assert v["stop_btc"] == [round(max(50000 - 2 * credit, 47600)), round(min(50000 + 2 * credit, 52400))]
+    assert v["stop_loss"] < 0 and abs(v["stop_loss"] - (-(2 * 1.01 - 1) * credit * 0.1 - 2 * r["entry_fee_btc"] * 0.1)) < 0.02
+    assert v["far_loss"] < v["stop_loss"]                                   # the wing-width loss is the biggest possible
+    assert abs(v["net_btc"] - (r["gross_btc"] - r["fees_btc"])) < 0.01 and abs(v["net"] - v["net_btc"] * 0.1) < 0.02
+    assert abs(v["need_extra_btc"] - (60.6 + 50.5 + 2 * r["entry_fee_btc"])) < 0.01   # wings in full + fees on all four legs, per 1 BTC
+    assert v["keep_free_pct"] == 10.0

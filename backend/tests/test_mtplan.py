@@ -224,3 +224,27 @@ def test_signal_five_minutes_before_and_option_names():
     assert mp.opt_name(date(2026, 12, 10), 46000, "P") == "BTC 10 Dec 26 · 46,000 PUT"
     assert mp.opt_name(date(2026, 12, 10), 49800.0, "CALL") == "BTC 10 Dec 26 · 49,800 CALL"
     assert "$164.5" in mp._target_text("down", [172.0, 157.0]) and "No early target" in mp._target_text("up", [40.0])
+
+
+def test_backtest_data_per_btc_and_view_per_btc_fields(tmp_path, monkeypatch):
+    """Owner, 14 Dec 2026: the replayed backtest and every paper trade carry per-1-BTC figures, so the page can size them at any capital and leverage."""
+    import json, os
+    import mtplan as mp
+    h = {"about": "test", "from": "2026-12-09", "to": "2026-12-13", "trades": [
+        {"day": "2026-12-10", "slot": "down", "market": "Down", "chg30": -0.3, "spot": 50774.0, "entry_ist": "2026-12-09 23:30", "exit": "Take 50%", "exit_ist": "2026-12-10 05:00",
+         "legs": [["P-BTC-48800-101226", 48800.0, "P", 218.2, 216.0, 151.97, 153.5], ["C-BTC-52800-101226", 52800.0, "C", 186.3, 184.4, 47.1, 47.6]],
+         "wings": [["P-BTC-48400-101226", 48400.0, "P", 0.12, 176.0, 95.0, 0.84, True]], "credit": 400.5, "fees_in": 10.0, "fees_out": 9.9, "wing_cost": 22.0, "wing_value": 9.0,
+         "gross_btc": 187.6, "costs_btc": 28.9, "net_btc": 158.7, "sign": {"ok": True, "band": "Rich", "color": "green"}}],
+        "days": [{"day": "2026-12-10", "slot": "up", "status": "no trade", "why": "Down market"}, {"day": "2026-12-11", "slot": "range", "status": "skipped", "why": "no strike"}]}
+    path = tmp_path / "mtplan_history.json"; path.write_text(json.dumps(h))
+    mp._BT.update(at=0, v=None)
+    bt = mp.backtest_data(str(path))
+    assert bt["trades"][0]["net_btc"] == 158.7 and bt["trades"][0]["nlegs"] == 2 and bt["trades"][0]["strikes"] == [48800.0, 52800.0]
+    assert bt["no_trade"] == 1 and bt["skipped"][0]["slot"] == "range"
+    # a sized trade's view carries the per-BTC figures beside the dollars
+    d = {"_id": "2026-12-10-down", "expiry": "2026-12-10", "slot": "down", "status": "closed", "market": "Down", "spot": 50774.0, "qty": 0.393,
+         "legs": [["P-BTC-48800-101226", 48800.0, "P", 0.0001, 0.035], ["C-BTC-52800-101226", 52800.0, "C", 0.0001, 0.035]], "wings": [],
+         "rule": {"status": "closed", "marks": [218.2, 186.3], "fills": [216.0, 184.4], "exits": [153.5, 47.6], "credit": 400.5, "credit_usd": 157.4, "gross_btc": 187.6, "costs_btc": 28.9, "net_btc": 158.7,
+                  "gross": 73.7, "costs": 11.3, "net": 62.4, "exit": "Take 50%", "exit_ts": 1765754100, "wing_cost": 0.0, "wing_value": 0.0}}
+    v = mp._view(d)
+    assert v["nlegs"] == 2 and v["net_btc"] == 158.7 and v["gross_btc"] == 187.6 and v["net"] == 62.4

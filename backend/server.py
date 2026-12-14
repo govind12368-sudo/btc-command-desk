@@ -1087,6 +1087,16 @@ async def mtplan_get(u=Depends(admin_user)):
     return await mtplan.dashboard()
 
 
+@api.get("/mtplan/backtest")
+async def mtplan_backtest(u=Depends(admin_user)):
+    """The Market-Type Plan backtest replayed with the bot's own code, per 1 BTC per leg: the page sizes it at any capital and leverage
+    (owner, 14 Dec 2026). Admin only."""
+    bt = mtplan.backtest_data()
+    if not bt:
+        raise HTTPException(404, "The replayed backtest is not on this server yet")
+    return bt
+
+
 @api.get("/mtplan/open")
 async def mtplan_open(u=Depends(admin_user)):
     """The Market-Type Plan's open paper trade with live prices and the predicted result at the 16:45 buy-back (admin only)."""
@@ -1207,8 +1217,10 @@ async def ws_stream(ws: WebSocket):
 
 # ---------------- Option Picks (BTC daily options on Delta India; paper only, no orders, no alerts) ----------------
 @api.get("/option-picks")
-async def option_picks_get(u=Depends(viewer.page("/option-picks"))):
-    out = {**await optpicks.dashboard(), "is_admin": u["role"] == "admin"}
+async def option_picks_get(cap: Optional[float] = None, lev: Optional[float] = None, u=Depends(viewer.page("/option-picks"))):
+    """`cap` and `lev` (admin only): show this response at the viewer's own size per leg; the site's stored size is not changed."""
+    view = optpicks.view_sizing(await optpicks.get_sizing(), cap, lev) if viewer.is_admin(u) and cap is not None and lev is not None else None
+    out = {**await optpicks.dashboard(view), "is_admin": u["role"] == "admin"}
     return out if viewer.is_admin(u) else viewer.optpicks_view(out)
 
 

@@ -111,14 +111,15 @@ def run(day, et, st, spot, legs, prods, series, now_ts, settle=None, lots=None):
             return _money({"status": "settling", "why": "waiting for Delta's settlement price", "marks": marks, "fills": fills, "credit": credit, "value_now": value_now, "t_now": t_now}, lots, spot)
         kind, xt = "Settle", st
         exits = [max(prods[sym]["k"] - settle, 0.0) if prods[sym]["type"] == "P" else max(settle - prods[sym]["k"], 0.0) for _, sym in legs]
+    entry_fee = sum(fee1(f, spot, prods[sym].get("taker"), prods[sym].get("cap"), day) for (_, sym), f in zip(legs, fills))
     if kind is None:
         return _money({"status": "open", "marks": marks, "fills": fills, "credit": credit, "value_now": value_now if value_now is not None else sum(s * m for s, m in zip(sgn, marks)),
-                       "t_now": t_now, "stop_value": STOP * credit, "last_marks": last}, lots, spot, entry_fee=sum(fee1(f, spot, prods[sym].get("taker"), prods[sym].get("cap"), day) for (_, sym), f in zip(legs, fills)))
+                       "t_now": t_now, "stop_value": STOP * credit, "last_marks": last, "entry_fee_btc": entry_fee}, lots, spot, entry_fee=entry_fee)
     gross = sum(s * (f - x) for s, f, x in zip(sgn, fills, exits))
     fees = sum(fee1(f, spot, prods[sym].get("taker"), prods[sym].get("cap"), day) + fee1(x, spot if kind != "Settle" else settle, prods[sym].get("taker"), prods[sym].get("cap"), day)
                for (_, sym), f, x in zip(legs, fills, exits))
     return _money({"status": "closed", "exit": kind, "exit_ts": xt, "marks": marks, "fills": fills, "exits": exits, "credit": credit, "settle": settle, "gross_btc": gross, "fees_btc": fees,
-                   "cost_close": sum(s * x for s, x in zip(sgn, exits)), "stop_value": STOP * credit}, lots, spot)
+                   "cost_close": sum(s * x for s, x in zip(sgn, exits)), "stop_value": STOP * credit, "entry_fee_btc": entry_fee}, lots, spot, entry_fee=entry_fee)
 
 
 def _money(r, lots, spot, entry_fee=None):
@@ -131,6 +132,9 @@ def _money(r, lots, spot, entry_fee=None):
             r["credit_usd"] = round(r["credit"] * q, 2)
         if r["status"] == "open" and r.get("value_now") is not None:
             r["pnl_now"] = round((r["credit"] - r["value_now"]) * q - (entry_fee or 0.0) * q, 2)     # at marks, entry fees paid, before closing costs
+        if r.get("credit") is not None and entry_fee is not None:
+            # the loss if the stop fires: the four legs cost 2x the credit, plus 1% slippage on the way out, plus the entry fees twice over (exit fees about the same)
+            r["stop_loss_usd"] = round(-(STOP * 1.01 - 1) * r["credit"] * q - 2 * (entry_fee or 0.0) * q, 2)
     return r
 
 
@@ -315,7 +319,27 @@ def _view(doc):
            "max_cost_per_btc": max(legs[0][2] - legs[2][2], legs[3][2] - legs[0][2]) if legs else None,      # the wings cap the cost to close at the wider wing
            "cost_now_per_btc": _r(r.get("value_now")), "checked_ist": datetime.fromtimestamp(r["t_now"] + STEP, IST).strftime("%a %H:%M") if r.get("t_now") else None,
            "pnl_now": r.get("pnl_now"), "exit": r.get("exit"), "exit_ist": datetime.fromtimestamp(r["exit_ts"], IST).strftime("%a %-d %b %H:%M") if r.get("exit_ts") else None,
-           "settle": r.get("settle"), "gross": r.get("gross"), "fees": r.get("fees"), "net": r.get("net")}
+           "settle": r.get("settle"), "gross": r.get("gross"), "fees": r.get("fees"), "net": r.get("net"),
+           "keep_free_pct": (doc.get("settings") or {}).get("keep_free_pct")}
+    if legs and r.get("credit"):
+        k, kp, kc = legs[0][2], legs[2][2], legs[3][2]
+        stop = r["stop_value"] if r.get("stop_value") is not None else STOP * r["credit"]
+        # where BTC would be at the stop if it got there in a straight line at expiry (the four legs cost 2x the credit): a guide, the real
+        # trigger is the cost to close on the 5-minute marks, which also moves with time and volatility
+        out["stop_loss"] = r.get("stop_loss_usd")
+        out["stop_btc"] = [round(max(k - stop, kp), 0), round(min(k + stop, kc), 0)]
+        out["far_loss"] = round(-((max(k - kp, kc - k) - r["credit"]) * q + 2 * (r.get("entry_fee_btc") or 0.0) * q), 2) if q else None
+        # per 1 BTC per leg, for display-time sizing (owner, 14 Dec 2026): the page re-sizes to any capital and leverage, the bot keeps its own
+        fills = r.get("fills") or [None] * 4
+        day = date.fromisoformat(doc["expiry"]) if doc.get("expiry") else datetime.now(IST).date()
+        try:
+            fees4 = sum(2 * fee1(f, doc.get("spot") or 0.0, l[4] if len(l) > 4 else None, l[5] if len(l) > 5 else None, day) for l, f in zip(legs, fills))
+        except Exception:
+            fees4 = 2 * (r.get("entry_fee_btc") or 0.0)
+        out["need_extra_btc"] = round((fills[2] or 0.0) + (fills[3] or 0.0) + fees4, 4)       # wings paid in full + fees on all four legs, per 1 BTC
+        out["gross_btc"] = _r(r.get("gross_btc")); out["fees_btc"] = _r(r.get("fees_btc"))
+        out["net_btc"] = _r(r["gross_btc"] - r["fees_btc"]) if r.get("gross_btc") is not None else None
+        out["pnl_now_btc"] = _r(r["credit"] - r["value_now"] - (r.get("entry_fee_btc") or 0.0)) if r.get("status") == "open" and r.get("value_now") is not None else None
     if doc.get("market_entry") and q:
         sgn = [1 if l[0] < 0 else -1 for l in legs]
         cr = sum(s * m["px"] for s, m in zip(sgn, doc["market_entry"]))
@@ -326,6 +350,7 @@ def _view(doc):
             day = date.fromisoformat(doc["expiry"])
             fees = sum(fee1(m["px"], doc["spot"], l[4], l[5], day) + fee1(x, doc["spot"] if r["exit"] != "Settle" else r["settle"], l[4], l[5], day) for l, m, x in zip(legs, doc["market_entry"], exits))
             out["market_net"] = round((sum(s * (m["px"] - x) for s, m, x in zip(sgn, doc["market_entry"], exits)) - fees) * q, 2)
+            out["market_net_btc"] = round(sum(s * (m["px"] - x) for s, m, x in zip(sgn, doc["market_entry"], exits)) - fees, 4)
     return out
 
 
@@ -347,7 +372,8 @@ async def dashboard():
         cum += v.get("net") or 0.0
         cum_m += v.get("market_net") or 0.0
         journal.append({**{k: v[k] for k in ("expiry", "spot", "lots", "credit", "exit", "exit_ist", "settle", "gross", "fees", "net", "seen_live")}, "strikes": [l["strike"] for l in v["legs"]],
-                        "market_net": v.get("market_net"), "cumulative": round(cum, 2)})
+                        "market_net": v.get("market_net"), "cumulative": round(cum, 2),
+                        **{k: v.get(k) for k in ("credit_per_btc", "gross_btc", "fees_btc", "net_btc", "need_extra_btc", "market_net_btc", "capital", "leverage", "keep_free_pct")}})
     nets = [j["net"] for j in journal if j["net"] is not None]
     entry_next = datetime.fromtimestamp(times(nxt)[0], IST)
     events = [{k: e.get(k) for k in ("at", "text", "level")} async for e in db[EVENTS].find({}).sort("at", -1).limit(30)]

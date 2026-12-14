@@ -174,6 +174,13 @@ def test_resize_everything_and_skips_left_out(op, monkeypatch):
         assert rd["size"].startswith("$2,000 × 25x") and rd["verdict"].startswith("Profitable in 2024, 2025 and 2026")
         with pytest.raises(ValueError):
             await op.set_sizing({"put_leverage": 500}, "owner")
+        # a viewer's own size for one response (owner, 14 Dec 2026): the same figures as the stored size would give, nothing saved
+        v = op.view_sizing(await op.get_sizing(), 1000, 25)
+        dv = await op.dashboard(v)
+        assert dv["viewing_own_size"] and dv["view_sizing"]["put_capital"] == 1000.0 and dv["sizing"]["put_capital"] == 2000.0
+        assert dv["backtest"]["SSTR"]["stats"]["net"] == pytest.approx(net25 * 0.416 / 0.833, abs=0.02) and dv["size_label"].startswith("$1,000 × 25x")
+        assert op.view_sizing(await op.get_sizing(), 1000, 500) is None and op.view_sizing(await op.get_sizing(), "x", 25) is None
+        assert (await op.dashboard())["backtest"]["SSTR"]["stats"]["net"] == net25            # the stored size is untouched
         await op.set_sizing({"put_capital": 1000.0, "call_capital": 1000.0}, "owner")
         d = await op.dashboard()
         assert d["backtest"]["SSTR"]["stats"]["net"] == pytest.approx(net25 * 0.416 / 0.833, abs=0.02)

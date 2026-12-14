@@ -5,6 +5,8 @@ import { Card, Empty, Note, RuleCard } from "@/components/desk/ui";
 import { Input, Btn } from "@/components/desk/forms";
 import { n, signedUsd } from "@/lib/fmt";
 import { PremiumSign, SignPill, BandsTable } from "@/components/desk/PremiumSign";
+import { useViewSize, ViewSizeBar } from "@/components/desk/ViewSize";
+import { qtyFor, sizeRows } from "@/lib/sizing";
 
 // Market-Type Plan (owner, 8-9 Dec 2026): one simple order ticket (signal 5 minutes before, final strikes 1 minute before), paper trading,
 // the insurance wing. Admin only, paper only:
@@ -97,8 +99,8 @@ function Section({ title, sub, children, testid, open = false }) {
   );
 }
 
-/** Capital and leverage for the paper bot and the ticket's lots. Typing updates the lots at once; Save applies them from the next entry. */
-function SizeBar({ s, cap, lev, setCap, setLev, tk, onSaved }) {
+/** The paper bot's own capital and leverage (what it trades). Save applies them from the next entry. The view bar above does not touch these. */
+function BotSettings({ s, cap, lev, setCap, setLev, tk, onSaved }) {
   const [msg, setMsg] = useState(null);
   const save = async (patch) => {
     setMsg(null);
@@ -111,13 +113,14 @@ function SizeBar({ s, cap, lev, setCap, setLev, tk, onSaved }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-panel/60 px-4 py-2.5" data-testid="mp-size">
       <div className="flex flex-wrap items-center gap-3">
+        <span className="text-[12.5px] font-semibold text-slate-200">Paper bot</span>
         <label className="flex items-center gap-2 whitespace-nowrap text-[12.5px] text-slate-300">Capital ($)<span className="w-28"><Input data-testid="mp-capital" type="number" min="0" step="any" value={cap} onChange={(e) => setCap(e.target.value)} onWheel={(e) => e.currentTarget.blur()} /></span></label>
         <label className="flex items-center gap-2 whitespace-nowrap text-[12.5px] text-slate-300">Leverage (x)<span className="w-20"><Input data-testid="mp-leverage" type="number" min="0" step="any" value={lev} onChange={(e) => setLev(e.target.value)} onWheel={(e) => e.currentTarget.blur()} /></span></label>
         <Btn data-testid="mp-save" onClick={() => save({ capital: Number(cap), leverage: Number(lev) })}>{changed ? "Save" : "Saved"}</Btn>
         {msg?.text && <span className={`text-[12px] ${msg.ok ? "text-teal-300" : "text-red-300"}`}>{msg.text}</span>}
       </div>
-      <div className="text-[13px] text-slate-200">
-        Size: <b className="font-mono text-amber-300">{(lots / 1000).toFixed(3)} BTC</b> per sold leg <span className="text-slate-400">({n(lots, 0)} lots{nl > 1 ? ", half the money on each leg" : ""})</span>
+      <div className="text-[12.5px] text-slate-300">
+        The bot trades <b className="font-mono text-slate-100">{(lots / 1000).toFixed(3)} BTC</b> per sold leg <span className="text-slate-400">({n(lots, 0)} lots{nl > 1 ? ", half the money on each leg" : ""})</span>
         <button type="button" data-testid="mp-toggle" onClick={() => save({ enabled: !s.enabled })}
           className={`ml-3 rounded-sm border px-2 py-0.5 font-mono text-[11px] ${s.enabled ? "border-teal-400/50 bg-teal-500/10 text-teal-300" : "border-amber-400/50 bg-amber-500/10 text-amber-300"}`}>{s.enabled ? "Paper ON" : "Paper PAUSED · start"}</button>
       </div>
@@ -132,12 +135,13 @@ function Ticket({ tk, cap, lev }) {
   useEffect(() => { setLeft(open ? tk?.seconds_to_close : tk?.seconds_left); }, [tk?.seconds_left, tk?.seconds_to_close, open]);
   useEffect(() => { const t = setInterval(() => setLeft((x) => (x == null ? x : x - 1)), 1000); return () => clearInterval(t); }, []);
   if (!tk || tk.state === "none") return <Card><Empty>No entry is scheduled.</Empty></Card>;
-  const lots = open ? null : lotsFor(Number(cap), Number(lev), tk.nlegs || 1, tk.size_price);
+  const lots = lotsFor(Number(cap), Number(lev), tk.nlegs || 1, tk.size_price);
   const lines = (tk.lines || []).map((l) => {
-    if (open || !lots) return l;
+    if (!lots) return l;
     const lt = l.side === "BUY" && l.share != null && l.share < 0.999 ? Math.floor(lots * l.share + 1e-6) : lots;
     return { ...l, lots: lt, btc: lt / 1000, amount: (l.side === "SELL" ? 1 : -1) * (l.price || 0) * lt / 1000 };
   });
+  const botLots = (tk.lines || [])[0]?.lots;
   const net = lines.reduce((a, l) => a + (l.amount || 0), 0);
   const tone_ = open ? "border-amber-400/70 bg-amber-500/5" : sig ? "border-teal-400/80 bg-teal-500/5" : tk.matches ? "border-line2 bg-panel/60" : "border-line bg-panel/40";
   const title = open ? `Open trade (paper) · entered ${tk.entry_ist} IST` : sig ? (tk.final ? `Final strikes · place the orders at ${tk.entry_ist.split(" ").pop()} IST` : `Signal · trade at ${tk.entry_ist.split(" ").pop()} IST`)
@@ -181,8 +185,9 @@ function Ticket({ tk, cap, lev }) {
               <td className={`num ${l.amount >= 0 ? "text-teal-300" : "text-slate-300"}`}>{signedUsd(l.amount)}</td></tr>))}</tbody>
         </table></div>) : <p className="mt-3 text-[12.5px] text-slate-400">Delta has not listed the options for this expiry yet.</p>}
       <div className="mt-1.5 text-[11.5px] text-slate-500">
-        {open ? <>Credit {usd(tk.credit_usd)}{tk.wing_cost_usd ? ` · wings ${usd(tk.wing_cost_usd)}` : ""} · <b className={tone(tk.pnl_now)}>P&L now {signedUsd(tk.pnl_now)}</b></>
-          : <>Sell at the bid, buy at the ask · 1 lot = 0.001 BTC · net credit about <b className="text-slate-300">{usd(net, 0)}</b></>}
+        {open ? <>At your size: credit about <b className="text-slate-300">{usd(net, 0)}</b> · <b className={tone(tk.pnl_now_btc != null ? tk.pnl_now_btc : tk.pnl_now)}>P&L now {signedUsd(tk.pnl_now_btc != null && lots ? tk.pnl_now_btc * lots / 1000 : tk.pnl_now)}</b>
+            <span className="ml-2 text-slate-600">· paper bot: {n(botLots, 0)} lots, credit {usd(tk.credit_usd)}, P&L now {signedUsd(tk.pnl_now)}</span></>
+          : <>Sell at the bid, buy at the ask · 1 lot = 0.001 BTC · net credit about <b className="text-slate-300">{usd(net, 0)}</b>{botLots != null && botLots !== lots ? <span className="ml-2 text-slate-600">· paper bot will trade {n(botLots, 0)} lots</span> : null}</>}
       </div>
       <div className="mt-3 grid gap-2 md:grid-cols-3">
         {[["Target", tk.target_text, "text-teal-300"], ["Exit", tk.exit_text, "text-amber-300"], ["Stop", tk.stop_text, "text-red-300"]].map(([k, t, c]) => (
@@ -192,6 +197,76 @@ function Ticket({ tk, cap, lev }) {
         <span>{tk.sign ? <SignPill s={tk.sign} /> : null} <span className="ml-1">premium sign: a warning only</span></span>
         {tk.note && <span className={tk.final ? "text-teal-200" : ""}>{tk.note}</span>}
       </div>
+    </div>
+  );
+}
+
+const SIZE_RULE = "Lots per sold leg = capital × leverage ÷ sold legs ÷ BTC price at entry, rounded down to 0.001 BTC (a strangle splits the money over its two legs). Fixed: the same capital every trade. Compounded: the balance after the previous trade.";
+const mtQty = (r, cap, lev) => qtyFor(cap, lev, r.nlegs || 1, r.spot);
+
+/** The replayed backtest (the bot's own code on Delta's history), sized at the viewer's capital and leverage. */
+function BacktestAtSize({ bt, size, fallback }) {
+  const [year, setYear] = useState("all");
+  const [showAll, setShowAll] = useState(false);
+  if (!bt) {
+    if (!fallback) return <Empty>The replayed backtest is not on this server yet.</Empty>;
+    const b = fallback;
+    return (
+      <Card title="Backtest reference (research card)" testid="mp-backtest">
+        <div className="space-y-1 text-[12.5px] text-slate-300">
+          <div>{b.period}: {b.trades} trades ({n(b.per_month, 1)} a month), {n(b.win * 100, 1)}% wins.</div>
+          <div>{usd(b.capital, 0)} at {b.leverage}x, {b.stop}: net {usd(b.net_fixed, 0)} fixed ({usd(b.avg_month, 0)} a month), {usd(b.net_comp, 0)} compounded.</div>
+        </div>
+      </Card>);
+  }
+  const R = sizeRows(bt.trades, (r, c) => mtQty(r, c, size.lev), size.cap);
+  const years = R.years.map((y) => y.year);
+  const rows = R.rows.filter((r) => year === "all" || r.day.startsWith(year));
+  const shown = showAll ? rows : rows.slice(-60);
+  return (
+    <div className="space-y-3">
+      <Card title="Backtest at your size" sub={`${bt.from} to ${bt.to} · the bot's own code replayed on Delta's history · per-BTC figures sized at $${n(size.cap, 0)} × ${n(size.lev, 0)}x`} testid="mp-backtest">
+        <div className="grid grid-cols-2 gap-2 md:grid-cols-4 2xl:grid-cols-8">
+          <Tile label="Trades" value={n(R.trades, 0)} sub={`${n(R.trades / Math.max(R.months, 1), 1)} a month · ${n(bt.no_trade, 0)} slots with no trade (market did not match)`} />
+          <Tile label="Win rate" value={`${n(R.win_rate * 100, 1)}%`} sub={`${R.wins} won · ${R.losses} lost`} cls="text-teal-300" />
+          <Tile label="Net, fixed size" value={signedUsd(R.net, 0)} sub={`gross ${usd(R.gross, 0)} · costs ${usd(R.costs, 0)}`} cls={tone(R.net)} />
+          <Tile label="Net, compounded" value={signedUsd(R.net_c, 0)} sub={`end balance ${usd(R.end_c, 0)}`} cls={tone(R.net_c)} />
+          <Tile label="Per month (fixed)" value={signedUsd(R.per_month, 0)} sub={`${n((R.per_month / Math.max(size.cap, 1)) * 100, 1)}% of the capital`} cls={tone(R.per_month)} />
+          <Tile label="Worst trade" value={signedUsd(R.worst, 0)} sub={`${n((R.worst / Math.max(size.cap, 1)) * 100, 1)}% of the capital · best ${signedUsd(R.best, 0)}`} cls="text-red-300" />
+          <Tile label="Max drawdown, fixed" value={usd(R.max_dd, 0)} sub={`${n(R.max_dd_pct * 100, 1)}% of peak · ${n(R.max_dd_pct_cap * 100, 1)}% of capital`} cls="text-red-300" />
+          <Tile label="Max drawdown, compounded" value={usd(R.max_dd_c, 0)} sub={`${n(R.max_dd_pct_c * 100, 1)}% of the peak balance`} cls="text-red-300" />
+        </div>
+        <div className="mt-3 grid gap-3 md:grid-cols-2">
+          <div className="overflow-x-auto scroll-thin"><table className="desk-table">
+            <thead><tr><th>Year</th><th className="num">Trades</th><th className="num">Win rate</th><th className="num">Net fixed</th><th className="num">Return</th><th className="num">Net compounded</th></tr></thead>
+            <tbody>{R.years.map((y) => (<tr key={y.year}><td className="font-semibold">{y.year}</td><td className="num">{y.trades}</td><td className="num">{n((y.wins / Math.max(y.trades, 1)) * 100, 1)}%</td>
+              <td className={`num ${tone(y.net)}`}>{signedUsd(y.net, 0)}</td><td className="num">{n((y.net / Math.max(size.cap, 1)) * 100, 0)}%</td><td className={`num ${tone(y.netC)}`}>{signedUsd(y.netC, 0)}</td></tr>))}</tbody>
+          </table></div>
+          <div className="overflow-x-auto scroll-thin"><table className="desk-table">
+            <thead><tr><th>Market</th><th className="num">Trades</th><th className="num">Win rate</th><th className="num">Net fixed</th><th className="num">Worst trade</th></tr></thead>
+            <tbody>{R.markets.map((m) => (<tr key={m.market}><td className={`font-semibold ${MKT[m.market] || ""}`}>{m.market}</td><td className="num">{m.trades}</td><td className="num">{n((m.wins / Math.max(m.trades, 1)) * 100, 1)}%</td>
+              <td className={`num ${tone(m.net)}`}>{signedUsd(m.net, 0)}</td><td className="num text-red-300">{signedUsd(m.worst, 0)}</td></tr>))}</tbody>
+          </table></div>
+        </div>
+        {bt.skipped?.length > 0 && <p className="mt-2 text-[11.5px] text-slate-500">{bt.skipped.length} slot(s) skipped in the replay (no listed strike or no price): {bt.skipped.slice(0, 6).map((x) => `${x.day} ${x.slot}`).join(", ")}{bt.skipped.length > 6 ? ", …" : ""}.</p>}
+      </Card>
+      <Card title="Backtest journal at your size" sub={`${rows.length} trades${year === "all" ? "" : ` in ${year}`}`} pad={false} testid="mp-bt-journal"
+        right={<div className="flex items-center gap-1">{["all", ...years].map((y) => (<button key={y} type="button" onClick={() => setYear(y)} className={`rounded-sm border px-1.5 py-0.5 font-mono text-[10.5px] ${year === y ? "border-amber-400/60 bg-amber-500/15 text-amber-200" : "border-line2 text-slate-400"}`}>{y}</button>))}</div>}>
+        <div className="overflow-x-auto scroll-thin"><table className="desk-table">
+          <thead><tr><th>Expiry</th><th>Slot</th><th>Market</th><th className="num">BTC at entry</th><th className="num">Strike(s)</th><th className="num">Size / leg</th><th>Premium</th><th className="num">Credit / BTC</th><th>Wing</th><th>How it ended</th>
+            <th className="num">Gross</th><th className="num">Costs</th><th className="num">Net</th><th className="num">Balance (fixed)</th><th className="num">Net compounded</th></tr></thead>
+          <tbody>{shown.map((r) => (
+            <tr key={`${r.day}-${r.slot}`}><td className="whitespace-nowrap font-mono">{r.day}</td><td className="whitespace-nowrap">{SLOT[r.slot]}</td><td className={MKT[r.market]}>{r.market} {pct(r.chg30)}</td>
+              <td className="num">{n(r.spot, 0)}</td><td className="num whitespace-nowrap">{r.strikes.map((k) => n(k, 0)).join(" / ")}</td><td className="num">{r.qty.toFixed(3)}</td>
+              <td className="whitespace-nowrap">{r.sign?.ok ? <span className={`rounded-sm border px-1 py-0.5 font-mono text-[10.5px] ${r.sign.color === "red" ? "border-red-400/40 text-red-300" : "border-teal-400/40 text-teal-300"}`}>{r.sign.band} · IV {n(r.sign.iv * 100, 0)}%</span> : "—"}</td>
+              <td className="num">{usd(r.credit, 1)}</td>
+              <td className="whitespace-nowrap text-[12px] text-slate-300">{r.wings.length ? r.wings.map((w) => `${n(w.strike, 0)} ${w.type === "P" ? "put" : "call"}${w.share < 0.999 ? ` (${n(w.share * 100, 0)}%)` : ""}`).join(" + ") : <span className="text-slate-500">none</span>}</td>
+              <td className="whitespace-nowrap text-[12px] text-slate-400">{r.exit}, {r.exit_ist?.slice(11)}</td>
+              <td className={`num ${tone(r.gross)}`}>{signedUsd(r.gross)}</td><td className="num">{usd(r.costs)}</td><td className={`num font-semibold ${tone(r.net)}`}>{signedUsd(r.net)}</td>
+              <td className="num">{usd(r.balance, 0)}</td><td className={`num ${tone(r.net_c)}`}>{signedUsd(r.net_c)}</td></tr>))}</tbody>
+        </table></div>
+        {rows.length > shown.length && <div className="px-3 py-2 text-center"><Btn tone="ghost" onClick={() => setShowAll(true)}>Show all {rows.length} trades</Btn></div>}
+      </Card>
     </div>
   );
 }
@@ -214,8 +289,10 @@ export default function MarketPlan() {
   const { data, error, reload } = useFetch("/mtplan", 30000, { topic: null });
   const [d, setD] = useState(null);
   const [cap, setCap] = useState(""), [lev, setLev] = useState("");
+  const { data: bt } = useFetch("/mtplan/backtest", 0, { topic: null });
   useEffect(() => { if (data) setD(data); }, [data]);
   useEffect(() => { if (d?.settings) { setCap(String(d.settings.capital)); setLev(String(d.settings.leverage)); } }, [d?.settings?.capital, d?.settings?.leverage]); // eslint-disable-line react-hooks/exhaustive-deps
+  const vs = useViewSize("mtplan", d?.settings ? { cap: d.settings.capital, lev: d.settings.leverage } : null);
   const tk = d?.ticket;
   const fast = !!tk && (tk.state === "signal" || (tk.state === "next" && tk.matches && tk.seconds_left < 900));
   useEffect(() => { if (!fast) return undefined; const t = setInterval(() => { if (document.visibilityState === "visible") reload(); }, 10000); return () => clearInterval(t); }, [fast]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -223,6 +300,9 @@ export default function MarketPlan() {
   if (!d) return <Empty>Loading…</Empty>;
   const s = d.summary, m = d.market_now, b = d.backtest;
   const trades = [...(d.open || []), ...(d.today || []).filter((t) => t.legs && !(d.open || []).some((o) => o.id === t.id))];
+  // the paper journal at the viewer's size (per-BTC figures x lots at that size); 'as traded' keeps what the bot really did
+  const P = sizeRows([...d.journal].reverse().map((j) => ({ ...j, day: j.expiry })), (r, c) => mtQty(r, c, vs.size.lev), vs.size.cap);
+  const atSize = new Map(P.rows.map((r) => [r.id, r]));
   return (
     <div className="space-y-3" data-testid="market-plan">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -233,13 +313,14 @@ export default function MarketPlan() {
         </div>
       </div>
       {!d.settings.enabled && <Note tone="amber">Paper trading is paused: no new trade or signal until you start it.</Note>}
-      <SizeBar s={d.settings} cap={cap} lev={lev} setCap={setCap} setLev={setLev} tk={tk} onSaved={setD} />
-      <Ticket tk={tk} cap={cap} lev={lev} />
+      <ViewSizeBar vs={vs} rule={SIZE_RULE} bot={{ cap: d.settings.capital, lev: d.settings.leverage }} testid="mp-view" />
+      <Ticket tk={tk} cap={vs.cap} lev={vs.lev} />
       <div className="grid gap-3 md:grid-cols-2">
         <TodayCard d={d} />
-        <Card title="Paper results" testid="mp-results">
-          <div className={`font-mono text-[22px] font-bold ${tone(s.net)}`}>{signedUsd(s.net)}</div>
-          <div className="text-[12px] text-slate-400">{s.trades} closed · {s.wins} won · {s.losses} lost{s.worst != null ? ` · worst ${signedUsd(s.worst)}` : ""} · backtest ${n(b.avg_month, 0)} a month at ${n(b.capital, 0)} × {b.leverage}x</div>
+        <Card title="Paper results at your size" testid="mp-results" sub={`$${n(vs.size.cap, 0)} × ${n(vs.size.lev, 0)}x`}>
+          <div className={`font-mono text-[22px] font-bold ${tone(P.net)}`}>{signedUsd(P.net)}</div>
+          <div className="text-[12px] text-slate-400">{P.trades} closed · {P.wins} won · {P.losses} lost{P.trades ? ` · worst ${signedUsd(P.worst)} · gross ${usd(P.gross)} · costs ${usd(P.costs)}` : ""}</div>
+          <div className="mt-1 text-[11.5px] text-slate-500">As traded by the paper bot: {signedUsd(s.net)} on {s.trades} trades{s.worst != null ? ` (worst ${signedUsd(s.worst)})` : ""}.</div>
         </Card>
       </div>
       <Section title="How to trade it, step by step" sub="what to do and what not to do" testid="mp-playbook">
@@ -251,19 +332,20 @@ export default function MarketPlan() {
       </Section>
       {trades.length > 0 && <Section title="Trade details" sub="every leg, paper fills and market prices" testid="mp-details"><div className="space-y-3">{trades.map((t) => <Trade key={t.id} t={t} />)}</div></Section>}
       <Section title="Journal" sub={`${s.trades} closed · net ${signedUsd(s.net)}`} testid="mp-journal-sec">
-          <Card title="Paper journal" sub={`${s.trades} closed · net ${signedUsd(s.net)}${s.market_net ? ` · at market prices ${signedUsd(s.market_net)}` : ""}`} pad={false} testid="mp-journal">
+          <Card title="Paper journal at your size" sub={`${P.trades} closed · net ${signedUsd(P.net)} at $${n(vs.size.cap, 0)} × ${n(vs.size.lev, 0)}x · as traded ${signedUsd(s.net)}`} pad={false} testid="mp-journal">
             {d.journal.length ? (
               <div className="overflow-x-auto scroll-thin"><table className="desk-table">
-                <thead><tr><th>Expiry</th><th>Slot</th><th>Market</th><th className="num">BTC at entry</th><th className="num">Strike(s)</th><th className="num">Size / leg</th><th>Premium at entry</th><th className="num">Credit</th><th>Insurance wing</th>
-                  <th>How it ended</th><th className="num">Gross</th><th className="num">Costs</th><th className="num">Net</th><th className="num" title="Same trade at the live best bid / ask">Net at market</th><th className="num">Cumulative</th></tr></thead>
-                <tbody>{d.journal.map((j) => (
+                <thead><tr><th>Expiry</th><th>Slot</th><th>Market</th><th className="num">BTC at entry</th><th className="num">Strike(s)</th><th className="num" title="At your size">Size / leg</th><th>Premium at entry</th><th className="num" title="Per 1 BTC per leg, after slippage">Credit / BTC</th><th>Insurance wing</th>
+                  <th>How it ended</th><th className="num" title="At your size">Gross</th><th className="num" title="At your size">Costs</th><th className="num" title="At your size">Net</th><th className="num" title="At your size, cumulative">Cumulative</th>
+                  <th className="num" title="What the paper bot really did, at its own size">As traded (lots · net)</th><th className="num" title="Same trade at the live best bid / ask, at your size">Net at market</th></tr></thead>
+                <tbody>{d.journal.map((j) => { const r = atSize.get(j.id) || {}; return (
                   <tr key={j.id}><td className="whitespace-nowrap font-mono">{j.expiry}</td><td className="whitespace-nowrap">{SLOT[j.slot]}</td><td className={MKT[j.market]}>{j.market} {pct(j.chg30)}</td>
-                    <td className="num">{n(j.spot, 0)}</td><td className="num whitespace-nowrap">{j.strikes.map((k) => n(k, 0)).join(" / ")}</td><td className="num">{j.qty?.toFixed(3)}</td><td><SignPill s={j.sign} /></td><td className="num">{usd(j.credit)}</td>
-                    <td className="whitespace-nowrap text-[12px] text-slate-300">{(j.wings || []).length ? j.wings.map((w) => `${n(w.strike, 0)} ${w.type === "P" ? "put" : "call"}${w.share < 0.999 ? ` (${n(w.share * 100, 0)}%)` : ""}`).join(" + ") + ` · ${usd(j.wing_cost)} → ${usd(j.wing_value)}` : <span className="text-slate-500">none</span>}</td>
-                    <td className="whitespace-nowrap text-[12px] text-slate-400">{j.exit}, {j.exit_ist}</td><td className={`num ${tone(j.gross)}`}>{signedUsd(j.gross)}</td><td className="num">{usd(j.costs)}</td>
-                    <td className={`num font-semibold ${tone(j.net)}`}>{signedUsd(j.net)}</td>
-                    <td className={`num ${tone(j.market_net)}`}>{j.market_net == null ? <span className="text-slate-500">{j.seen_live ? "—" : "not seen live"}</span> : signedUsd(j.market_net)}</td>
-                    <td className={`num ${tone(j.cumulative)}`}>{signedUsd(j.cumulative)}</td></tr>))}</tbody>
+                    <td className="num">{n(j.spot, 0)}</td><td className="num whitespace-nowrap">{j.strikes.map((k) => n(k, 0)).join(" / ")}</td><td className="num">{r.qty?.toFixed(3)}</td><td><SignPill s={j.sign} /></td><td className="num">{usd(j.credit_per_btc, 1)}</td>
+                    <td className="whitespace-nowrap text-[12px] text-slate-300">{(j.wings || []).length ? j.wings.map((w) => `${n(w.strike, 0)} ${w.type === "P" ? "put" : "call"}${w.share < 0.999 ? ` (${n(w.share * 100, 0)}%)` : ""}`).join(" + ") + (j.wing_cost_btc != null ? ` · $${n(j.wing_cost_btc, 1)} → $${n(j.wing_value_btc, 1)} per BTC` : "") : <span className="text-slate-500">none</span>}</td>
+                    <td className="whitespace-nowrap text-[12px] text-slate-400">{j.exit}, {j.exit_ist}</td><td className={`num ${tone(r.gross)}`}>{signedUsd(r.gross)}</td><td className="num">{usd(r.costs)}</td>
+                    <td className={`num font-semibold ${tone(r.net)}`}>{signedUsd(r.net)}</td><td className={`num ${tone(r.balance - vs.size.cap)}`}>{signedUsd(r.balance != null ? r.balance - vs.size.cap : null)}</td>
+                    <td className="num whitespace-nowrap text-[12px] text-slate-400">{n((j.qty || 0) * 1000, 0)} · <span className={tone(j.net)}>{signedUsd(j.net)}</span></td>
+                    <td className={`num ${tone(j.market_net_btc)}`}>{j.market_net_btc == null ? <span className="text-slate-500">{j.seen_live ? "—" : "not seen live"}</span> : signedUsd(j.market_net_btc * (r.qty || 0))}</td></tr>); })}</tbody>
               </table></div>) : <div className="px-4 py-6 text-center text-[12.5px] text-slate-500">No closed paper trade yet. The first check is the down-market check at 23:29 IST on 8 Dec.</div>}
           </Card>
       </Section>
@@ -272,19 +354,23 @@ export default function MarketPlan() {
           <BandsTable t={d.bands} />
           <p className="px-1 py-2 text-[11.5px] text-slate-500">Red: up {d.bands.red_when.Up} · range {d.bands.red_when.Range} · down {d.bands.red_when.Down}. {d.bands.size}.</p>
         </Section>)}
-      <Section title="Rules and backtest" testid="mp-rules">
+      <Section title="Backtest at your size" sub={bt ? `${bt.trades.length} trades, ${bt.from} to ${bt.to}` : "loading"} testid="mp-bt-sec" open>
+        <BacktestAtSize bt={bt} size={vs.size} fallback={b} />
+      </Section>
+      <Section title="Rules" testid="mp-rules">
         <div className="space-y-3">
-          <Card title="Backtest reference" testid="mp-backtest">
-            <div className="space-y-1 text-[12.5px] text-slate-300">
-              <div>{b.period}: {b.trades} trades ({n(b.per_month, 1)} a month), {n(b.win * 100, 1)}% wins.</div>
-              <div>{usd(b.capital, 0)} at {b.leverage}x, {b.stop}: net {usd(b.net_fixed, 0)} fixed ({usd(b.avg_month, 0)} a month), {usd(b.net_comp, 0)} compounded (end balance {usd(b.capital + b.net_comp, 0)}).</div>
-              <div>Max drawdown {n(b.max_dd_fixed * 100, 1)}% fixed, {n(b.max_dd_comp * 100, 1)}% compounded; worst trade {usd(b.worst, 0)}; losing months {b.losing_months}.</div>
-              <div>Years: {Object.entries(b.years).map(([y, v]) => `${y} ${usd(v, 0)}`).join(" · ")}.</div>
-              {b.without_wing && <div className="text-slate-400">Without the wing: net {usd(b.without_wing.net_fixed, 0)} fixed, {usd(b.without_wing.net_comp, 0)} compounded, worst trade {usd(b.without_wing.worst, 0)}, drawdown {n(b.without_wing.max_dd_fixed * 100, 1)}% / {n(b.without_wing.max_dd_comp * 100, 1)}%.</div>}
+          <RuleCard items={d.rules.map((t, i) => ({ label: `${i + 1}`, text: t }))} testid="mp-rule" />
+          <Card title="Research card (16 Nov – 7 Dec 2026 study, $16,000 × 10x)" testid="mp-backtest-ref">
+            <div className="space-y-1 text-[12.5px] text-slate-400">
+              <div>{b.period}: {b.trades} trades ({n(b.per_month, 1)} a month), {n(b.win * 100, 1)}% wins; net {usd(b.net_fixed, 0)} fixed, {usd(b.net_comp, 0)} compounded; max drawdown {n(b.max_dd_fixed * 100, 1)}% / {n(b.max_dd_comp * 100, 1)}%; worst trade {usd(b.worst, 0)}.</div>
+              <div>The "Backtest at your size" section above is the same plan replayed with the bot's own code and is the figure to use; this card is the earlier research study kept for reference.</div>
             </div>
           </Card>
-          <RuleCard items={d.rules.map((t, i) => ({ label: `${i + 1}`, text: t }))} testid="mp-rule" />
         </div>
+      </Section>
+      <Section title="Paper bot settings" sub={`${d.settings.enabled ? "ON" : "PAUSED"} · $${n(d.settings.capital, 0)} × ${n(d.settings.leverage, 0)}x`} testid="mp-bot">
+        <BotSettings s={d.settings} cap={cap} lev={lev} setCap={setCap} setLev={setLev} tk={tk} onSaved={setD} />
+        <p className="mt-2 text-[11.5px] text-slate-500">These are the bot's own numbers: what it records in the journal as "as traded". Changing them applies from the next entry. The "Your size" bar at the top only changes how the figures are shown.</p>
       </Section>
       <Section title="Event log" testid="mp-events">
           <Card title="Event log" pad={false}>

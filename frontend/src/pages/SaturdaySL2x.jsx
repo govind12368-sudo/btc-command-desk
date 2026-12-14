@@ -6,6 +6,12 @@ import SaturdayPaper from "@/pages/SaturdayPaper";
 import { Btn } from "@/components/desk/forms";
 import { n, signedUsd } from "@/lib/fmt";
 import { LineChart, VIZ } from "@/components/desk/charts";
+import { useViewSize, ViewSizeBar } from "@/components/desk/ViewSize";
+import { qtyFor, satflyAtSize } from "@/lib/sizing";
+
+// Owner, 14 Dec 2026: the admin picks any capital and leverage at the top of the page and every figure (totals, tables, journal) is
+// re-sized from the per-BTC backtest rows. View only; users keep the fixed $4,000 page.
+const SAT_RULE = "Size per leg = capital × leverage ÷ BTC index at entry, rounded down to 0.001 BTC (the backtest's rule; the paper bot uses Delta's margin rule instead). Fixed: the same capital every week.";
 
 // Saturday SL 2x (owner, 30 Nov 2026): the backtest journal at $4,000, fixed size, every entry listed. Read-only: nothing on
 // this page places an order. Users get dates, P&L and capital only (server: viewer.satfly_view); the rule is shown to the admin.
@@ -34,6 +40,12 @@ function Totals({ s, viewer }) {
       <Stat label="Win ratio" value={pct(s.win_rate)} sub={`${s.wins} won · ${s.losses} lost`} />
       <Stat label="Trades" value={s.trades} sub={viewer ? "one a week" : `one a week · ${s.stops} closed by the stop`} />
       <Stat label="Gross profit" value={signedUsd(s.gross)} cls={tone(s.gross)} sub={`before fees · fees + GST ${signedUsd(-s.fees)}`} />
+      {!viewer && s.net_c != null && <>
+        <Stat label="Net, compounded" value={signedUsd(s.net_c)} cls={tone(s.net_c)} sub={`size from the balance after each trade · end ${usd0(s.final_equity_c)}`} />
+        <Stat label="Worst trade" value={signedUsd(s.worst)} cls="text-red-300" sub={`${pct(s.worst / Math.max(s.capital, 1), 1)} of the capital · best ${signedUsd(s.best)}`} />
+        <Stat label="Max drawdown, fixed" value={usd0(s.max_dd)} cls="text-red-300" sub={`${pct(s.max_dd_pct, 1)} of the peak · lowest balance ${usd0(s.lowest_balance)}`} />
+        <Stat label="Max drawdown, compounded" value={usd0(s.max_dd_c)} cls="text-red-300" sub={`${pct(s.max_dd_pct_c, 1)} of the peak balance`} />
+      </>}
       {!viewer && <>
         <Stat label="Average win" value={signedUsd(s.avg_win)} cls="text-teal-300" sub={`${s.wins} winning trades`} />
         <Stat label="Average loss" value={signedUsd(s.avg_loss)} cls="text-red-300" sub={`${s.losses} losing trades`} />
@@ -45,12 +57,12 @@ function Totals({ s, viewer }) {
   );
 }
 
-function Yearly({ rows }) {
+function Yearly({ rows, capital }) {
   return (
-    <Card title="Yearly" sub="Net after fees. Return = net of the year ÷ the $4,000 capital.">
+    <Card title="Yearly" sub={`Net after fees. Return = net of the year ÷ the $${n(capital, 0)} capital.`}>
       <div className="overflow-x-auto scroll-thin"><table className="desk-table" data-testid="sat-yearly">
         <thead><tr><th>Year</th><th className="num">Trades</th><th className="num">Win %</th><th className="num">Gross</th><th className="num">Fees</th><th className="num">Net</th>
-          <th className="num" title="Net of the year ÷ the $4,000 capital">Return</th><th className="num" title="Capital at the end of the year">Capital</th></tr></thead>
+          <th className="num" title="Net of the year ÷ the starting capital">Return</th><th className="num" title="Capital at the end of the year">Capital</th></tr></thead>
         <tbody>{rows.map((y) => (
           <tr key={y.year} className={y.year === "Total" ? "border-t-2 border-line2 font-semibold" : ""}>
             <td>{y.year}</td><td className="num">{y.trades}</td><td className="num">{pct(y.win_rate)}</td><td className={`num ${tone(y.gross)}`}>{signedUsd(y.gross, 0)}</td>
@@ -84,16 +96,16 @@ const CSV_COLS = [["n", "#"], ["entry_ist", "Entry (IST)"], ["day", "Expiry day"
   ["capital_before", "Capital before trade ($)"], ["gross", "Gross P&L ($)"], ["fees", "Fees + GST ($)"], ["net", "Net P&L ($)"], ["result", "Result"], ["cumulative", "Cumulative net profit ($)"],
   ["equity", "Capital after trade ($)"]];
 
-function downloadCsv(rows) {
+function downloadCsv(rows, cap) {
   const esc = (v) => (v == null ? "" : /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v));
   const text = [CSV_COLS.map(([, h]) => esc(h)).join(","), ...rows.map((r) => CSV_COLS.map(([k]) => esc(r[k])).join(","))].join("\n");
   const u = URL.createObjectURL(new Blob([text], { type: "text/csv" }));
   const a = document.createElement("a");
-  a.href = u; a.download = "saturday_sl2x_4000_fixed_journal.csv"; a.click();
+  a.href = u; a.download = `saturday_sl2x_${Math.round(cap)}_fixed_journal.csv`; a.click();
   setTimeout(() => URL.revokeObjectURL(u), 2000);
 }
 
-function Journal({ trades, viewer }) {
+function Journal({ trades, viewer, capital }) {
   const [order, setOrder] = useState("new");
   const [only, setOnly] = useState("all");
   const list = useMemo(() => {
@@ -108,7 +120,7 @@ function Journal({ trades, viewer }) {
       right={<div className="flex flex-wrap items-center gap-1.5">
         {filters.map(([k, label]) => <button key={k} type="button" className={pill(only === k)} onClick={() => setOnly(k)} data-testid={`sat-filter-${k}`}>{label}</button>)}
         <button type="button" className={pill(false)} onClick={() => setOrder(order === "new" ? "old" : "new")}>{order === "new" ? "Oldest first" : "Newest first"}</button>
-        {!viewer && <Btn tone="ghost" onClick={() => downloadCsv(trades)}>Download (CSV)</Btn>}
+        {!viewer && <Btn tone="ghost" onClick={() => downloadCsv(trades, capital)}>Download (CSV)</Btn>}
       </div>}>
       <div className="overflow-x-auto scroll-thin">
         <table className="desk-table">
@@ -141,10 +153,16 @@ export default function SaturdaySL2x() {
   const { data: d, error } = useFetch("/saturday-sl2x");
   const [params, setParams] = useSearchParams();
   const tab = params.get("tab") === "paper" ? "paper" : "backtest";
+  const vs = useViewSize("satfly", d?.capital ? { cap: d.capital, lev: d.leverage } : null);
+  // the admin's figures at the chosen size, from the per-BTC rows; users get the server's fixed $4,000 figures unchanged
+  const sized = useMemo(() => (d && !d.viewer && d.trades?.[0]?.net_btc != null && vs.ready ? satflyAtSize(d.trades, (t, bal) => qtyFor(bal ?? vs.size.cap, vs.size.lev, 1, t.spot), vs.size.cap) : null), [d, vs.ready, vs.size.cap, vs.size.lev]);
   if (error && !d) return <Empty>Could not load this page: {error}</Empty>;
   if (!d) return <Empty>Loading…</Empty>;
   const viewer = !!d.viewer;
-  const s = d.stats;
+  const s = sized ? sized.stats : d.stats;
+  const yearly = sized ? sized.yearly : d.yearly, monthly = sized ? sized.monthly : d.monthly, trades = sized ? sized.rows : d.trades, curve = sized ? sized.curve : d.curve;
+  const capital = sized ? vs.size.cap : d.capital;
+  const sizeLabel = sized ? `$${n(vs.size.cap, 0)} × ${n(vs.size.lev, 0)}x · Fixed · same size every trade` : d.size_label;
   // Paper trading sits under this page as an admin-only tab (owner, 5 Dec 2026). Users see the backtest page only, as before.
   const tabs = !viewer && <Tabs testid="sat-tabs" value={tab} onChange={(k) => setParams(k === "paper" ? { tab: "paper" } : {}, { replace: true })} items={[["backtest", "Backtest"], ["paper", "Paper trading"]]} />;
   if (!viewer && tab === "paper") {
@@ -158,18 +176,19 @@ export default function SaturdaySL2x() {
   if (!s?.trades) return <Empty>No trades to show yet.</Empty>;
   return (
     <div className="space-y-4" data-testid="saturday-sl2x">
-      <PageHead title={d.name} sub={`${d.size_label} · backtest ${dmy(d.first_day)} → ${dmy(d.last_day)}`} right={tabs || undefined} />
+      <PageHead title={d.name} sub={`${sizeLabel} · backtest ${dmy(d.first_day)} → ${dmy(d.last_day)}`} right={tabs || undefined} />
+      {!viewer && <ViewSizeBar vs={vs} rule={SAT_RULE} testid="sat-view" />}
       <Totals s={s} viewer={viewer} />
-      {d.curve?.length > 1 && (
-        <Card title="Capital after each trade" sub={`From ${usd0(d.capital)}, the same size every trade`}>
-          <LineChart series={[{ name: "Capital $", color: VIZ.s1, points: d.curve }]} xFmt={(v) => v} yFmt={(v) => n(v, 0)} unit=" $" height={170} testid="sat-curve" />
+      {curve?.length > 1 && (
+        <Card title="Capital after each trade" sub={`From ${usd0(capital)}, the same size every trade`}>
+          <LineChart series={[{ name: "Capital $", color: VIZ.s1, points: curve }]} xFmt={(v) => v} yFmt={(v) => n(v, 0)} unit=" $" height={170} testid="sat-curve" />
         </Card>
       )}
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-        <Yearly rows={d.yearly} />
-        <Monthly rows={d.monthly} />
+        <Yearly rows={yearly} capital={capital} />
+        <Monthly rows={monthly} />
       </div>
-      <Journal trades={d.trades} viewer={viewer} />
+      <Journal trades={trades} viewer={viewer} capital={capital} />
       {/* The strategy rule sits at the bottom of the page (owner, 1 Dec 2026). Admin only. */}
       {!viewer && <RuleCard items={d.rules} testid="sat-rule" />}
     </div>

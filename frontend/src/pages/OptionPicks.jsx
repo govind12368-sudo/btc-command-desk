@@ -7,6 +7,16 @@ import { Card, PageHead, Note, RuleCard } from "@/components/desk/ui";
 import { Btn, Field, Input } from "@/components/desk/forms";
 import { n, signedUsd } from "@/lib/fmt";
 import { LineChart, VIZ } from "@/components/desk/charts";
+import { useViewSize, ViewSizeBar } from "@/components/desk/ViewSize";
+
+// Owner, 14 Dec 2026: the bar at the top shows the whole page (backtest, paper journal, comparison) at any capital and leverage per
+// leg. The server prices this response at that size and saves nothing; the site's own size ("Size per leg", admin) stays as set.
+const OPT_RULE = "Qty per leg = capital × leverage ÷ BTC futures price at entry, rounded down to 0.001 BTC; the same capital and leverage on the put and the call. Compounded or fixed follows the site setting below.";
+function useDebounced(v, ms) {
+  const [d, setD] = useState(v);
+  useEffect(() => { const t = setTimeout(() => setD(v), ms); return () => clearTimeout(t); }, [v, ms]);
+  return d;
+}
 
 const tone = (v) => (v > 0 ? "text-teal-300" : v < 0 ? "text-red-300" : "text-slate-300");
 const pct = (v, d = 1) => (v == null ? "—" : `${(v * 100).toFixed(d)}%`);
@@ -79,7 +89,7 @@ function Sizing({ d, reload }) {
   };
   const f = (k, label) => <Field label={label}><Input type="number" value={v[k]} onChange={(e) => setV({ ...v, [k]: e.target.value })} className="w-28" data-testid={`opt-${k}`} /></Field>;
   return (
-    <Card title="Size per leg (admin)" sub="Capital × leverage per leg. Saving re-sizes the backtest and every paper trade from their stored prices." testid="opt-sizing">
+    <Card title="Size per leg: the site's setting (admin)" sub="What users' page, the Fund Manager and reports use. Saving re-prices every stored trade at this size; the bar at the top only changes what you see." testid="opt-sizing">
       <div className="flex flex-wrap items-end gap-3">
         {f("put_capital", "Put capital ($)")}{f("put_leverage", "Put leverage (x)")}{f("call_capital", "Call capital ($)")}{f("call_leverage", "Call leverage (x)")}
         <Field label="Capital">
@@ -236,15 +246,20 @@ function JournalA({ d, s, viewer }) {
 }
 
 export default function OptionPicks() {
-  const { data: d, error, reload } = useFetch("/option-picks", 30000);
+  // the viewer's size rides on the request (admin only; the server ignores it for users): ?cap=&lev=, debounced while typing
+  const [site, setSite] = useState(null);
+  const vs = useViewSize("optpicks", site);
+  const want = useDebounced(vs.ready && vs.size.cap > 0 && vs.size.lev > 0 ? `?cap=${vs.size.cap}&lev=${vs.size.lev}` : "", 400);
+  const { data: d, error, reload } = useFetch(`/option-picks${want}`, 30000);
   const [tab, setTab] = useState("A");   // A · 1 Jan 2024 → today first (owner, 28 Nov 2026)
   useEffect(() => { document.title = "Option Picks"; }, []);
+  useEffect(() => { if (d?.sizing && d.is_admin) setSite((x) => (x && x.cap === d.sizing.put_capital && x.lev === d.sizing.put_leverage ? x : { cap: d.sizing.put_capital, lev: d.sizing.put_leverage })); }, [d]);
   if (error && !d) return <Note tone="red">Could not load Option Picks: {String(error)}</Note>;
   if (!d) return <div className="text-sm text-slate-400">Loading Option Picks…</div>;
   const btn = (on) => `rounded px-3 py-1.5 text-xs font-semibold ${on ? "bg-amber-500 text-slate-950" : "border border-line text-slate-300 hover:text-white"}`;
   const s = d.strategies[0];
   const viewer = !d.is_admin;   // users see trades and results only (the server also removes the rest from their data)
-  const z = d.sizing || {};
+  const z = d.view_sizing || d.sizing || {};
   const same = z.put_capital === z.call_capital && z.put_leverage === z.call_leverage;
   const sub = viewer ? "Backtest journal, net after fees" : `Pick 5: short ATM BTC straddle at 17:00 IST on Delta Exchange India (expiry 17:30 IST) · ${same
     ? `$${n(z.put_capital, 0)} × ${z.put_leverage}x per leg (put + call), about $${n(z.put_capital * z.put_leverage, 0)} of BTC per leg` : d.size_label}${d.compounded ? " · compounded" : " · fixed capital"} · paper`;
@@ -253,6 +268,7 @@ export default function OptionPicks() {
       <PageHead title="Option Picks" sub={sub} />
       {!viewer && <Note>This page is paper only: no orders are sent and no alerts. The same rules run as the <Link to="/straddle-bot?bot=op" className="text-amber-300 underline">Option Picks bot</Link> (paper by default; real orders only after its Live checklist and only when you switch them on).</Note>}
       {d.error && <Note tone="red">{viewer ? "The latest update is delayed. It retries automatically." : `Last update failed: ${d.error}`}</Note>}
+      {d.is_admin && <ViewSizeBar vs={vs} rule={OPT_RULE} testid="opt-view" />}
       {d.is_admin && <Sizing d={d} reload={reload} />}
       {!viewer && (
         <div className="flex flex-wrap gap-2">

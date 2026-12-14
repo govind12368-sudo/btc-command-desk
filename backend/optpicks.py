@@ -737,20 +737,39 @@ class Engine:
 ENGINE = Engine()
 
 
+def priced(raw, sizing, period_to, keys=ORDER):
+    """The backtest journals at one size: every trade priced from its stored facts, with the tables, real-data rows and curve."""
+    rows = {k: price_seq(k, [r for r in raw.get(k, []) if not r.get("skip")], sizing) for k in keys}     # days the skip rules reject are not trades
+    per = {}
+    for k in keys:
+        cap = capital_for(k, sizing)
+        per[k] = {**tables(rows[k], cap, compounding(sizing)), "trades": sorted(rows[k], key=lambda r: r["entry_ist"], reverse=True),
+                  "realdata": realdata_rows(k, rows[k], sizing, history().get("from", "2024-01-01"), period_to), "curve": curve(rows[k])}
+    return rows, per
+
+
 async def compute():
     sizing = await get_sizing()
     raw = await backtest_rows()
     STATE["skips"] = {(k, r["day"]): r["skip"] for k in ORDER for r in raw.get(k, []) if r.get("skip")}
-    rows = {k: price_seq(k, [r for r in raw.get(k, []) if not r.get("skip")], sizing) for k in ORDER}     # days the skip rules reject are not trades
     days = [doc["_id"] async for doc in db.opt_backtest.find({"_id": {"$gt": HISTORY_TO.isoformat()}}, {"_id": 1})]
     period_to = max(days + [HISTORY_TO.isoformat()])           # the last expiry checked (history file, then the server's own days)
-    per = {}
-    for k in ORDER:
-        cap = capital_for(k, sizing)
-        per[k] = {**tables(rows[k], cap, compounding(sizing)), "trades": sorted(rows[k], key=lambda r: r["entry_ist"], reverse=True),
-                  "realdata": realdata_rows(k, rows[k], sizing, history().get("from", "2024-01-01"), period_to), "curve": curve(rows[k])}
+    rows, per = priced(raw, sizing, period_to)
+    STATE["raw"], STATE["period_to"] = raw, period_to
     STATE["rows"] = rows
     STATE.update(data={"backtest": per, "sizing": sizing}, computed_at=iso(now_utc()), error=None)
+
+
+def view_sizing(stored, capital=None, leverage=None):
+    """A viewer's own size for one response (owner, 14 Dec 2026): the same capital and leverage on both legs, the stored compounding.
+    Nothing is saved: the site's size (users' page, Fund Manager, reports) stays as the admin set it. None when out of range."""
+    try:
+        cap, lev = float(capital), float(leverage)
+    except (TypeError, ValueError):
+        return None
+    if not (0 < cap <= SIZING_LIMITS["put_capital"][1] and SIZING_LIMITS["put_leverage"][0] <= lev <= SIZING_LIMITS["put_leverage"][1]):
+        return None
+    return {**stored, "put_capital": cap, "call_capital": cap, "put_leverage": lev, "call_leverage": lev}
 
 
 async def loop():
@@ -793,9 +812,13 @@ def _strat_view(k, sizing):
             "recommended_active": k == RECOMMENDED["key"] and compounding(sizing) == RECOMMENDED["compound"]}
 
 
-async def dashboard():
+async def dashboard(view=None):
+    """The page. `view` = a viewer's own sizing for this response only (view_sizing); the stored sizing is returned as `sizing`."""
     data = STATE.get("data") or {}
-    sizing = STATE.get("sizing") or dict(SIZING_DEFAULT)
+    stored = STATE.get("sizing") or dict(SIZING_DEFAULT)
+    sizing = view or stored
+    if view and STATE.get("raw") is not None:
+        data = {**data, "backtest": priced(STATE["raw"], view, STATE.get("period_to") or HISTORY_TO.isoformat(), ENABLED)[1]}
     raw_live = [{k: v for k, v in x.items() if k != "_id"} | {"id": x["_id"]} async for x in db.opt_live.find({"key": {"$in": ENABLED}}).sort("created", -1).limit(400)]
     live = []
     for k in ENABLED:            # paper trades priced in entry order: compounded sizing grows from the equity after each closed trade
@@ -828,8 +851,9 @@ async def dashboard():
             "strategies": [_strat_view(k, sizing) for k in ENABLED], "enabled": ENABLED,
             "backtest": {k: ({**bt[k], "trades": bt[k]["trades"][:100], "trades_total": len(bt[k]["trades"])} if bt.get(k) else None) for k in ENABLED},
             "history_to": HISTORY_TO.isoformat(), "live": live, "live_stats": per_live, "compare": cmp_rows, "next_entry": nxt,
-            "sizing": sizing, "size_label": size_label(sizing), "order_notional": notional, "not_checked": NOT_CHECKED,
-            "compounded": compounding(sizing), "recommended": RECOMMENDED, "rules": rules_text(sizing)}
+            "sizing": stored, "view_sizing": sizing, "viewing_own_size": bool(view), "site_size_label": size_label(stored),
+            "size_label": size_label(sizing), "order_notional": notional, "not_checked": NOT_CHECKED,
+            "compounded": compounding(sizing), "recommended": RECOMMENDED, "rules": rules_text(stored)}
 
 
 def rules_text(sizing):

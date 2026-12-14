@@ -92,3 +92,6 @@ credentials.json
 *.key
 .credentials
 !.env.example
+
+# replay scratch (backend/tools/mtplan_replay.py keeps its progress here)
+backend/mtplan_replay.partial.json

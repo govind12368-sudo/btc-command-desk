@@ -28,6 +28,7 @@ Signals: 5 minutes before an entry whose market type already matches (strikes fi
 to the admin (email by the site's alert switches, and push to admin devices).
 """
 import asyncio
+import json
 import logging
 import math
 from datetime import date, datetime, timedelta, timezone
@@ -820,7 +821,10 @@ def _view(d):
         out.update(wings=wl, wing_notes=d.get("wing_notes") or [], wing_cost=r.get("wing_cost_usd"), wing_value=r.get("wing_value_usd"))
         out.update(legs=legs, credit=r.get("credit_usd"), credit_per_btc=_r(r.get("credit")), take_at_per_btc=_r(r.get("take_at")), cost_now_per_btc=_r(r.get("cost_now")),
                    pnl_now=r.get("pnl_now"), checked_ist=_ist(r["t_now"], "%H:%M") if r.get("t_now") else None, exit=r.get("exit"),
-                   exit_ist=_ist(r["exit_ts"]) if r.get("exit_ts") else None, gross=r.get("gross"), costs=r.get("costs"), net=r.get("net"))
+                   exit_ist=_ist(r["exit_ts"]) if r.get("exit_ts") else None, gross=r.get("gross"), costs=r.get("costs"), net=r.get("net"),
+                   # per 1 BTC per leg, so the page can show the trade at any capital and leverage (owner, 14 Dec 2026)
+                   nlegs=len(d["legs"]), gross_btc=_r(r.get("gross_btc"), 4), costs_btc=_r(r.get("costs_btc"), 4), net_btc=_r(r.get("net_btc"), 4),
+                   pnl_now_btc=_r(r.get("pnl_now_btc"), 4), wing_cost_btc=_r(r.get("wing_cost"), 4), wing_value_btc=_r(r.get("wing_value"), 4))
         q = d.get("qty") or 0
         if d.get("market_entry") and q and r.get("credit"):
             cr = sum(m["bid"] for m in d["market_entry"])
@@ -830,11 +834,41 @@ def _view(d):
                 fees = sum(fee1(m["bid"], d["spot"], {"taker": l[3], "cap": l[4]}, day) + fee1(x["ask"], d["spot"], {"taker": l[3], "cap": l[4]}, day)
                            for l, m, x in zip(d["legs"], d["market_entry"], d["market_exit"]))
                 out["market_net"] = round((cr - sum(x["ask"] for x in d["market_exit"]) - fees) * q, 2)
+                out["market_net_btc"] = round(cr - sum(x["ask"] for x in d["market_exit"]) - fees, 4)
     return out
 
 
-def _r(x):
-    return round(x, 2) if isinstance(x, (int, float)) else x
+def _r(x, d=2):
+    return round(x, d) if isinstance(x, (int, float)) else x
+
+
+_BT = {"at": 0, "v": None}
+
+
+def backtest_data(path=None):
+    """The replayed backtest (tools/mtplan_replay.py -> mtplan_history.json), per 1 BTC per leg, for the page to size at any capital and
+    leverage. Cached; re-read when the file changes."""
+    import os
+    path = path or os.path.join(os.path.dirname(os.path.abspath(__file__)), "mtplan_history.json")
+    try:
+        mt = os.path.getmtime(path)
+    except OSError:
+        return None
+    if _BT["v"] is None or _BT["at"] != mt:
+        with open(path) as f:
+            h = json.load(f)
+        rows = []
+        for t in h.get("trades", []):
+            rows.append({"day": t["day"], "slot": t["slot"], "market": t.get("market"), "chg30": t.get("chg30"), "spot": t.get("spot"), "nlegs": len(t["legs"]),
+                         "entry_ist": t.get("entry_ist"), "exit": t.get("exit"), "exit_ist": t.get("exit_ist"), "strikes": [l[1] for l in t["legs"]],
+                         "marks": [l[3] for l in t["legs"]], "exits": [l[5] for l in t["legs"]], "credit": t.get("credit"), "fees": round(t.get("fees_in", 0) + t.get("fees_out", 0), 4),
+                         "wings": [{"strike": w[1], "type": w[2], "share": w[3], "mark": w[4], "exit": w[5]} for w in t.get("wings", [])], "wing_cost": t.get("wing_cost"), "wing_value": t.get("wing_value"),
+                         "gross_btc": t.get("gross_btc"), "costs_btc": t.get("costs_btc"), "net_btc": t.get("net_btc"), "sign": t.get("sign")})
+        days = h.get("days", [])
+        _BT["v"] = {"about": h.get("about"), "from": h.get("from"), "to": h.get("to"), "trades": rows, "no_trade": sum(1 for d in days if d.get("status") == "no trade"),
+                    "skipped": [{"day": d["day"], "slot": d["slot"], "why": d.get("why")} for d in days if d.get("status") in ("skipped", "error")]}
+        _BT["at"] = mt
+    return _BT["v"]
 
 
 def next_slots(now, n=4):
@@ -866,7 +900,7 @@ async def dashboard():
         cum += v.get("net") or 0.0
         cum_m += v.get("market_net") or 0.0
         journal.append({k: v.get(k) for k in ("id", "expiry", "slot", "label", "market", "chg30", "spot", "qty", "credit", "exit", "exit_ist", "gross", "costs", "net", "market_net", "seen_live", "entry_ist", "sign",
-                                               "wings", "wing_cost", "wing_value")}
+                                               "wings", "wing_cost", "wing_value", "nlegs", "credit_per_btc", "gross_btc", "costs_btc", "net_btc", "market_net_btc", "wing_cost_btc", "wing_value_btc")}
                        | {"strikes": [l["strike"] for l in v["legs"]], "cumulative": round(cum, 2)})
     nets = [j["net"] for j in journal if j["net"] is not None]
     by = {}
@@ -947,7 +981,8 @@ async def ticket(now, cfg, docs, nxt):
         te = entry_ts(day, slot)
         return {"state": "open", "slot": slot, "label": SLOTS[slot]["label"], "needs": SLOTS[slot]["market"], "market_now": mn.get("market"), "chg30": od.get("chg30"), "btc": mn.get("btc"),
                 "entry_ist": _ist(te), "expiry_label": f"{_ist(expiry_ts(day), '%a %-d %b')} 17:30 IST", "close_ist": _ist(close_ts(day)), "seconds_to_close": round(close_ts(day) - now_ts),
-                "lines": lines, "credit_usd": r.get("credit_usd"), "wing_cost_usd": r.get("wing_cost_usd"), "pnl_now": r.get("pnl_now"), "qty": q, "nlegs": len(od["legs"]),
+                "lines": lines, "credit_usd": r.get("credit_usd"), "wing_cost_usd": r.get("wing_cost_usd"), "pnl_now": r.get("pnl_now"), "pnl_now_btc": _r(r.get("pnl_now_btc"), 4), "qty": q, "nlegs": len(od["legs"]),
+                "size_price": od.get("spot"),
                 "target_text": (f"Buy back both sold legs when together they cost ${r['take_at']:,.1f} per BTC or less (now ${r.get('cost_now', 0):,.1f})" if r.get("take_at") else _target_text(slot, [])),
                 "exit_text": exit_text, "stop_text": stop_text, "sign": entry_sign(od)}
     if not nxt:

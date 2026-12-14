@@ -119,7 +119,7 @@ def test_server_refuses_hidden_pages_to_users_and_sends_them_the_reduced_view(mo
     async def elite_dash(journals=True):
         return json.loads(json.dumps(elite_full if journals else {"name": "Elite 4 Edge", "live": elite_full["live"]}))
 
-    async def opt_dash():
+    async def opt_dash(view=None):
         return json.loads(json.dumps(opt_full))
 
     async def fund_dash(is_admin=False):
