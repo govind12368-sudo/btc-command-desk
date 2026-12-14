@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Pull the latest code and start it. Data in MongoDB is kept.
-#   update.sh /tmp/vantage-images.tar.gz   images built by GitHub (deploy.yml): load them and start, no build on this server
+#   update.sh /tmp/vantage-images.tar.gz   images built by GitHub CI (auto-update.sh downloads them): load and start, no build on this server
 #   update.sh                              the old way: build the images here (fresh installs, or when GitHub's bundle is absent)
 # Owner, 14 Dec 2026: the server has 1.87 GB of memory and the frontend build needs more, so every build here pushed the site
 # into swap; GitHub's build machine now compiles both images and sends them over, and this script only loads and starts them.

@@ -7,6 +7,9 @@ on:
 permissions:
   contents: read
 
+# Owner, 14 Dec 2026: after the tests pass, the two Docker images are built here and published as the rolling release
+# "images-latest"; the server's deploy/auto-update.sh downloads that file and only loads and starts it (no build on the server,
+# whose 1.87 GB cannot build the frontend without swapping).
 jobs:
   backend:
     runs-on: ubuntu-latest
@@ -58,3 +61,28 @@ jobs:
           echo "installer OK"
       - if: always()
         run: sudo docker compose logs --tail 60 backend web || true
+
+  images:
+    # Build the images on GitHub's machine and publish them for the server (push to main only).
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [backend, frontend]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the two images
+        run: |
+          docker build -t vantage-btc-backend:latest -f backend/Dockerfile .
+          docker build -t vantage-btc-web:latest --build-arg REACT_APP_NAME="My BTC Partner" -f frontend/Dockerfile .
+          docker save vantage-btc-backend:latest vantage-btc-web:latest | gzip -1 > vantage-images.tar.gz
+          printf '{"sha": "%s", "built_at": "%s", "sha256": "%s", "bytes": %s}\n' "$GITHUB_SHA" "$(date -u +%FT%TZ)" "$(sha256sum vantage-images.tar.gz | cut -d' ' -f1)" "$(stat -c %s vantage-images.tar.gz)" > images-latest.json
+          cat images-latest.json
+      - name: Publish as the rolling release "images-latest"
+        run: |
+          gh release view images-latest --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create images-latest --repo "$GITHUB_REPOSITORY" --prerelease --title "Built images (rolling)" \
+              --notes "Docker images built by CI for the latest main commit; deploy/auto-update.sh on the server downloads and loads them. Replaced on every push."
+          gh release upload images-latest vantage-images.tar.gz images-latest.json --repo "$GITHUB_REPOSITORY" --clobber

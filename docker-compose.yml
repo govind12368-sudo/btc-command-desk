@@ -18,7 +18,7 @@ services:
     logging: { driver: json-file, options: { max-size: "10m", max-file: "3" } }
 
   backend:
-    image: vantage-btc-backend:latest      # built by GitHub (deploy.yml) and loaded here; `--build` still builds it locally
+    image: vantage-btc-backend:latest      # built by GitHub CI (release images-latest) and loaded here; `--build` still builds it locally
     build: { context: ., dockerfile: backend/Dockerfile }
     restart: unless-stopped
     env_file: .env
@@ -30,7 +30,7 @@ services:
     logging: { driver: json-file, options: { max-size: "10m", max-file: "5" } }
 
   web:
-    image: vantage-btc-web:latest          # built by GitHub (deploy.yml) and loaded here; `--build` still builds it locally
+    image: vantage-btc-web:latest          # built by GitHub CI (release images-latest) and loaded here; `--build` still builds it locally
     build:
       context: .
       dockerfile: frontend/Dockerfile
