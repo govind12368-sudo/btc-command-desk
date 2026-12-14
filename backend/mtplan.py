@@ -887,7 +887,8 @@ def next_slots(now, n=4):
     return out[:n]
 
 
-async def dashboard():
+async def dashboard(light=False):
+    """`light` (the home page): no signal / next-sign / ticket option-chain look-ups, only what is in the database."""
     now = datetime.now(IST)
     cfg = await settings()
     docs = [d async for d in db[COLL].find({}).sort("_id", -1).limit(1500)]
@@ -922,8 +923,8 @@ async def dashboard():
         action = {"kind": "open", "slot": sl0, "label": SLOTS[sl0]["label"], "entry_ist": _ist(entry_ts(day0, sl0)), "market": d0.get("market"), "chg30": d0.get("chg30"), "legs": legs,
                   "credit_per_btc": _r(r0.get("credit")), "credit_usd": r0.get("credit_usd"), "pnl_now": r0.get("pnl_now"), "cost_now_per_btc": _r(r0.get("cost_now")),
                   "wing_cost_usd": r0.get("wing_cost_usd"), "wing_text": " · ".join(d0.get("wing_notes") or []) or None,
-                  "sign_entry": entry_sign(d0), "sign_now": await _live_sign(d0), **_texts(sl0, r0.get("take_at"))}
-    elif nxt and cfg["enabled"]:
+                  "sign_entry": entry_sign(d0), "sign_now": None if light else await _live_sign(d0), **_texts(sl0, r0.get("take_at"))}
+    elif nxt and cfg["enabled"] and not light:
         dN, sN, teN = nxt[0]
         if teN - SIGNAL_AHEAD <= now.timestamp() < teN + 300:
             mn = await market_now()
@@ -932,7 +933,7 @@ async def dashboard():
                 action = {"kind": "signal", "slot": sN, "label": SLOTS[sN]["label"], "entry_ist": _ist(teN), "check_ist": _ist(teN - 60, "%H:%M"), "market": mn["market"], "chg30": mn["chg30"],
                           "sign": _signal_sign(dN, sN, mn["market"], sig, mn["btc"], now.timestamp()), **sig}
     next_sign = None
-    if nxt and not open_ and nxt[0][2] - now.timestamp() <= 16 * 3600:
+    if nxt and not open_ and not light and nxt[0][2] - now.timestamp() <= 16 * 3600:
         dN, sN, teN = nxt[0]
         try:
             mn = await market_now()
@@ -951,7 +952,7 @@ async def dashboard():
             "summary": {"trades": len(nets), "wins": sum(1 for x in nets if x > 0), "losses": sum(1 for x in nets if x <= 0), "net": round(sum(nets), 2),
                         "best": max(nets) if nets else None, "worst": min(nets) if nets else None, "market_net": round(cum_m, 2), "by_market": by},
             "journal": list(reversed(journal)), "events": events, "backtest": BACKTEST, "rules": RULES, "playbook": PLAYBOOK, "next_sign": next_sign, "bands": bands_table(),
-            "ticket": await ticket(now, cfg, docs, nxt)}
+            "ticket": None if light else await ticket(now, cfg, docs, nxt)}
 
 
 def _target_text(slot, sold_px):

@@ -1148,6 +1148,15 @@ async def lot_calculator_live(strategy: str = "picks", slot: str = "up", wing_pc
         return {"ok": False, "strategy": strategy, "note": "Delta did not answer just now. Type the prices in, or try again."}
 
 
+@api.get("/home")
+async def home_get(u=Depends(current_user)):
+    """The home page (owner, 14 Dec 2026): BTC now and every strategy's status, from the strategies' own modules. Users get only the
+    strategies their account can see, with the figures their pages show; nothing here trades."""
+    import home
+    hidden = frozenset() if viewer.is_admin(u) else await viewer.hidden_for_users()
+    return await home.summary(viewer.is_admin(u), hidden)
+
+
 @api.get("/combined")
 async def combined_get(u=Depends(admin_user)):
     """Three strategies together (admin only): Option Picks + Market-Type Plan + Saturday SL 2x on one account, per 1 BTC per leg,
@@ -1951,9 +1960,10 @@ async def startup():
     except Exception:
         logging.getLogger("alerts").exception("could not load alert channel settings")
     for coro in (workbook_archive.ensure_loaded(), recovery.scheduler_loop(), engine.compute_loop(), engine.slow_loop(), recovery.recovery_loop(), delta_loop(),
-                 daily_summary.scheduler_loop(), maintenance_loop(), plan_a.loop(), regime.loop(), flush.loop(), runs.loop(), trio.loop(), elite.loop(), sysmon.loop(), optpicks.loop(), satpaper.loop(), mtplan.loop(), stream.pulse_loop(), broker_keys.loop(), fundmgr.loop(), straddle.watchdog(), autotrade.loop(), daytype.loop(), scanner.loop(lambda: engine.STATE), intel.start()):
+                 daily_summary.scheduler_loop(), maintenance_loop(), plan_a.loop(), regime.loop(), flush.loop(), runs.loop(), trio.loop(), elite.loop(), sysmon.loop(), optpicks.loop(), satpaper.loop(), mtplan.loop(), stream.pulse_loop(), broker_keys.loop(), fundmgr.loop(), straddle.watchdog(), autotrade.loop(), daytype.loop(), scanner.loop(lambda: engine.STATE)):
         # regime.loop() stays: it writes the per-signal features (regime_feat) that Flush Short v3 needs for every new scalp signal.
         # observer.loop() no longer runs (owner, 14 Dec 2026): its page is retired; the route computes on demand.
+        # intel.start() no longer runs (owner, 14 Dec 2026, server load): Market Intelligence is retired; ~19 workers and 2 websockets off.
         asyncio.create_task(coro)
     straddle.start(asyncio.get_running_loop())   # the straddle bot has its own thread, event loop and database connection
 

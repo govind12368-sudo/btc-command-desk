@@ -1,0 +1,238 @@
+"""The home page (owner, 14 Dec 2026): BTC now and every strategy's status on one screen, built from the strategies' own modules.
+
+Replaces the old dashboard's signal tiles (decision, readiness, pillars, six factor, flow, desk brief), which came from the scalp
+signal engine and Market Intelligence. The engine itself keeps running (Flush Short v3 trades its captures). Users get only the
+strategies their account can see, with the same figures their pages show (viewer.py's rules: no live paper trading for Option
+Picks, no rules anywhere); admins get the paper bots' live status too. Built at most every 20 seconds, nothing here trades."""
+import asyncio
+import logging
+import math
+import time
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
+
+from core import iso, now_utc
+
+log = logging.getLogger("home")
+IST = ZoneInfo("Asia/Kolkata")
+_CACHE = {"admin": (0.0, None), "user": (0.0, None)}
+TTL = 20
+
+
+async def _safe(coro, what):
+    try:
+        return await coro
+    except Exception as e:
+        log.warning("home: %s unavailable: %s", what, e)
+        return None
+
+
+def _r(x, d=2):
+    return round(x, d) if isinstance(x, (int, float)) and math.isfinite(x) else None
+
+
+async def _option_picks(admin):
+    import optpicks as op
+    d = await _safe(op.dashboard(), "option picks")
+    if not d:
+        return None
+    key = op.ENABLED[0]
+    bt = ((d.get("backtest") or {}).get(key) or {}).get("stats") or {}
+    card = {"key": "optpicks", "name": "Option Picks", "to": "/option-picks", "kind": "options", "when": "17:00 IST, expiry 17:30 · every day except Saturday",
+            "backtest": {"trades": bt.get("trades"), "win_rate": bt.get("win_rate"), "net": bt.get("net"), "since": "1 Jan 2024"}}
+    if admin:
+        today = datetime.now(IST).date().isoformat()
+        t = next((x for x in d.get("live") or [] if x.get("key") == key and x.get("day") == today), None)
+        ls = (d.get("live_stats") or {}).get(key) or {}
+        card.update(paper={"trades": ls.get("trades"), "wins": ls.get("wins"), "net": ls.get("net"), "balance": ls.get("final_equity"), "size": d.get("size_label")},
+                    today={"status": t["status"] if t else "not yet", "net": t.get("net") if t else None, "note": (t or {}).get("reason")},
+                    next_entry=(d.get("next_entry") or {}).get(key), bot="paper")
+    return card
+
+
+async def _saturday(admin, name):
+    card = {"key": "saturday", "name": name, "to": "/saturday-sl2x", "kind": "options", "when": "Friday 21:30 IST → Saturday 17:30"}
+    import satfly
+    o = await asyncio.to_thread(satfly.overview)
+    st = (o or {}).get("stats") or {}
+    card["backtest"] = {"trades": st.get("trades"), "win_rate": st.get("win_rate"), "net": st.get("net"), "since": o.get("first_day")}
+    if admin:
+        import satpaper
+        d = await _safe(satpaper.dashboard(), "saturday paper")
+        if d:
+            c, s = d.get("current") or {}, d.get("summary") or {}
+            card.update(paper={"trades": s.get("trades"), "wins": s.get("wins"), "net": s.get("net"), "size": f"${d['settings']['capital']:,.0f} × {d['settings']['leverage']:g}x" if d.get("settings") else None},
+                        today={"status": c.get("status") or "not yet", "net": c.get("net") if c.get("status") == "closed" else c.get("pnl_now"), "note": c.get("why"), "expiry": c.get("expiry")},
+                        next_entry=d.get("next_entry"), bot="paper" if (d.get("settings") or {}).get("enabled", True) else "paused")
+    return card
+
+
+async def _market_plan():
+    import mtplan as mp
+    d = await _safe(mp.dashboard(light=True), "market-type plan")
+    if not d:
+        return None
+    s, m, nxt = d.get("summary") or {}, d.get("market_now") or {}, (d.get("next") or [None])[0]
+    open_ = d.get("open") or []
+    today = next((t for t in d.get("today") or [] if t.get("legs")), None)
+    status = "open" if open_ else (today or {}).get("status") or "not yet"
+    cur = open_[0] if open_ else today
+    bt = _plan_backtest((d.get("settings") or {}).get("capital") or 4000.0, (d.get("settings") or {}).get("leverage") or 10.0)
+    return {"key": "mtplan", "name": "Market-Type Plan", "to": "/market-plan", "kind": "options", "when": "Up 10:30 · Range 12:30 · Down 23:30 the evening before", "backtest": bt,
+            "paper": {"trades": s.get("trades"), "wins": s.get("wins"), "net": s.get("net"), "size": f"${d['settings']['capital']:,.0f} × {d['settings']['leverage']:g}x" if d.get("settings") else None},
+            "today": {"status": status, "net": (cur or {}).get("net") if cur and cur.get("status") == "closed" else (cur or {}).get("pnl_now"), "note": (cur or {}).get("why") or ((cur or {}).get("label") if cur else None)},
+            "next_entry": f"{nxt['label']} · {nxt['entry_ist']}" if nxt else None, "market": {"type": m.get("market"), "chg30": m.get("chg30"), "btc": m.get("btc")},
+            "bot": "paper" if (d.get("settings") or {}).get("enabled", True) else "paused"}
+
+
+def _plan_backtest(cap, lev):
+    """The replayed Market-Type Plan backtest at the bot's own size (per-BTC rows x the site's lot rule)."""
+    import mtplan as mp
+    try:
+        bt = mp.backtest_data()
+    except Exception:
+        return None
+    rows = (bt or {}).get("trades") or []
+    if not rows:
+        return None
+    net = sum(r["net_btc"] * (math.floor(cap * lev / (r.get("nlegs") or 1) / r["spot"] / 0.001 + 1e-9) * 0.001) for r in rows)
+    wins = sum(1 for r in rows if r["net_btc"] > 0)
+    return {"trades": len(rows), "win_rate": wins / len(rows), "net": round(net, 2), "since": bt.get("from"), "size": f"${cap:,.0f} × {lev:g}x"}
+
+
+async def _elite(admin):
+    import elite
+    d = await _safe(elite.dashboard(journals=True), "elite")
+    if not d:
+        return None
+    a = ((d.get("A") or {}).get("stats") or {})
+    card = {"key": "elite", "name": "Elite 4 Edge", "to": "/elite-4-edge", "kind": "futures", "when": "4 futures rules on completed candles · one trade at a time",
+            "backtest": {"trades": a.get("trades"), "win_rate": a.get("win_rate"), "net": a.get("net"), "since": "1 Jan 2023"}}
+    if admin:
+        lv = d.get("live") or {}
+        ps, ot = lv.get("paper_stats") or {}, lv.get("open_trade")
+        card.update(paper={"trades": ps.get("trades"), "wins": ps.get("wins"), "net": ps.get("net"), "balance": lv.get("paper_balance"), "size": f"${elite.NOTIONAL:,.0f} at {elite.LEVERAGE:g}x"},
+                    today={"status": "open" if ot else "no open trade", "net": (lv.get("book") or {}).get("unrealized") if ot else None,
+                           "note": f"{ot.get('wb')} {ot.get('side')} at {ot.get('entry')}" if ot else None},
+                    bot=(lv.get("mode") or "PAPER").lower())
+    return card
+
+
+async def _flush(admin):
+    import flush
+    d = (flush.STATE or {}).get("data") or {}
+    if not d:
+        return None
+    al, lv, mn = d.get("all") or {}, d.get("live") or {}, d.get("market_now") or {}
+    opens = [r for r in d.get("rows") or [] if r.get("status") == "OPEN"]
+    card = {"key": "flush", "name": "Flush Short", "to": "/flush-short", "kind": "futures", "when": "SHORT breakdowns only while BTC is down more than 5% over 30 days",
+            "backtest": {"trades": al.get("closed"), "win_rate": (al.get("targets") or 0) / al["closed"] if al.get("closed") else None, "net": al.get("net"), "since": "3 Nov 2026"},
+            "market": {"active": bool(mn.get("active"))}}
+    if admin:
+        card.update(paper={"trades": lv.get("closed"), "wins": lv.get("targets"), "net": lv.get("net"), "size": None},
+                    today={"status": "open" if opens else ("watching" if mn.get("active") else "waiting: BTC not down 5% over 30 days"), "net": opens[0].get("net") if opens else None,
+                           "note": f"{opens[0].get('trade_side')} at {opens[0].get('entry')}" if opens else None}, bot="paper")
+    return card
+
+
+def _runs_card(mod, key, name, to, when):
+    d = (mod.STATE or {}).get("data") or {}
+    if not d:
+        return None
+    tot = d.get("totals") or {}
+    live, full = tot.get("live") or {}, tot.get("full") or {}
+    opens = [p for p in d.get("positions") or [] if p.get("status") == "OPEN"]
+    return {"key": key, "name": name, "to": to, "kind": "futures", "when": when,
+            "backtest": {"trades": full.get("closed"), "win_rate": full.get("win_rate"), "net": full.get("net"), "since": str((d.get("backtest") or {}).get("from_ist") or "")[:10] or None},
+            "paper": {"trades": live.get("closed"), "wins": live.get("wins"), "net": live.get("net"), "size": "$10,000 a position"},
+            "today": {"status": "open" if opens else "no open position", "net": opens[0].get("net") if opens else None, "note": f"{opens[0].get('side')} at {opens[0].get('entry')}" if opens else None}, "bot": "paper"}
+
+
+async def _combined():
+    import combined3 as c3
+    o = c3.overview()
+    rows = o.get("rows") or []
+    if not rows:
+        return None
+    lev = {"Option Picks": 25.0, "Market-Type Plan": 10.0, "Saturday SL 2x": 10.0}
+    net = 0.0
+    for r in rows:
+        div = 1 if r["s"] == "Saturday SL 2x" else (r.get("div") or 1)
+        q = math.floor(5000.0 * lev[r["s"]] / div / r["price"] / 0.001 + 1e-9) * 0.001
+        net += r["net_btc"] * q
+    wins = sum(1 for r in rows if r["net_btc"] > 0)
+    return {"key": "combined", "name": "3 Strategies Together", "to": "/combined", "kind": "options", "when": "Option Picks + Market-Type Plan + Saturday SL 2x on one account",
+            "backtest": {"trades": len(rows), "win_rate": wins / len(rows), "net": round(net, 2), "since": o.get("from"), "size": "$5,000 · 25x / 10x / 10x · fixed"}}
+
+
+def _today_plan(cards, admin):
+    """The day's timetable in IST: what each strategy does today and its status."""
+    now = datetime.now(IST)
+    wd = now.strftime("%A")
+    by = {c["key"]: c for c in cards if c}
+    rows = []
+    if "mtplan" in by:
+        m = by["mtplan"]
+        rows.append({"time": "10:30 / 12:30 / 23:30", "what": "Market-Type Plan · " + (f"{m['market']['type']} market" if m.get("market", {}).get("type") else "market type pending"),
+                     "status": m["today"]["status"], "next": m.get("next_entry"), "to": "/market-plan"})
+    if "optpicks" in by:
+        o = by["optpicks"]
+        rows.append({"time": "17:00 → 17:30", "what": "Option Picks · ATM straddle" + (" · skipped on Saturday" if wd == "Saturday" else ""),
+                     "status": "skip (Saturday)" if wd == "Saturday" else (o.get("today") or {}).get("status", "—"), "next": o.get("next_entry"), "to": "/option-picks"})
+    if "saturday" in by:
+        s = by["saturday"]
+        rows.append({"time": "Fri 21:30 → Sat 17:30", "what": f"{s['name']} · iron fly", "status": (s.get("today") or {}).get("status", "—") if admin else "—", "next": s.get("next_entry"), "to": "/saturday-sl2x"})
+    for k in ("elite", "flush", "runs", "trio"):
+        if k in by:
+            c = by[k]
+            rows.append({"time": "all day", "what": f"{c['name']} · futures, on completed candles", "status": (c.get("today") or {}).get("status", "—"), "next": None, "to": c["to"]})
+    return {"weekday": wd, "date": now.strftime("%a %-d %b %Y"), "rows": rows}
+
+
+async def summary(admin, hidden=frozenset()):
+    """One payload for the home page. `hidden` = pages hidden for users (viewer.hidden_for_users)."""
+    k = "admin" if admin else "user"
+    at, val = _CACHE[k]
+    if val and time.time() - at < TTL:
+        return val
+    import engine
+    import daytype
+    import mtplan as mp
+    import runs
+    import trio
+    allowed = lambda path: admin or path not in hidden
+    tasks = {}
+    if allowed("/option-picks"):
+        tasks["optpicks"] = _option_picks(admin)
+    if allowed("/saturday-sl2x"):
+        tasks["saturday"] = _saturday(admin, "Saturday SL 2x" if admin else "Saturday Pick")
+    if admin:
+        tasks["mtplan"] = _market_plan()
+        tasks["combined"] = _combined()
+    if allowed("/elite-4-edge"):
+        tasks["elite"] = _elite(admin)
+    if allowed("/flush-short"):
+        tasks["flush"] = _flush(admin)
+    results = dict(zip(tasks.keys(), await asyncio.gather(*tasks.values(), return_exceptions=True)))
+    cards = []
+    for key in ("mtplan", "optpicks", "saturday", "combined", "elite", "flush"):
+        c = results.get(key)
+        if isinstance(c, Exception):
+            log.warning("home card %s failed: %s", key, c)
+        elif c:
+            cards.append(c)
+    if allowed("/candle-runs"):
+        c = _runs_card(runs, "runs", "Candle Runs", "/candle-runs", "5 paper strategies from the owner's workbook · one $10,000 position per entry time")
+        if c: cards.append(c)
+    if allowed("/delta-top3"):
+        c = _runs_card(trio, "trio", "Delta Top 3", "/delta-top3", "3 paper strategies from the Top20 sheet")
+        if c: cards.append(c)
+    st = engine.STATE or {}
+    mkt = await _safe(mp.market_now(), "market now") or {}
+    dt = daytype.public() if admin else None
+    out = {"at": iso(now_utc()), "ist": datetime.now(IST).strftime("%a %-d %b %H:%M"), "paper_only": True,
+           "market": {"quote": engine.quote(), "mtf": st.get("mtf"), "computed_at": st.get("computed_at"), "type": mkt.get("market"), "chg30": _r(mkt.get("chg30"), 4), "btc": mkt.get("btc"),
+                      "btc_30d": mkt.get("btc_30d"), "day_type": {k2: dt.get(k2) for k2 in ("type", "label", "updated")} if dt else None},
+           "today": _today_plan(cards, admin), "cards": cards, "viewer": not admin}
+    _CACHE[k] = (time.time(), out)
+    return out

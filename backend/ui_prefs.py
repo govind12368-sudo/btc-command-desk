@@ -16,7 +16,7 @@ PAGES = ["/", "/market", "/scalping", "/swing", "/pillars", "/scanner", "/intel"
 LOCKED = {"/"}
 # Off the menu for everyone (owner, 28 Nov 2026): pages on the scalp signals and the Plan A / Day-type switch. Users cannot open
 # them or get their data; admins keep the routes. Same list as frontend/src/lib/retired.js. Nothing else changes.
-RETIRED = ["/scalping", "/swing", "/pillars", "/validation", "/plan-a", "/observer", "/journal", "/regime"]
+RETIRED = ["/scalping", "/swing", "/pillars", "/validation", "/plan-a", "/observer", "/journal", "/regime", "/intel"]       # /intel: owner, 14 Dec 2026 (server load)
 
 
 def clean(pages):
