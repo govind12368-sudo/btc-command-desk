@@ -902,7 +902,7 @@ async def dashboard(light=False):
         cum_m += v.get("market_net") or 0.0
         journal.append({k: v.get(k) for k in ("id", "expiry", "slot", "label", "market", "chg30", "spot", "qty", "credit", "exit", "exit_ist", "gross", "costs", "net", "market_net", "seen_live", "entry_ist", "sign",
                                                "wings", "wing_cost", "wing_value", "nlegs", "credit_per_btc", "gross_btc", "costs_btc", "net_btc", "market_net_btc", "wing_cost_btc", "wing_value_btc")}
-                       | {"strikes": [l["strike"] for l in v["legs"]], "cumulative": round(cum, 2)})
+                       | {"strikes": [l["strike"] for l in v["legs"]], "legs": [{k: l.get(k) for k in ("strike", "type", "fill", "exit")} for l in v["legs"]], "cumulative": round(cum, 2)})
     nets = [j["net"] for j in journal if j["net"] is not None]
     by = {}
     for j in journal:
