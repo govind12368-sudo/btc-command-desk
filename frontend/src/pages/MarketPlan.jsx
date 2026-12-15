@@ -303,6 +303,10 @@ export default function MarketPlan() {
   // the paper journal at the viewer's size (per-BTC figures x lots at that size); 'as traded' keeps what the bot really did
   const P = sizeRows([...d.journal].reverse().map((j) => ({ ...j, day: j.expiry })), (r, c) => mtQty(r, c, vs.size.lev), vs.size.cap);
   const atSize = new Map(P.rows.map((r) => [r.id, r]));
+  // the open trade(s) at the view size: lots from the entry price, P&L now from the per-BTC figure (marks, entry fees paid)
+  const openRows = (d.open || []).map((o) => { const q = mtQty({ nlegs: o.nlegs, spot: o.spot }, vs.size.cap, vs.size.lev); return { ...o, my_qty: q, my_pnl: o.pnl_now_btc != null ? o.pnl_now_btc * q : null, my_credit: o.credit_per_btc != null ? o.credit_per_btc * q : null }; });
+  const openPnl = openRows.reduce((a, o) => a + (o.my_pnl || 0), 0);
+  const asTraded = { gross: d.journal.reduce((a, j) => a + (j.gross || 0), 0), costs: d.journal.reduce((a, j) => a + (j.costs || 0), 0) };
   return (
     <div className="space-y-3" data-testid="market-plan">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -317,12 +321,19 @@ export default function MarketPlan() {
       <Ticket tk={tk} cap={vs.cap} lev={vs.lev} />
       <div className="grid gap-3 md:grid-cols-2">
         <TodayCard d={d} />
-        <Card title="Paper results at your size" testid="mp-results" sub={`$${n(vs.size.cap, 0)} × ${n(vs.size.lev, 0)}x`}>
-          <div className={`font-mono text-[22px] font-bold ${tone(P.net)}`}>{signedUsd(P.net)}</div>
-          <div className="text-[12px] text-slate-400">{P.trades} closed · {P.wins} won · {P.losses} lost{P.trades ? ` · worst ${signedUsd(P.worst)} · gross ${usd(P.gross)} · costs ${usd(P.costs)}` : ""}</div>
-          <div className="mt-1 text-[11.5px] text-slate-500">As traded by the paper bot: {signedUsd(s.net)} on {s.trades} trades{s.worst != null ? ` (worst ${signedUsd(s.worst)})` : ""}.</div>
-        </Card>
       </div>
+      <Card title="Paper trading at your size" testid="mp-results" sub={`$${n(vs.size.cap, 0)} × ${n(vs.size.lev, 0)}x · paper trades on Delta's live marks, the insurance wing bought with every trade · as traded by the bot: ${signedUsd(s.net)} on ${s.trades} closed (gross ${usd(asTraded.gross)}, costs ${usd(asTraded.costs)}${s.worst != null ? `, worst ${signedUsd(s.worst)}` : ""})`}>
+        <div className="grid grid-cols-2 gap-2 md:grid-cols-4 2xl:grid-cols-8">
+          <Tile label="Trades (closed)" value={n(P.trades, 0)} sub={`${P.wins} won · ${P.losses} lost`} />
+          <Tile label="Win ratio" value={P.trades ? `${n(P.win_rate * 100, 0)}%` : "—"} sub="net after costs > 0" cls="text-teal-300" />
+          <Tile label="Gross P&L" value={signedUsd(P.gross)} sub="before fees, GST and wings" cls={tone(P.gross)} />
+          <Tile label="Costs" value={signedUsd(-P.costs)} sub="Delta fees + 18% GST + the wings" cls="text-slate-300" />
+          <Tile label="Net P&L" value={signedUsd(P.net)} sub={P.trades ? `${signedUsd(P.net / P.trades)} a trade · ${n((P.net / Math.max(vs.size.cap, 1)) * 100, 1)}% of the capital` : ""} cls={tone(P.net)} />
+          <Tile label="Best · worst trade" value={P.trades ? `${signedUsd(P.best, 0)} · ${signedUsd(P.worst, 0)}` : "—"} sub="closed trades" cls={tone(P.worst)} />
+          <Tile label="Max drawdown" value={P.trades ? usd(P.max_dd) : "—"} sub={P.trades ? `${n(P.max_dd_pct * 100, 1)}% of the peak balance` : ""} cls="text-red-300" />
+          <Tile label="Open now" value={openRows.length ? signedUsd(openPnl) : "none"} sub={openRows.length ? `${openRows.length} open · P&L at the marks` : "no open trade"} cls={openRows.length ? tone(openPnl) : "text-slate-400"} />
+        </div>
+      </Card>
       <Section title="How to trade it, step by step" sub="what to do and what not to do" testid="mp-playbook">
         <div className="overflow-x-auto scroll-thin"><table className="desk-table">
           <thead><tr><th>When</th><th>Do</th><th>Do not</th></tr></thead>
@@ -332,14 +343,22 @@ export default function MarketPlan() {
       </Section>
       {trades.length > 0 && <Section title="Trade details" sub="every leg, paper fills and market prices" testid="mp-details"><div className="space-y-3">{trades.map((t) => <Trade key={t.id} t={t} />)}</div></Section>}
       <Section title="Journal" sub={`${s.trades} closed · net ${signedUsd(s.net)}`} testid="mp-journal-sec">
-          <Card title="Paper journal at your size" sub={`${P.trades} closed · net ${signedUsd(P.net)} at $${n(vs.size.cap, 0)} × ${n(vs.size.lev, 0)}x · as traded ${signedUsd(s.net)}`} pad={false} testid="mp-journal">
-            {d.journal.length ? (
+          <Card title="Paper journal at your size" sub={`${openRows.length ? `${openRows.length} open · ` : ""}${P.trades} closed · net ${signedUsd(P.net)} at $${n(vs.size.cap, 0)} × ${n(vs.size.lev, 0)}x · as traded ${signedUsd(s.net)}`} pad={false} testid="mp-journal">
+            {d.journal.length || openRows.length ? (
               <div className="overflow-x-auto scroll-thin"><table className="desk-table">
-                <thead><tr><th>Expiry</th><th>Slot</th><th>Market</th><th className="num">BTC at entry</th><th className="num">Strike(s)</th><th className="num" title="At your size">Size / leg</th><th>Premium at entry</th><th className="num" title="Per 1 BTC per leg, after slippage">Credit / BTC</th><th>Insurance wing</th>
+                <thead><tr><th>Expiry</th><th>Status</th><th>Slot</th><th>Market</th><th className="num">BTC at entry</th><th className="num">Strike(s)</th><th className="num" title="At your size">Size / leg</th><th>Premium at entry</th><th className="num" title="Per 1 BTC per leg, after slippage">Credit / BTC</th><th>Insurance wing</th>
                   <th>How it ended</th><th className="num" title="At your size">Gross</th><th className="num" title="At your size">Costs</th><th className="num" title="At your size">Net</th><th className="num" title="At your size, cumulative">Cumulative</th>
                   <th className="num" title="What the paper bot really did, at its own size">As traded (lots · net)</th><th className="num" title="Same trade at the live best bid / ask, at your size">Net at market</th></tr></thead>
-                <tbody>{d.journal.map((j) => { const r = atSize.get(j.id) || {}; return (
-                  <tr key={j.id}><td className="whitespace-nowrap font-mono">{j.expiry}</td><td className="whitespace-nowrap">{SLOT[j.slot]}</td><td className={MKT[j.market]}>{j.market} {pct(j.chg30)}</td>
+                <tbody>{openRows.map((o) => (
+                  <tr key={o.id} className="bg-amber-500/[0.06]" data-testid="mp-journal-open"><td className="whitespace-nowrap font-mono">{o.expiry}</td><td><span className="rounded-sm border border-amber-400/50 px-1.5 py-0.5 font-mono text-[10.5px] text-amber-300">OPEN</span></td><td className="whitespace-nowrap">{SLOT[o.slot]}</td><td className={MKT[o.market]}>{o.market} {pct(o.chg30)}</td>
+                    <td className="num">{n(o.spot, 0)}</td><td className="num whitespace-nowrap">{(o.legs || []).map((l) => n(l.strike, 0)).join(" / ")}</td><td className="num">{o.my_qty.toFixed(3)}</td><td><SignPill s={o.sign} /></td><td className="num">{usd(o.credit_per_btc, 1)}</td>
+                    <td className="whitespace-nowrap text-[12px] text-slate-300">{(o.wings || []).length ? o.wings.map((w) => `${n(w.strike, 0)} ${w.type === "P" ? "put" : "call"}${w.share < 0.999 ? ` (${n(w.share * 100, 0)}%)` : ""}`).join(" + ") : <span className="text-slate-500">none</span>}</td>
+                    <td className="whitespace-nowrap text-[12px] text-amber-200">open · entered {o.entry_ist}{o.checked_ist ? ` · marks ${o.checked_ist}` : ""} · target {usd(o.take_at_per_btc, 1)} / BTC (now {usd(o.cost_now_per_btc, 1)})</td>
+                    <td className="num text-slate-500">—</td><td className="num text-slate-500">—</td><td className={`num font-semibold ${tone(o.my_pnl)}`}>{o.my_pnl == null ? "—" : signedUsd(o.my_pnl)}<span className="ml-1 text-[10px] font-normal text-slate-500">now</span></td>
+                    <td className={`num ${tone(P.net + (o.my_pnl || 0))}`}>{signedUsd(P.net + (o.my_pnl || 0))}</td>
+                    <td className="num whitespace-nowrap text-[12px] text-slate-400">{n((o.qty || 0) * 1000, 0)} · <span className={tone(o.pnl_now)}>{signedUsd(o.pnl_now)}</span></td><td className="num text-slate-500">—</td></tr>))}
+                {d.journal.map((j) => { const r = atSize.get(j.id) || {}; return (
+                  <tr key={j.id}><td className="whitespace-nowrap font-mono">{j.expiry}</td><td><span className="rounded-sm border border-line2 px-1.5 py-0.5 font-mono text-[10.5px] text-slate-300">CLOSED</span></td><td className="whitespace-nowrap">{SLOT[j.slot]}</td><td className={MKT[j.market]}>{j.market} {pct(j.chg30)}</td>
                     <td className="num">{n(j.spot, 0)}</td><td className="num whitespace-nowrap">{j.strikes.map((k) => n(k, 0)).join(" / ")}</td><td className="num">{r.qty?.toFixed(3)}</td><td><SignPill s={j.sign} /></td><td className="num">{usd(j.credit_per_btc, 1)}</td>
                     <td className="whitespace-nowrap text-[12px] text-slate-300">{(j.wings || []).length ? j.wings.map((w) => `${n(w.strike, 0)} ${w.type === "P" ? "put" : "call"}${w.share < 0.999 ? ` (${n(w.share * 100, 0)}%)` : ""}`).join(" + ") + (j.wing_cost_btc != null ? ` · $${n(j.wing_cost_btc, 1)} → $${n(j.wing_value_btc, 1)} per BTC` : "") : <span className="text-slate-500">none</span>}</td>
                     <td className="whitespace-nowrap text-[12px] text-slate-400">{j.exit}, {j.exit_ist}</td><td className={`num ${tone(r.gross)}`}>{signedUsd(r.gross)}</td><td className="num">{usd(r.costs)}</td>
