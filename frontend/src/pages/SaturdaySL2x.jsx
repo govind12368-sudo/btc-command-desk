@@ -13,7 +13,7 @@ import { qtyFor, satflyAtSize } from "@/lib/sizing";
 // re-sized from the per-BTC backtest rows. View only; users keep the fixed $4,000 page.
 const SAT_RULE = "Size per leg = capital × leverage ÷ BTC index at entry, rounded down to 0.001 BTC (the backtest's rule; the paper bot uses Delta's margin rule instead). Fixed: the same capital every week.";
 
-// Saturday SL 2x (owner, 30 Nov 2026): the backtest journal at $4,000, fixed size, every entry listed. Read-only: nothing on
+// Saturday Fly, hold to settlement (owner, 30 Nov 2026 as "Saturday SL 2x"; the 2x stop was removed on 18 Dec 2026): the backtest journal at $4,000, fixed size, every entry listed. Read-only: nothing on
 // this page places an order. Users get dates, P&L and capital only (server: viewer.satfly_view); the rule is shown to the admin.
 // Worst trade and max drawdown are not on this page (owner, 30 Nov 2026): they are on Backtest Results (admin only).
 const tone = (v) => (v > 0 ? "text-teal-300" : v < 0 ? "text-red-300" : "text-slate-300");
@@ -38,7 +38,7 @@ function Totals({ s, viewer }) {
       <Stat testid="sat-net" label="Net profit, after fees" value={signedUsd(s.net)} cls={tone(s.net)} sub={`${signedUsd(s.net / Math.max(s.trades, 1))} a trade`} />
       <Stat testid="sat-capital" label="Capital at the end" value={usd2(s.final_equity)} sub={`from ${usd0(s.capital)} · ${s.return >= 0 ? "+" : ""}${pct(s.return, 0)}`} />
       <Stat label="Win ratio" value={pct(s.win_rate)} sub={`${s.wins} won · ${s.losses} lost`} />
-      <Stat label="Trades" value={s.trades} sub={viewer ? "one a week" : `one a week · ${s.stops} closed by the stop`} />
+      <Stat label="Trades" value={s.trades} sub={viewer || !s.stops ? "one a week · held to settlement" : `one a week · ${s.stops} closed by the stop`} />
       <Stat label="Gross profit" value={signedUsd(s.gross)} cls={tone(s.gross)} sub={`before fees · fees + GST ${signedUsd(-s.fees)}`} />
       {!viewer && s.net_c != null && <>
         <Stat label="Net, compounded" value={signedUsd(s.net_c)} cls={tone(s.net_c)} sub={`size from the balance after each trade · end ${usd0(s.final_equity_c)}`} />
@@ -114,7 +114,7 @@ function Journal({ trades, viewer, capital }) {
   }, [trades, order, only]);
   const [shown, footer] = usePaged(list, 60, order + only);
   const pill = (on) => `rounded-sm border px-2 py-1 text-[11.5px] ${on ? "border-amber-400/60 bg-amber-500/15 text-amber-300" : "border-line text-slate-400 hover:text-slate-100"}`;
-  const filters = [["all", "All"], ["win", "Wins"], ["loss", "Losses"], ...(viewer ? [] : [["stop", "Closed by the stop"]])];
+  const filters = [["all", "All"], ["win", "Wins"], ["loss", "Losses"], ...(viewer || !trades.some((r) => r.exit === "Stop") ? [] : [["stop", "Closed by the stop"]])];
   return (
     <Card title="Journal: every entry" sub={`${list.length} of ${trades.length} trades · ${order === "new" ? "newest first" : "oldest first"}`} testid="sat-journal" pad={false}
       right={<div className="flex flex-wrap items-center gap-1.5">

@@ -154,14 +154,14 @@ async def _combined():
     rows = o.get("rows") or []
     if not rows:
         return None
-    lev = {"Option Picks": 25.0, "Market-Type Plan": 10.0, "Saturday SL 2x": 10.0}
+    lev = {"Option Picks": 25.0, "Market-Type Plan": 10.0, "Saturday Fly": 10.0}
     net = 0.0
     for r in rows:
-        div = 1 if r["s"] == "Saturday SL 2x" else (r.get("div") or 1)
+        div = 1 if r["s"] == "Saturday Fly" else (r.get("div") or 1)
         q = math.floor(5000.0 * lev[r["s"]] / div / r["price"] / 0.001 + 1e-9) * 0.001
         net += r["net_btc"] * q
     wins = sum(1 for r in rows if r["net_btc"] > 0)
-    return {"key": "combined", "name": "3 Strategies Together", "to": "/combined", "kind": "options", "when": "Option Picks + Market-Type Plan + Saturday SL 2x on one account",
+    return {"key": "combined", "name": "3 Strategies Together", "to": "/combined", "kind": "options", "when": "Option Picks + Market-Type Plan + Saturday Fly on one account",
             "backtest": {"trades": len(rows), "win_rate": wins / len(rows), "net": round(net, 2), "since": o.get("from"), "size": "$5,000 · 25x / 10x / 10x · fixed"}}
 
 
@@ -205,7 +205,7 @@ async def summary(admin, hidden=frozenset()):
     if allowed("/option-picks"):
         tasks["optpicks"] = _option_picks(admin)
     if allowed("/saturday-sl2x"):
-        tasks["saturday"] = _saturday(admin, "Saturday SL 2x" if admin else "Saturday Pick")
+        tasks["saturday"] = _saturday(admin, "Saturday Fly" if admin else "Saturday Pick")
     if admin:
         tasks["mtplan"] = _market_plan()
         tasks["combined"] = _combined()

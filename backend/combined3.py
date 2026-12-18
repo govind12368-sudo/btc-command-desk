@@ -1,5 +1,5 @@
 """Three strategies together on one account (owner, 14 Dec 2026): Option Picks (17:00 IST, no Saturday), the Market-Type Plan
-(its slot each day; its rules never take a Saturday expiry) and Saturday SL 2x (Friday 21:30 -> Saturday 17:30), in time order.
+(its slot each day; its rules never take a Saturday expiry) and Saturday Fly (Friday 21:30 -> Saturday 17:30), in time order.
 
 A backtest journal only: no paper or live orders, no keys, nothing here trades. Every trade is stored per 1 BTC per leg from the
 three strategies' own history files (optpicks_history.json, mtplan_history.json, satfly_history.json) and sized in the browser
@@ -18,7 +18,7 @@ from datetime import date
 log = logging.getLogger("combined3")
 HERE = os.path.dirname(os.path.abspath(__file__))
 NAME = "Three strategies together"
-STRATS = ("Option Picks", "Market-Type Plan", "Saturday SL 2x")
+STRATS = ("Option Picks", "Market-Type Plan", "Saturday Fly")
 DEFAULTS = {"capital": 5000.0, "lev_op": 25.0, "lev_mtp": 10.0, "lev_sat": 10.0, "sat_split": 1, "comp_cap": 50000.0}
 SLOT = {"up": "Up · put 2% below (10:30)", "range": "Range · put 1% below (12:30)", "down": "Down · strangle 4% (23:30 the evening before)"}
 _CACHE = {}
@@ -31,8 +31,8 @@ RULES = [
     {"label": "Market-Type Plan", "text": "Market type from BTC's 30-day change (±5%). Up: sell a put 2% below at 10:30. Range: put 1% below at 12:30 (Monday–Friday). Down: strangle 4% below / above at 23:30 the evening before, "
                                           "target 50% of the credit on 15-minute checks. Everything else is bought back at 16:45 on the expiry day; the insurance wing is bought with every trade. One trade at a time; never a Saturday expiry "
                                           "(so nothing runs on Friday night or Saturday). Size = capital × leverage ÷ sold legs ÷ BTC price."},
-    {"label": "Saturday SL 2x", "text": "Friday 21:30 IST: sell the put and the call at the strike nearest the BTC index, buy the put nearest 5% below and the call nearest 5% above (expiry Saturday 17:30). On every 5-minute mark, when the four legs "
-                                        "cost 2× the credit to close, all four are closed; otherwise settled at 17:30. Size = capital × leverage ÷ money split ÷ BTC index (split 1 = the site's backtest rule; 2 = about Delta's margin rule)."},
+    {"label": "Saturday Fly", "text": "Friday 21:30 IST: sell the put and the call at the strike nearest the BTC index, buy the put nearest 5% below and the call nearest 5% above (expiry Saturday 17:30). No stop (owner, 18 Dec 2026): held to the 17:30 settlement, "
+                                        "the wings cap the loss. Size = capital × leverage ÷ money split ÷ BTC index (split 1 = the site's backtest rule; 2 = about Delta's margin rule)."},
     {"label": "Why the skips", "text": "Option Picks is skipped on Saturday because the Saturday trade is open until that same 17:30 expiry. The plan's own rules already have no Saturday expiry, so its Friday 23:30 slot and the Saturday 10:30 / 12:30 slots never fire."},
     {"label": "Costs", "text": "Delta taker fees with 18% GST on every leg in and out (rates by date), settlement fees on options expiring in the money, the paper slippage each page uses, and the Market-Type Plan's wing cost."},
     {"label": "What it is", "text": "A backtest on Delta Exchange India history, not live trading. No order has been placed with this combination."},
@@ -43,10 +43,10 @@ RG = "Sell put 1% below BTC (expiry 17:30 today) if Range market; buy the wing"
 EX = "Buy back the sold option(s), sell the wing (unless the Down strangle already took its 50% target)"
 OP = "Sell the ATM put + call at 17:00 for the 17:30 expiry; each leg stopped at 2× its sell price"
 DN = "Sell strangle 4% below / above (expiry 17:30 tomorrow) if Down market; target 50% of the credit, else out at 16:45 tomorrow"
-CYCLE = {"columns": ["Day", "10:30 · Plan Up slot", "12:30 · Plan Range slot", "16:45 · Plan exit", "17:00–17:30 · Option Picks", "21:30 · Saturday SL 2x", "23:30 · Plan Down slot"],
+CYCLE = {"columns": ["Day", "10:30 · Plan Up slot", "12:30 · Plan Range slot", "16:45 · Plan exit", "17:00–17:30 · Option Picks", "21:30 · Saturday Fly", "23:30 · Plan Down slot"],
          "rows": [["Monday", UP, RG, EX, OP, "—", DN], ["Tuesday", UP, RG, EX, OP, "—", DN], ["Wednesday", UP, RG, EX, OP, "—", DN], ["Thursday", UP, RG, EX, OP, "—", DN],
-                  ["Friday", UP, RG, EX, OP, "SELL ATM put + call, BUY wings 5% below / above (expiry Saturday 17:30); one combined stop at 2× the credit", "SKIPPED: the Saturday trade is open (the plan has no Saturday expiry)"],
-                  ["Saturday", "SKIPPED (Saturday trade open)", "SKIPPED (Saturday trade open)", "—", "SKIPPED: the Saturday trade settles at 17:30", "Settles at 17:30 (or stopped earlier)", DN + " (expiry Sunday)"],
+                  ["Friday", UP, RG, EX, OP, "SELL ATM put + call, BUY wings 5% below / above (expiry Saturday 17:30); no stop: held to settlement, the wings cap the loss", "SKIPPED: the Saturday trade is open (the plan has no Saturday expiry)"],
+                  ["Saturday", "SKIPPED (Saturday trade open)", "SKIPPED (Saturday trade open)", "—", "SKIPPED: the Saturday trade settles at 17:30", "Settles at 17:30", DN + " (expiry Sunday)"],
                   ["Sunday", UP, "no Range slot on Sunday (the plan's rule)", EX, OP, "—", DN]],
          "note": "Only one plan slot fires on a given expiry day: the one whose market type matches. Times are IST."}
 
@@ -91,7 +91,7 @@ def build_rows():
     for t in sat["trades"]:
         if not (d0 <= t["day"] <= d1):
             continue
-        rows.append({"s": "Saturday SL 2x", "entry": t["entry_ist"], "exit_ist": t["exit_ist"], "day": t["day"], "wd": "Sat",
+        rows.append({"s": "Saturday Fly", "entry": t["entry_ist"], "exit_ist": t["exit_ist"], "day": t["day"], "wd": "Sat",
                      "detail": f"iron fly {t['body_put']:,.0f} · wings {t['wing_put']:,.0f} / {t['wing_call']:,.0f} · " + (f"stop {t['exit_ist'][11:]}" if t["exit"] == "Stop" else f"settled {t['settle']:,.0f}"),
                      "price": t["spot"], "nlegs": 2, "div": None, "credit": round(t["credit"], 4), "gross_btc": round(t["gross_btc"], 4), "costs_btc": round(t["fees_btc"], 4),
                      "net_btc": round(t["gross_btc"] - t["fees_btc"], 4), "exit": t["exit"]})

@@ -14,7 +14,7 @@ def test_rows_cover_the_shared_window_in_time_order_without_overlap():
     assert {r["s"] for r in rows} == set(c3.STRATS) and all(o["counts"][s] > 0 for s in c3.STRATS)
     assert all(r["wd"] != "Sat" for r in rows if r["s"] == "Option Picks") and o["dropped"]["op_saturday"] > 0      # skip Saturday only
     assert all(date.fromisoformat(r["day"]).weekday() != 5 for r in rows if r["s"] == "Market-Type Plan")           # the plan has no Saturday expiry
-    assert all(r["wd"] == "Sat" for r in rows if r["s"] == "Saturday SL 2x")
+    assert all(r["wd"] == "Sat" for r in rows if r["s"] == "Saturday Fly")
 
 
 def test_per_btc_figures_agree_with_the_strategies_own_pages():
@@ -22,7 +22,7 @@ def test_per_btc_figures_agree_with_the_strategies_own_pages():
     import os
     import satfly
     o = c3.overview()
-    sat = {r["day"]: r for r in o["rows"] if r["s"] == "Saturday SL 2x"}
+    sat = {r["day"]: r for r in o["rows"] if r["s"] == "Saturday Fly"}
     for t in satfly.history()["trades"]:
         if t["day"] in sat:
             assert abs(sat[t["day"]]["net_btc"] - (t["gross_btc"] - t["fees_btc"])) < 1e-3
@@ -34,5 +34,5 @@ def test_per_btc_figures_agree_with_the_strategies_own_pages():
             assert abs(mine[k]["net_btc"] - t["net_btc"]) < 1e-3 and mine[k]["nlegs"] == len(t["legs"]) and mine[k]["div"] == len(t["legs"])
     opt = [r for r in o["rows"] if r["s"] == "Option Picks"]
     assert all(r["div"] == 2 and r["nlegs"] == 2 and r["credit"] > 0 for r in opt)
-    assert all(r["div"] is None and r["nlegs"] == 2 for r in o["rows"] if r["s"] == "Saturday SL 2x")             # the page applies the money split
+    assert all(r["div"] is None and r["nlegs"] == 2 for r in o["rows"] if r["s"] == "Saturday Fly")             # the page applies the money split
     assert c3.DEFAULTS["capital"] == 5000 and c3.DEFAULTS["sat_split"] == 1

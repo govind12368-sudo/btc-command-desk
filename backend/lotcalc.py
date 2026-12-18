@@ -36,7 +36,7 @@ SL_SLIP = 0.01            # the stop is filled 1% worse, as in the backtests
 STRIKE_STEP = 200.0       # used only when no live strike is given
 DEFAULT_LEVERAGE = {"saturday": 10, "picks": 25, "mtplan": 10}
 LEVERAGES = [1, 2, 3, 5, 10, 15, 20, 25]
-NAMES = {"saturday": "Saturday SL 2x", "picks": "Option Picks", "mtplan": "Market-Type Plan"}
+NAMES = {"saturday": "Saturday Fly", "picks": "Option Picks", "mtplan": "Market-Type Plan"}
 PUT_MIN = 20.0            # Option Picks: no trade when the put's mark is below this
 WING_PCT = 0.05           # Saturday: wings nearest to 5% below / above the index
 BID_GAP = 0.10            # price check (under test): bid more than 10% below the mark
@@ -553,7 +553,7 @@ def open_trade_static(trade, entry, expiry, now=None):
     curve = [point(k * (1 + span * i / 70)) for i in range(-70, 71)]
     legs = [{"key": l["key"], "label": l["label"], "side": l["side"], "type": l["type"], "symbol": f"{l['type']}-BTC-{l['strike']:.0f}-{d.strftime('%d%m%y')}", "strike": l["strike"], "lots": trade["lots"],
              "btc": round(q, 3), "entry": l["entry"], "cash": round(sign(l) * q * l["entry"], 2)} for l in L]
-    return {"active": True, "name": "Saturday SL 2x", "source": trade.get("source", "rule"), "opened": entry.strftime("%a %-d %b %Y, %H:%M IST"), "expiry": d.isoformat(),
+    return {"active": True, "name": "Saturday Fly", "source": trade.get("source", "rule"), "opened": entry.strftime("%a %-d %b %Y, %H:%M IST"), "expiry": d.isoformat(),
             "expiry_label": d.strftime("%a %-d %b %Y") + ", 17:30 IST", "hours_left": round((expiry - now).total_seconds() / 3600, 2),
             "capital": capital, "leverage": trade["leverage"], "lots": trade["lots"], "btc": round(q, 3), "strike": k, "put_wing_strike": kp, "call_wing_strike": kc, "legs": legs,
             "credit_per_btc": round(g, 2), "credit": round(q * g, 2), "entry_fees": round(entry_fees, 2), "best": point(k)["pnl"],

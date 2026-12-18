@@ -1,4 +1,6 @@
-"""Saturday SL 2x journal (owner, 30 Nov 2026).
+"""Saturday Fly journal: the iron fly held to settlement (owner, 30 Nov 2026 as "Saturday SL 2x" with a stop at 2x the credit; rule changed by the owner on
+18 Dec 2026 to hold-to-settlement after the study "Saturday SL 2x - the best version": +22% net, lower drawdown, better in every year; the
+old file is satfly_history_sl2x.json).
 
 A backtest journal only: no paper or live orders, no keys, nothing here trades. The trade facts (per 1 BTC per leg, from Delta
 Exchange India mark prices, the official settlement index and Delta's fee record) are in satfly_history.json; this module
@@ -6,13 +8,14 @@ prices them at one fixed size and adds the totals, the yearly and monthly tables
 
 Fixed size: every trade is sized from the starting capital, whatever the capital is after earlier trades:
     BTC per leg = floor(capital x leverage / BTC index at entry / 0.001) x 0.001      (Delta's lot is 0.001 BTC)
-The owner's workbook (BTC_iron_fly_audit_and_Saturday_rule.xlsx, sheet "Saturday SL 2x $4,000 journal", column "$4,000 · Fixed")
-is the reference: tests/test_satfly.py checks these totals against it.
+The reference is the study workbook "Saturday fly hold to settlement - backtest.xlsx" (research2/satbest, 18 Dec 2026), whose engine
+reproduced the previous journal to the cent before the stop was removed: tests/test_satfly.py checks these totals against it.
 
 Limits of this backtest (kept here; the owner took the note off the page on 30 Nov 2026):
   - no paper or live trade of this strategy has been placed;
   - the Saturday rule was seen in the whole-period results before it was written down, so it is not tested on unseen data;
-  - a fast move can jump past the stop, so a loss can be larger than one credit;
+  - there is no stop: the wings cap the loss at about (5% of BTC - the credit) per BTC, and the four legs can show 2-4x the credit as an
+    unrealised loss overnight (3 of 154 nights did);
   - Delta's order-book depth at this size and the exact margin for the short legs were not checked.
 """
 import json
@@ -24,7 +27,7 @@ from collections import defaultdict
 log = logging.getLogger("satfly")
 
 HISTORY_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "satfly_history.json")
-NAME = "Saturday SL 2x"
+NAME = "Saturday Fly (hold to settlement)"
 CAPITAL = 4000.0
 LEVERAGE = 10.0
 LOT = 0.001
@@ -33,8 +36,9 @@ _HIST = {}
 RULES = [
     {"label": "Entry", "text": "Friday 21:30 IST, for the option expiry on Saturday 17:30 IST: sell the at-the-money put and call (same strike, nearest to the BTC index) "
                                "and buy a put and a call at the listed strikes nearest to 5% below and 5% above."},
-    {"label": "Stop", "text": "Every 5 minutes, if buying back all four legs would cost 2x the credit collected, close all four legs."},
-    {"label": "Exit", "text": "Otherwise hold to Saturday 17:30 IST; settled at Delta's official settlement price."},
+    {"label": "Stop", "text": "None. The wings are the cap: the most the trade can lose is about (5% of BTC minus the credit) per BTC. The previous rule's 2x stop "
+                              "closed 19 trades in three years, 15 of which would have ended better held to settlement (study of 18 Dec 2026)."},
+    {"label": "Exit", "text": "Hold to Saturday 17:30 IST; settled at Delta's official settlement price. Nothing is closed by hand, even when the four legs show 2-4x the credit overnight."},
     {"label": "Size", "text": f"${CAPITAL:,.0f} × {LEVERAGE:g}x ÷ BTC index at entry, rounded down to 0.001 BTC per leg. The same size every trade: it does not grow with the profit."},
     {"label": "How it was tested", "text": "Backtest on Delta Exchange India: only strikes that were listed at the entry time, sold at the mark price less the larger of $0.10 or 1%, "
                                            "bought back at the mark plus the same, Delta's option fee with its cap, plus 18% GST. Every Saturday expiry in the period is in the journal, "

@@ -21,8 +21,8 @@ def test_row_drawdown_is_positive_and_percent_by_size_kind():
 def test_saturday_row_equals_its_page():
     r = results.saturday_rows()[0]
     s = satfly.overview()["stats"]
-    assert (r["trades"], r["wins"], r["losses"], r["gross"], r["net"], r["worst"], r["max_dd"]) == (151, 110, 41, s["gross"], 15716.61, -969.13, 1618.85)
-    assert round(r["max_dd_pct"], 4) == round(1618.85 / 4000, 4) and r["page"] == "/saturday-sl2x"
+    assert (r["trades"], r["wins"], r["losses"], r["gross"], r["net"], r["worst"], r["max_dd"]) == (154, 112, 42, s["gross"], 17688.33, -1182.89, 1407.84)
+    assert round(r["max_dd_pct"], 4) == round(1407.84 / 4000, 4) and r["page"] == "/saturday-sl2x"
 
 
 def test_flush_replay_row_and_journal_row(monkeypatch):

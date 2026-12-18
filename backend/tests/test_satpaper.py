@@ -1,5 +1,6 @@
-"""Saturday SL 2x paper bot: the rule code is the backtest's (research/fresh4/sat_bt.py). It was checked offline against all 152 backtested
-Saturdays (trade, stop and fees: 0 differences; strike choice: 0 differences). These tests pin the same arithmetic on small cases."""
+"""Saturday Fly paper bot: the rule code is the backtest's (research/fresh4/sat_bt.py; the hold-to-settlement replay in research2/satbest reproduced
+all 151 earlier Saturdays to the cent before the stop was removed on 18 Dec 2026). Since then new trades have no stop (sp.STOP is None); a trade
+opened under the old rule keeps its 2x stop (doc["stop"], sp.LEGACY_STOP). These tests pin the same arithmetic on small cases."""
 from datetime import date, datetime
 
 import satpaper as sp
@@ -37,17 +38,32 @@ def test_entry_fills_and_settle_like_the_backtest():
     assert abs(r["fees_btc"] - want) < 1e-9 and r["net"] == round((credit - 300 - want) * 0.1, 2) and r["lots"] == 100
 
 
-def test_stop_on_a_completed_candle_only():
-    # at the second candle the cost to close (put + call - wings) passes 2x the credit
+def test_legacy_stop_on_a_completed_candle_only():
+    # a trade opened under the old rule (stop=2.0): at the second candle the cost to close (put + call - wings) passes 2x the credit
     path = dict(P_50000=[700.0, 2600.0], C_50000=[500.0, 30.0], P_47600=[70.0, 400.0], C_52400=[40.0, 5.0])
     s = series(**path)
     credit = 594 + 613.8 - 60.6 - 50.5
     assert 2600 + 30 - 400 - 5 >= 2 * credit > 700 + 500 - 70 - 40
-    mid = sp.run(D, ET, ST, 50010.0, LEGS, PRODS, s, ET + 600 + 299, lots=100)       # the 21:40 candle is not complete yet
-    assert mid["status"] == "open" and mid["t_now"] == ET + 300 and mid["pnl_now"] < mid["credit_usd"]
-    r = sp.run(D, ET, ST, 50010.0, LEGS, PRODS, s, ET + 900, lots=100)
+    mid = sp.run(D, ET, ST, 50010.0, LEGS, PRODS, s, ET + 600 + 299, lots=100, stop=sp.LEGACY_STOP)       # the 21:40 candle is not complete yet
+    assert mid["status"] == "open" and mid["t_now"] == ET + 300 and mid["pnl_now"] < mid["credit_usd"] and mid["stop_value"] == 2 * mid["credit"]
+    r = sp.run(D, ET, ST, 50010.0, LEGS, PRODS, s, ET + 900, lots=100, stop=sp.LEGACY_STOP)
     assert r["status"] == "closed" and r["exit"] == "Stop" and r["exit_ts"] == ET + 900
     assert [round(x, 2) for x in r["exits"]] == [2626.0, 30.3, 396.0, 4.9]             # bought back +1%, wings sold -1% (at least $0.10)
+
+
+def test_no_stop_holds_the_same_path_to_settlement():
+    """Owner, 18 Dec 2026: the current rule has no stop. The same path that fired the old stop stays open and settles."""
+    assert sp.STOP is None
+    path = dict(P_50000=[700.0, 2600.0], C_50000=[500.0, 30.0], P_47600=[70.0, 400.0], C_52400=[40.0, 5.0])
+    s = series(**path)
+    mid = sp.run(D, ET, ST, 50010.0, LEGS, PRODS, s, ET + 900, lots=100)                 # default stop=None
+    assert mid["status"] == "open" and mid["stop_value"] is None and mid["stop"] is None and "stop_loss_usd" not in mid
+    assert mid["value_now"] == 2600 + 30 - 400 - 5 and mid["pnl_now"] < 0                   # deep under water, still open
+    r = sp.run(D, ET, ST, 50010.0, LEGS, PRODS, s, ST + 1, settle=49800.0, lots=100)
+    assert r["status"] == "closed" and r["exit"] == "Settle" and r["exits"] == [200.0, 0.0, 0.0, 0.0] and r["net"] > 0
+    # the same path with the old rule loses: the stop would have closed it at the 21:40 marks
+    old = sp.run(D, ET, ST, 50010.0, LEGS, PRODS, s, ST + 1, settle=49800.0, lots=100, stop=2.0)
+    assert old["exit"] == "Stop" and old["net"] < 0 < r["net"]
 
 
 def test_waiting_settling_and_no_credit():
@@ -82,14 +98,23 @@ def test_paper_only():
 
 
 def test_view_shows_stop_price_stop_loss_and_per_btc_figures():
-    """Owner, 14 Dec 2026: the page shows the stop as a price and a loss, and re-sizes every figure from per-BTC values (the bot keeps its own size)."""
-    r = sp.run(D, ET, ST, 50010.0, LEGS, PRODS, series(), ST + 1, settle=50300.0, lots=100)
+    """Owner, 14 Dec 2026: the page shows the stop as a price and a loss (for a trade that has one), and re-sizes every figure from per-BTC
+    values (the bot keeps its own size). Owner, 18 Dec 2026: a trade without a stop shows no stop figures, only the wing-width loss."""
+    r = sp.run(D, ET, ST, 50010.0, LEGS, PRODS, series(), ST + 1, settle=50300.0, lots=100, stop=2.0)
     legs = [[-1, "P-50000", 50000, "P", None, None], [-1, "C-50000", 50000, "C", None, None], [1, "P-47600", 47600, "P", None, None], [1, "C-52400", 52400, "C", None, None]]
-    v = sp._view({"expiry": D.isoformat(), "status": "closed", "rule": r, "legs": legs, "lots": 100, "spot": 50010.0, "settings": {"capital": 1000.0, "leverage": 10.0, "keep_free_pct": 10.0}})
+    v = sp._view({"expiry": D.isoformat(), "status": "closed", "rule": r, "legs": legs, "lots": 100, "spot": 50010.0, "stop": 2.0, "settings": {"capital": 1000.0, "leverage": 10.0, "keep_free_pct": 10.0}})
     credit = 594 + 613.8 - 60.6 - 50.5
+    assert v["rule_stop"] == 2.0 and "2x" in v["rule_label"]
     assert v["stop_btc"] == [round(max(50000 - 2 * credit, 47600)), round(min(50000 + 2 * credit, 52400))]
     assert v["stop_loss"] < 0 and abs(v["stop_loss"] - (-(2 * 1.01 - 1) * credit * 0.1 - 2 * r["entry_fee_btc"] * 0.1)) < 0.02
     assert v["far_loss"] < v["stop_loss"]                                   # the wing-width loss is the biggest possible
+    # the current rule: no stop on the trade, no stop figures on the page
+    r2 = sp.run(D, ET, ST, 50010.0, LEGS, PRODS, series(), ST + 1, settle=50300.0, lots=100)
+    v2 = sp._view({"expiry": D.isoformat(), "status": "closed", "rule": r2, "legs": legs, "lots": 100, "spot": 50010.0, "stop": None, "settings": {"capital": 1000.0, "leverage": 10.0, "keep_free_pct": 10.0}})
+    assert v2["rule_stop"] is None and v2["stop_btc"] is None and v2["stop_loss"] is None and v2["stop_per_btc"] is None and "hold to settlement" in v2["rule_label"]
+    assert v2["far_loss"] == v["far_loss"] and v2["net"] == v["net"]
+    # a trade document from before the change (no "stop" key) is read as the old rule
+    assert sp._view({"expiry": D.isoformat(), "status": "closed", "rule": r, "legs": legs, "lots": 100, "spot": 50010.0, "settings": {"capital": 1000.0, "leverage": 10.0, "keep_free_pct": 10.0}})["rule_stop"] == 2.0
     assert abs(v["net_btc"] - (r["gross_btc"] - r["fees_btc"])) < 0.01 and abs(v["net"] - v["net_btc"] * 0.1) < 0.02
     assert abs(v["need_extra_btc"] - (60.6 + 50.5 + 2 * r["entry_fee_btc"])) < 0.01   # wings in full + fees on all four legs, per 1 BTC
     assert v["keep_free_pct"] == 10.0

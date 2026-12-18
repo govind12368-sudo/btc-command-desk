@@ -12,8 +12,9 @@ import { qtyMargin } from "@/lib/sizing";
 const SAT_RULE = "Lots by Delta's margin rule, the Lot Calculator's arithmetic: capital kept free comes off first, each sold leg needs BTC index ÷ leverage per BTC, the wings are paid in full, fees on all four legs; rounded down to whole lots.";
 const lotsAt = (cap, lev, j) => (j?.spot && j.need_extra_btc != null ? Math.round(qtyMargin(cap, lev, j.spot, 2, j.need_extra_btc, j.keep_free_pct ?? 10) * 1000) : 0);
 
-// Saturday SL 2x paper trading (owner, 5 Dec 2026). Admin only, paper only: the server holds no keys and places no orders.
-// The rule runs on Delta's live data with the backtest's own code (backend/satpaper.py, checked against all 152 backtested Saturdays).
+// Saturday Fly paper trading (owner, 5 Dec 2026; the 2x stop was removed on 18 Dec 2026: hold to settlement, wings 5%). Admin only, paper only:
+// the server holds no keys and places no orders. The rule runs on Delta's live data with the backtest's own code (backend/satpaper.py). A trade
+// that opened under the old rule keeps its stop (c.rule_stop is a number); new trades have none (c.rule_stop is null).
 const usd = (v, d = 2) => (v == null ? "—" : `${v < 0 ? "−" : ""}$${n(Math.abs(v), d)}`);
 const tone = (v) => (v > 0 ? "text-teal-300" : v < 0 ? "text-red-300" : "text-slate-200");
 const STATUS = { open: ["OPEN", "text-amber-300 border-amber-400/40"], closed: ["CLOSED", "text-slate-300 border-line2"], settling: ["WAITING FOR SETTLEMENT", "text-sky-300 border-sky-400/40"],
@@ -32,33 +33,45 @@ function Tile({ label, value, sub, cls = "text-slate-50", testid, small = false 
 function Current({ c, size }) {
   const [label, cls] = STATUS[c.status] || STATUS.waiting;
   const open = c.status === "open";
+  const legacy = c.rule_stop != null;                                              // opened under the previous rule: a stop at 2x the credit
   const mine = size ? lotsAt(size.cap, size.lev, c) : 0, q = mine / 1000;          // lots at the viewer's size; the bot's own are c.lots
   const at = (perBtc) => (perBtc == null || !mine ? null : perBtc * q);
-  const reach = !(c.max_cost_per_btc && c.stop_per_btc && c.stop_per_btc > c.max_cost_per_btc);      // the wings cap the cost to close
-  const used = reach && c.stop_per_btc && c.cost_now_per_btc != null ? Math.max(0, Math.min(1, c.cost_now_per_btc / c.stop_per_btc)) : null;
+  const reach = !legacy || !(c.max_cost_per_btc && c.stop_per_btc && c.stop_per_btc > c.max_cost_per_btc);      // the wings cap the cost to close
+  const used = legacy ? (reach && c.stop_per_btc && c.cost_now_per_btc != null ? Math.max(0, Math.min(1, c.cost_now_per_btc / c.stop_per_btc)) : null)
+    : (c.max_cost_per_btc && c.cost_now_per_btc != null ? Math.max(0, Math.min(1, c.cost_now_per_btc / c.max_cost_per_btc)) : null);
+  const k = c.legs?.[0]?.strike, kp = c.legs?.[2]?.strike, kc = c.legs?.[3]?.strike;
+  const ratio = c.credit_per_btc && c.cost_now_per_btc != null ? c.cost_now_per_btc / c.credit_per_btc : null;   // 1x = breakeven at marks
   return (
     <Card title={`This week · expiry Sat ${c.expiry ? new Date(`${c.expiry}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }) : ""}, 17:30 IST`} testid="sp-current"
       right={<span className={`rounded-sm border px-1.5 py-0.5 font-mono text-[10.5px] ${cls}`} data-testid="sp-status">{label}</span>}>
       {c.why && <Note tone="slate" className="mb-3">{c.why}</Note>}
       {c.legs?.length ? (
         <>
-          {!reach && <Note tone="slate" className="mb-3" data-testid="sp-unreachable">The stop cannot be reached this week: 2× the credit is ${n(c.stop_per_btc, 0)} per BTC, but the wings cap the cost to close at ${n(c.max_cost_per_btc, 0)}. The trade is held to expiry; the wings set the largest loss.</Note>}
+          {legacy && <Note tone="amber" className="mb-3" data-testid="sp-legacy">This trade opened under the previous rule (stop at {c.rule_stop}× the credit) and keeps it. From the next Friday the bot holds every trade to settlement: no stop, the wings cap the loss.</Note>}
+          {legacy && !reach && <Note tone="slate" className="mb-3" data-testid="sp-unreachable">The stop cannot be reached this week: 2× the credit is ${n(c.stop_per_btc, 0)} per BTC, but the wings cap the cost to close at ${n(c.max_cost_per_btc, 0)}. The trade is held to expiry; the wings set the largest loss.</Note>}
           {!c.seen_live && <Note tone="slate" className="mb-3">Rebuilt from Delta's history: the bot was not running at this week's 21:30 entry, so there is no market-price view for it.</Note>}
           <div className="grid grid-cols-2 gap-2 md:grid-cols-4 2xl:grid-cols-8">
             <Tile label="Lots per leg, your size" value={mine ? n(mine, 0) : "—"} sub={`${q.toFixed(3)} BTC · $${n(size?.cap, 0)} × ${n(size?.lev, 0)}x`} cls="text-amber-300" />
             <Tile label="Credit received" value={mine ? usd(at(c.credit_per_btc)) : usd(c.credit)} sub={`$${n(c.credit_per_btc, 0)} per BTC · bot ${usd(c.credit)}`} cls="text-teal-300" />
-            <Tile label="BTC index at entry" value={`$${n(c.spot, 0)}`} sub={`sold strike ${n(c.legs[0].strike, 0)}`} />
-            {open ? <Tile label="P&L now (marks)" value={mine && c.pnl_now_btc != null ? signedUsd(at(c.pnl_now_btc)) : signedUsd(c.pnl_now)} cls={tone(c.pnl_now)} sub={`${c.checked_ist ? `5-min candle to ${c.checked_ist}` : ""} · bot ${signedUsd(c.pnl_now)}`} />
+            <Tile label="BTC index at entry" value={`$${n(c.spot, 0)}`} sub={`sold strike ${n(k, 0)}`} />
+            {open ? <Tile label="P&L now (marks)" value={mine && c.pnl_now_btc != null ? signedUsd(at(c.pnl_now_btc)) : signedUsd(c.pnl_now)} cls={tone(c.pnl_now)} sub={`${c.checked_ist ? `5-min candle to ${c.checked_ist}` : ""} · bot ${signedUsd(c.pnl_now)}`} testid="sp-pnl-now" />
               : <Tile label="Net result" value={c.net == null ? "—" : mine && c.net_btc != null ? signedUsd(at(c.net_btc)) : signedUsd(c.net)} cls={tone(c.net)} sub={`${c.exit === "Stop" ? `closed by the stop, ${c.exit_ist}` : c.exit ? `settled at ${n(c.settle, 1)}` : ""} · bot ${signedUsd(c.net)}`} />}
-            <Tile label="Stop: cost to close at" value={usd(c.stop_per_btc, 0)} sub="per BTC · 2× the credit" />
-            <Tile label="SL price (BTC, by expiry)" value={c.stop_btc ? `${n(c.stop_btc[0], 0)} · ${n(c.stop_btc[1], 0)}` : "—"} sub={!reach ? "not reachable: the wings cap the loss" : "below · above; earlier it fires nearer the strike"} cls="text-red-300" testid="sp-stop-price" small />
-            <Tile label="Loss if the stop fires" value={c.stop_loss == null ? "—" : mine && c.credit_per_btc ? signedUsd(c.stop_loss / Math.max(c.btc || 0, 1e-9) * q) : signedUsd(c.stop_loss)} sub={`biggest possible (wing width) ${c.far_loss == null ? "—" : mine && c.btc ? signedUsd(c.far_loss / c.btc * q) : signedUsd(c.far_loss)}`} cls="text-red-300" />
-            <Tile label="Cost to close now" value={c.cost_now_per_btc == null ? "—" : usd(c.cost_now_per_btc, 0)} sub={!reach ? `at most ${usd(c.max_cost_per_btc, 0)} (wing width)` : used == null ? "" : `${Math.round(used * 100)}% of the way to the stop`} cls={used >= 0.8 ? "text-red-300" : "text-slate-50"} />
+            {legacy ? <>
+              <Tile label="Stop: cost to close at" value={usd(c.stop_per_btc, 0)} sub={`per BTC · ${c.rule_stop}× the credit`} />
+              <Tile label="SL price (BTC, by expiry)" value={c.stop_btc ? `${n(c.stop_btc[0], 0)} · ${n(c.stop_btc[1], 0)}` : "—"} sub={!reach ? "not reachable: the wings cap the loss" : "below · above; earlier it fires nearer the strike"} cls="text-red-300" testid="sp-stop-price" small />
+              <Tile label="Loss if the stop fires" value={c.stop_loss == null ? "—" : mine && c.credit_per_btc ? signedUsd(c.stop_loss / Math.max(c.btc || 0, 1e-9) * q) : signedUsd(c.stop_loss)} sub={`biggest possible (wing width) ${c.far_loss == null ? "—" : mine && c.btc ? signedUsd(c.far_loss / c.btc * q) : signedUsd(c.far_loss)}`} cls="text-red-300" />
+              <Tile label="Cost to close now" value={c.cost_now_per_btc == null ? "—" : usd(c.cost_now_per_btc, 0)} sub={!reach ? `at most ${usd(c.max_cost_per_btc, 0)} (wing width)` : used == null ? "" : `${Math.round(used * 100)}% of the way to the stop`} cls={used >= 0.8 ? "text-red-300" : "text-slate-50"} />
+            </> : <>
+              <Tile label="Breakeven at expiry (BTC)" value={k && c.credit_per_btc ? `${n(k - c.credit_per_btc, 0)} · ${n(k + c.credit_per_btc, 0)}` : "—"} sub="settle inside: a win · outside: a loss" testid="sp-breakeven" small />
+              <Tile label="Wings (loss capped)" value={kp && kc ? `${n(kp, 0)} · ${n(kc, 0)}` : "—"} sub="no stop: held to 17:30 whatever happens" cls="text-sky-300" testid="sp-wings" small />
+              <Tile label="Largest possible loss" value={c.far_loss == null ? "—" : mine && c.btc ? signedUsd(c.far_loss / c.btc * q) : signedUsd(c.far_loss)} sub={`settle at or past a wing · bot ${signedUsd(c.far_loss)}`} cls="text-red-300" testid="sp-far-loss" />
+              <Tile label="Cost to close now" value={c.cost_now_per_btc == null ? "—" : usd(c.cost_now_per_btc, 0)} sub={ratio == null ? "" : `${ratio.toFixed(2)}× the credit · 1× is breakeven at marks`} cls={ratio >= 2 ? "text-red-300" : ratio >= 1 ? "text-amber-300" : "text-slate-50"} testid="sp-cost-now" />
+            </>}
           </div>
-          <p className="mt-2 text-[11.5px] text-slate-500">Paper bot as traded: {n(c.lots, 0)} lots per leg ({c.btc?.toFixed(3)} BTC) at ${n(c.capital, 0)} × {c.leverage}x, {c.keep_free_pct ?? 10}% kept free.{c.stop_btc ? ` SL price: the stop fires when the four legs cost 2× the credit on a 5-minute mark; by expiry that is about BTC ${n(c.stop_btc[0], 0)} or ${n(c.stop_btc[1], 0)}, earlier it fires nearer the strike.` : ""}</p>
+          <p className="mt-2 text-[11.5px] text-slate-500">Paper bot as traded: {n(c.lots, 0)} lots per leg ({c.btc?.toFixed(3)} BTC) at ${n(c.capital, 0)} × {c.leverage}x, {c.keep_free_pct ?? 10}% kept free. Rule: {c.rule_label}.{legacy && c.stop_btc ? ` SL price: the stop fires when the four legs cost ${c.rule_stop}× the credit on a 5-minute mark; by expiry that is about BTC ${n(c.stop_btc[0], 0)} or ${n(c.stop_btc[1], 0)}, earlier it fires nearer the strike.` : ""}{!legacy ? " Overnight the four legs can show 2–4× the credit as an unrealised loss and still settle inside the breakeven: the backtest held every one (3 of 154 nights went past 3×, all three lost either way)." : ""}</p>
           {open && used != null && (
-            <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-panel2" title="Cost to close against the stop level">
-              <div className={`h-full ${used >= 0.8 ? "bg-red-400" : used >= 0.5 ? "bg-amber-400" : "bg-teal-400"}`} style={{ width: `${used * 100}%` }} />
+            <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-panel2" title={legacy ? "Cost to close against the stop level" : "Cost to close against the wing width (the largest possible cost)"}>
+              <div className={`h-full ${legacy ? (used >= 0.8 ? "bg-red-400" : used >= 0.5 ? "bg-amber-400" : "bg-teal-400") : (ratio >= 2 ? "bg-red-400" : ratio >= 1 ? "bg-amber-400" : "bg-teal-400")}`} style={{ width: `${used * 100}%` }} />
             </div>)}
           <div className="mt-3 overflow-x-auto scroll-thin"><table className="desk-table" data-testid="sp-legs">
             <thead><tr><th>Leg</th><th>Symbol</th><th className="num">Mark at entry</th><th className="num" title="Mark less 1% for a sold leg, plus 1% for a bought leg">Paper fill</th>
@@ -115,6 +128,10 @@ export default function SaturdayPaper({ embedded = false }) {
   let cum = 0;
   for (let i = J.length - 1; i >= 0; i--) { cum += J[i].my_net || 0; J[i].my_cum = cum; }      // newest first in the journal
   const myNets = J.filter((j) => j.my_net != null).map((j) => j.my_net), myNet = myNets.reduce((a, b) => a + b, 0);
+  // the live open trade as the journal's first row (owner, 18 Dec 2026), with the marks of the last 5-minute candle
+  const c = d.current, live = c && c.legs?.length && (c.status === "open" || c.status === "settling") ? c : null;
+  const liveLots = live ? lotsAt(vs.size.cap, vs.size.lev, live) : 0, liveQ = liveLots / 1000;
+  const livePnl = live ? (liveLots && live.pnl_now_btc != null ? live.pnl_now_btc * liveQ : live.pnl_now) : null;
   return (
     <div className="space-y-3" data-testid="saturday-paper">
       <ViewSizeBar vs={vs} rule={SAT_RULE} bot={{ cap: d.settings.capital, lev: d.settings.leverage }} testid="sp-view" />
@@ -124,7 +141,7 @@ export default function SaturdayPaper({ embedded = false }) {
           <Btn tone="ghost" onClick={reload}>Refresh</Btn>
         </div>
       ) : (
-        <PageHead title="Saturday SL 2x · Paper trading" sub={`Live on Delta's prices with the backtest's own rule · paper only, no orders are placed · next entry ${d.next_entry} (in ${Math.floor(h / 24) ? `${Math.floor(h / 24)} d ` : ""}${Math.floor(h % 24)} h)`}
+        <PageHead title="Saturday Fly · Paper trading" sub={`Hold to settlement, wings 5%, no stop · live on Delta's prices with the backtest's own rule · paper only, no orders are placed · next entry ${d.next_entry} (in ${Math.floor(h / 24) ? `${Math.floor(h / 24)} d ` : ""}${Math.floor(h % 24)} h)`}
           right={<Btn tone="ghost" onClick={reload}>Refresh</Btn>} />
       )}
       {!d.settings.enabled && <Note tone="amber">Paper trading is paused: no new trade opens on Friday until you switch it on.</Note>}
@@ -132,12 +149,18 @@ export default function SaturdayPaper({ embedded = false }) {
         <div className="min-w-0 space-y-3">
           {d.current ? <Current c={d.current} size={vs.size} /> : <Card title="This week"><Empty>No paper trade yet. The first one opens on {d.next_entry}.</Empty></Card>}
           <Card title="Paper journal at your size" sub={`${s.trades} closed · ${s.wins} won · ${s.losses} lost · net ${signedUsd(myNet)} at $${n(vs.size.cap, 0)} × ${n(vs.size.lev, 0)}x · as traded by the bot ${signedUsd(s.net)}${s.market_weeks ? ` (at market prices ${signedUsd(s.market_net)}, ${s.market_weeks} weeks)` : ""}`} pad={false} testid="sp-journal">
-            {d.journal.length ? (
+            {d.journal.length || live ? (
               <div className="overflow-x-auto scroll-thin"><table className="desk-table">
                 <thead><tr><th>Expiry</th><th className="num">BTC at entry</th><th className="num">Put wing · sold · call wing</th><th className="num" title="At your size">Lots</th><th className="num" title="At your size">Credit</th><th>How it ended</th>
                   <th className="num" title="At your size">Gross</th><th className="num" title="At your size">Fees</th><th className="num" title="At your size">Net</th><th className="num" title="At your size">Cumulative</th>
                   <th className="num" title="What the paper bot really did, at its own size">As traded (lots · net)</th><th className="num" title="Same trade at the live best bid / ask, at your size">Net at market</th></tr></thead>
-                <tbody>{J.map((j) => (
+                <tbody>{live && (
+                  <tr key="live" className="bg-amber-500/5" data-testid="sp-open-row"><td className="whitespace-nowrap font-mono">{live.expiry} <span className="ml-1 rounded-sm border border-amber-400/40 px-1 py-0.5 text-[10px] text-amber-300">{live.status === "open" ? "OPEN" : "SETTLING"}</span></td><td className="num">{n(live.spot, 0)}</td>
+                    <td className="num whitespace-nowrap">{n(live.legs[2].strike, 0)} · {n(live.legs[0].strike, 0)} · {n(live.legs[3].strike, 0)}</td><td className="num">{liveLots || "—"}</td><td className="num">{liveLots ? usd(live.credit_per_btc * liveQ) : usd(live.credit)}</td>
+                    <td className="whitespace-nowrap text-[12px] text-amber-200">{live.status === "open" ? `Open · cost to close ${usd(live.cost_now_per_btc, 0)} per BTC${live.checked_ist ? ` (to ${live.checked_ist})` : ""}` : "Waiting for Delta's settlement price"}</td>
+                    <td className="num text-slate-500">—</td><td className="num text-slate-500">—</td><td className={`num font-semibold ${tone(livePnl)}`}>{livePnl == null ? "—" : `${signedUsd(livePnl)} now`}</td>
+                    <td className="num text-slate-500">—</td><td className="num whitespace-nowrap text-[12px] text-slate-400">{live.lots} · <span className={tone(live.pnl_now)}>{live.pnl_now == null ? "—" : signedUsd(live.pnl_now)}</span></td><td className="num text-slate-500">—</td></tr>)}
+                {J.map((j) => (
                   <tr key={j.expiry}><td className="whitespace-nowrap font-mono">{j.expiry}</td><td className="num">{n(j.spot, 0)}</td>
                     <td className="num whitespace-nowrap">{n(j.strikes[2], 0)} · {n(j.strikes[0], 0)} · {n(j.strikes[3], 0)}</td><td className="num">{j.my_lots || "—"}</td><td className="num">{usd(j.my_credit)}</td>
                     <td className="whitespace-nowrap text-[12px] text-slate-400">{j.exit === "Stop" ? `Stop, ${j.exit_ist}` : `Settled at ${n(j.settle, 0)}`}</td>
