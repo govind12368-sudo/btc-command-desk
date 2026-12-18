@@ -53,6 +53,7 @@ import real_account
 import straddle
 import satpaper
 import mtplan
+import nightrange
 import lotcalc
 import research
 import results
@@ -1118,6 +1119,31 @@ async def mtplan_settings(body: dict, request: Request, u=Depends(admin_user)):
     return await mtplan.dashboard()
 
 
+@api.get("/nightrange")
+async def nightrange_get(u=Depends(admin_user)):
+    """Night Strangle on Range nights: paper trading and the ticket (admin only, paper only: no keys, no orders). Owner, 18 Dec 2026."""
+    return await nightrange.dashboard()
+
+
+@api.get("/nightrange/backtest")
+async def nightrange_backtest(u=Depends(admin_user)):
+    """The Night Strangle backtest (the Plan's replay code on Range nights), per 1 BTC per leg: the page sizes it at any capital and leverage."""
+    bt = nightrange.backtest_data()
+    if not bt:
+        raise HTTPException(404, "The backtest is not on this server yet")
+    return bt
+
+
+@api.post("/nightrange/settings")
+async def nightrange_settings(body: dict, request: Request, u=Depends(admin_user)):
+    try:
+        await nightrange.save_settings(body, u["email"])
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    await SEC.log_event("nightrange_settings", request, u["email"], detail=", ".join(sorted(body))[:200])
+    return await nightrange.dashboard()
+
+
 @api.get("/lot-calculator/open-trade")
 async def lot_calculator_open_trade(u=Depends(admin_user)):
     """The open Saturday SL 2x trade on the calculator's chart, every week from Friday 21:30 IST to Saturday 17:30 IST. The legs come from the
@@ -1960,7 +1986,7 @@ async def startup():
     except Exception:
         logging.getLogger("alerts").exception("could not load alert channel settings")
     for coro in (workbook_archive.ensure_loaded(), recovery.scheduler_loop(), engine.compute_loop(), engine.slow_loop(), recovery.recovery_loop(), delta_loop(),
-                 daily_summary.scheduler_loop(), maintenance_loop(), plan_a.loop(), regime.loop(), flush.loop(), runs.loop(), trio.loop(), elite.loop(), sysmon.loop(), optpicks.loop(), satpaper.loop(), mtplan.loop(), stream.pulse_loop(), broker_keys.loop(), fundmgr.loop(), straddle.watchdog(), autotrade.loop(), daytype.loop(), scanner.loop(lambda: engine.STATE)):
+                 daily_summary.scheduler_loop(), maintenance_loop(), plan_a.loop(), regime.loop(), flush.loop(), runs.loop(), trio.loop(), elite.loop(), sysmon.loop(), optpicks.loop(), satpaper.loop(), mtplan.loop(), nightrange.loop(), stream.pulse_loop(), broker_keys.loop(), fundmgr.loop(), straddle.watchdog(), autotrade.loop(), daytype.loop(), scanner.loop(lambda: engine.STATE)):
         # regime.loop() stays: it writes the per-signal features (regime_feat) that Flush Short v3 needs for every new scalp signal.
         # observer.loop() no longer runs (owner, 14 Dec 2026): its page is retired; the route computes on demand.
         # intel.start() no longer runs (owner, 14 Dec 2026, server load): Market Intelligence is retired; ~19 workers and 2 websockets off.

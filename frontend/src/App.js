@@ -34,6 +34,7 @@ const OptionPicks = lazy(() => import("@/pages/OptionPicks"));
 const Research = lazy(() => import("@/pages/Research"));
 const SaturdaySL2x = lazy(() => import("@/pages/SaturdaySL2x"));
 const MarketPlan = lazy(() => import("@/pages/MarketPlan"));
+const NightRange = lazy(() => import("@/pages/NightRange"));
 const Combined10k = lazy(() => import("@/pages/Combined10k"));
 const CombinedPlan = lazy(() => import("@/pages/CombinedPlan"));
 const StrategyResults = lazy(() => import("@/pages/StrategyResults"));
@@ -94,6 +95,7 @@ function Gate() {
         <Route path="/option-picks" element={<OptionPicks />} />
         <Route path="/saturday-sl2x" element={<SaturdaySL2x />} />
         <Route path="/market-plan" element={isAdmin ? <MarketPlan /> : <Navigate to="/" replace />} />
+        <Route path="/night-range" element={isAdmin ? <NightRange /> : <Navigate to="/" replace />} />
         <Route path="/saturday-paper" element={<Navigate to={isAdmin ? "/saturday-sl2x?tab=paper" : "/"} replace />} />
         <Route path="/combined" element={isAdmin ? <CombinedPlan /> : <Navigate to="/" replace />} />
         <Route path="/combined-10k" element={isAdmin ? <Combined10k /> : <Navigate to="/" replace />} />
