@@ -4,11 +4,19 @@
 # Owner, 14 Dec 2026: CI also builds the two Docker images and publishes them (release "images-latest"); this script downloads
 # that file and deploy/update.sh loads and starts it, so this server no longer builds (its 1.87 GB cannot build the frontend
 # without swapping). Building here is only the fallback when the built images have not appeared an hour after the commit.
+# 19 Dec 2026: "deployed" means the commit update.sh finished starting (.deployed_commit), not the code checked out. update.sh pulls
+# the code before it loads the images, so a load that failed once used to leave HEAD on the new commit and this script skipped it
+# for ever (commit 688fab1 sat undeployed overnight). Now a failed attempt is retried, at most once an hour (.deploy_failed).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 git fetch -q origin main
 NEW="$(git rev-parse origin/main)"
-[ "$(git rev-parse HEAD)" = "$NEW" ] && exit 0
+DEPLOYED="$(cat .deployed_commit 2>/dev/null || git rev-parse HEAD)"
+[ "$DEPLOYED" = "$NEW" ] && exit 0
+FAILED=.deploy_failed
+if [ -f "$FAILED" ] && [ "$(cut -d' ' -f1 "$FAILED")" = "$NEW" ] && [ $(( $(date +%s) - $(cut -d' ' -f2 "$FAILED") )) -lt 3600 ]; then
+  echo "$(date -u +%FT%TZ) waiting: the last attempt at ${NEW:0:7} failed less than an hour ago (see above); retrying after that"; exit 0
+fi
 REPO="$(git remote get-url origin | sed -E 's#.*github.com[:/]##; s#\.git$##; s#^[^@]*@##')"
 RUNS="$(curl -fsS -m 20 "https://api.github.com/repos/${REPO}/commits/${NEW}/check-runs" || true)"
 if [ -z "$RUNS" ] || ! echo "$RUNS" | grep -q '"conclusion": *"success"' || echo "$RUNS" | grep -qE '"conclusion": *("failure"|"cancelled"|"timed_out")|"status": *"(queued|in_progress)"'; then
@@ -30,8 +38,10 @@ if [ "$BSHA" = "$NEW" ] && [ -n "$BSUM" ]; then
   if [ "$(sha256sum "$BUNDLE" | cut -d' ' -f1)" != "$BSUM" ]; then
     echo "$(date -u +%FT%TZ) download did not match its checksum; trying again next time"; rm -f "$BUNDLE"; exit 0
   fi
-  echo "$(date -u +%FT%TZ) deploying ${NEW:0:7} from the built images"
+  echo "$(date -u +%FT%TZ) deploying ${NEW:0:7} from the built images (free: disk $(df -h / | awk 'NR==2{print $4}'), memory $(free -m | awk '/^Mem:/{print $7}') MB)"
+  echo "$NEW $(date +%s)" > "$FAILED"                  # cleared below only when update.sh finishes
   bash deploy/update.sh "$BUNDLE"
+  rm -f "$FAILED"
   echo "$(date -u +%FT%TZ) deployed ${NEW:0:7}"
   exit 0
 fi
@@ -40,5 +50,7 @@ if [ "$AGE" -lt 3600 ]; then
   echo "$(date -u +%FT%TZ) waiting: GitHub has not published the built images for ${NEW:0:7} yet (local build only after 60 min)"; exit 0
 fi
 echo "$(date -u +%FT%TZ) deploying ${NEW:0:7} with a local build (built images did not appear)"
+echo "$NEW $(date +%s)" > "$FAILED"
 bash deploy/update.sh
+rm -f "$FAILED"
 echo "$(date -u +%FT%TZ) deployed ${NEW:0:7}"
