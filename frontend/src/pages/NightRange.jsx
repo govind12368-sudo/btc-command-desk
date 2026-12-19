@@ -9,6 +9,11 @@ import { LineChart, VIZ } from "@/components/desk/charts";
 import { useViewSize, ViewSizeBar } from "@/components/desk/ViewSize";
 import { qtyFor, sizeRows } from "@/lib/sizing";
 
+// Times come as "2024-03-04 10:30" (backtest) or "Thu 17 Dec 23:30" (paper bot): show the day and time, or the time alone.
+// (Cutting a fixed number of characters dropped a digit from the paper times, e.g. "7 Dec" for 17 Dec.)
+const whenIst = (s) => (!s ? "" : /^\d{4}-/.test(s) ? s.slice(5) : s.replace(/^[A-Za-z]{3} /, ""));
+const timeIst = (s) => (!s ? "" : s.split(" ").pop());
+
 // Night Strangle on Range nights (owner, 18 Dec 2026), the Market-Type Plan page with its own data: one simple order ticket (signal 5 minutes before, final strikes 1 minute before), paper trading,
 // the insurance wing. Admin only, paper only:
 // the server holds no keys and places no orders (backend/nightrange.py: the Plan's rule code, Range nights only).
@@ -181,7 +186,7 @@ function Strip({ R, cap, extra, testid }) {
 function NoteCell({ exit, exit_ist, sign }) {
   return (
     <div className="flex items-center gap-1.5 whitespace-nowrap text-[11.5px] text-slate-400">
-      {exit ? <span>{exit}{exit_ist ? ` · ${exit_ist.slice(11)}` : ""}</span> : null}
+      {exit ? <span>{exit}{exit_ist ? ` · ${timeIst(exit_ist)}` : ""}</span> : null}
       {sign?.ok ? <SignPill s={sign} /> : null}
     </div>
   );
@@ -205,7 +210,7 @@ function PaperTab({ d, P, openRows, openPnl, cap, lev, botSize }) {
                 <tr key={o.id} className="bg-sky-500/[0.05]" data-testid="mp-journal-open">
                   <td className="whitespace-nowrap font-mono">{o.expiry}</td><td className={STATUS_TONE.OPEN}>OPEN</td>
                   <td className="whitespace-nowrap">{SLOT[o.slot]} <span className={`text-[11px] ${MKT[o.market]}`}>{o.market}</span></td>
-                  <td className="whitespace-nowrap font-mono">{o.entry_ist?.slice(5)}</td><td className="num">{n(o.spot, 0)}</td><td className="num">{o.my_qty.toFixed(3)}</td>
+                  <td className="whitespace-nowrap font-mono">{whenIst(o.entry_ist)}</td><td className="num">{n(o.spot, 0)}</td><td className="num">{o.my_qty.toFixed(3)}</td>
                   <td className="min-w-[230px] text-[11.5px]">{(o.legs || []).map((l) => <div key={l.symbol || l.strike}>{legLine(l, true)}</div>)}{(o.wings || []).map((w) => <div key={w.symbol || w.strike} className="text-teal-200">{wingLine(w, true)}</div>)}</td>
                   <td className="num text-slate-500">—</td><td className="num text-slate-500">—</td>
                   <td className={`num font-semibold ${tone(o.my_pnl)}`}>{o.my_pnl == null ? "open" : signedUsd(o.my_pnl)}<span className="ml-1 text-[10px] font-normal text-slate-500">now</span></td>
@@ -216,7 +221,7 @@ function PaperTab({ d, P, openRows, openPnl, cap, lev, botSize }) {
                 <tr key={j.id}>
                   <td className="whitespace-nowrap font-mono">{j.expiry}</td><td className={STATUS_TONE.CLOSED}>CLOSED</td>
                   <td className="whitespace-nowrap">{SLOT[j.slot]} <span className={`text-[11px] ${MKT[j.market]}`}>{j.market}</span></td>
-                  <td className="whitespace-nowrap font-mono">{j.entry_ist?.slice(5)}</td><td className="num">{n(j.spot, 0)}</td><td className="num">{r.qty?.toFixed(3)}</td>
+                  <td className="whitespace-nowrap font-mono">{whenIst(j.entry_ist)}</td><td className="num">{n(j.spot, 0)}</td><td className="num">{r.qty?.toFixed(3)}</td>
                   <td className="min-w-[230px] text-[11.5px]">{(j.legs || []).length ? j.legs.map((l, i) => <div key={i}>{legLine(l, false)}</div>) : <div>{j.strikes.map((k) => n(k, 0)).join(" / ")}</div>}
                     {(j.wings || []).map((w, i) => <div key={i} className="text-teal-200">{wingLine(w, false)}</div>)}</td>
                   <td className={`num ${tone(r.gross)}`}>{signedUsd(r.gross)}</td><td className="num">{signedUsd(-(r.costs || 0))}</td>
@@ -269,7 +274,7 @@ function BacktestTab({ bt, size }) {
           <thead><tr><th>Expiry</th><th>Slot</th><th>Entry (IST)</th><th className="num">BTC</th><th className="num">Qty per leg</th><th>Legs: sell @ mark → exit</th><th className="num">Gross</th><th className="num">Costs</th><th className="num">Net</th><th className="num">Balance</th><th>Note</th></tr></thead>
           <tbody>{shown.map((r) => (
             <tr key={`${r.day}-${r.slot}`}><td className="whitespace-nowrap font-mono">{r.day}</td><td className="whitespace-nowrap">{SLOT[r.slot]} <span className={`text-[11px] ${MKT[r.market]}`}>{r.market}</span></td>
-              <td className="whitespace-nowrap font-mono">{r.entry_ist?.slice(5)}</td><td className="num">{n(r.spot, 0)}</td><td className="num">{r.qty.toFixed(3)}</td>
+              <td className="whitespace-nowrap font-mono">{whenIst(r.entry_ist)}</td><td className="num">{n(r.spot, 0)}</td><td className="num">{r.qty.toFixed(3)}</td>
               <td className="min-w-[230px] whitespace-nowrap text-[11.5px]">{r.strikes.map((k, i) => <div key={i}>SELL {n(k, 0)} {r.slot === "down" && i === 1 ? "call" : "put"} @ {usd(r.marks[i], 1)}{r.exits?.[i] != null ? ` → ${usd(r.exits[i], 1)}` : ""}</div>)}
                 {r.wings.map((w, i) => <div key={i} className="text-teal-200">BUY wing {n(w.strike, 0)} {w.type === "P" ? "put" : "call"}{w.share < 0.999 ? ` (${n(w.share * 100, 0)}% of lots)` : ""} @ {usd(w.mark, 1)}{w.exit != null ? ` → ${usd(w.exit, 1)}` : ""}</div>)}</td>
               <td className={`num ${tone(r.gross)}`}>{signedUsd(r.gross)}</td><td className="num">{signedUsd(-r.costs)}</td><td className={`num font-semibold ${tone(r.net)}`}>{signedUsd(r.net)}</td>
