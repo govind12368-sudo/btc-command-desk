@@ -671,7 +671,7 @@ def _texp(d):
 def predict(body):
     """Predicted value of a position for every BTC price and a set of times, from Black-Scholes with the volatility implied by the marks given.
     body: strategy, price (BTC now), capital, leverage, expiry (YYYY-MM-DD), legs [{type P/C, strike, qty_sign -1 sold / +1 bought, mark, entry (the fill, per 1 BTC)}],
-          qty (BTC per leg), exit_ts (optional, default expiry 17:30 IST; the plan uses 16:45), stop_mult (2 for Option Picks / Saturday, 0 none),
+          qty (BTC per leg), exit_ts (optional, default expiry 17:30 IST; the plan uses 16:45), stop_mult (2 for Option Picks, 0 for none: the Saturday Fly and the plan),
           take (0.5 for the plan's strangle, 0 none), credit (net credit per BTC after slippage), fees_in (per BTC), stop_scope 'leg' | 'all'.
     Returns rows per time (every 2 hours to the exit) with each leg's premium, cost to close and P&L; Greeks of the position now; stop and target lines."""
     import optmodel as om

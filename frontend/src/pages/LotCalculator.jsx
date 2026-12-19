@@ -276,8 +276,9 @@ function Scenarios({ res }) {
 }
 
 const MT_SLOTS = [["up", "Up market"], ["range", "Range market"], ["down", "Down market"]];
-const MT_HELP = { up: "10:30 IST: sell the BTC put nearest 2% below, today's expiry; buy back 16:45 IST.", range: "12:30 IST (Mon–Fri): sell the BTC put nearest 1% below; buy back 16:45 IST.",
-  down: "23:30 IST the evening before: sell the put 4% below and the call 4% above (half the money on each); buy back at 50% of the credit or 16:45 IST." };
+const MT_HELP = { up: "10:30 IST: sell the BTC put nearest 2% below, today's expiry; buy it back when it costs 20% of the credit (80% kept), otherwise at 16:45 IST.",
+  range: "12:30 IST (Mon–Fri): sell the BTC put nearest 1% below, today's expiry; buy it back when it costs 20% of the credit (80% kept), otherwise at 16:45 IST.",
+  down: "23:30 IST the evening before: sell the put 4% below and the call 4% above (half the money on each); buy both back when together they cost 20% of the credit (80% kept), otherwise at 16:45 IST." };
 
 /** The plan's open paper trade: live prices, result now, and the predicted result at the 16:45 buy-back for each BTC price. */
 function MtOpenTrade() {

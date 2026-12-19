@@ -179,7 +179,7 @@ function Rehearsal({ d, setPushed }) {
   };
   const off = !!busy || r.quiet;
   return (
-    <Card title="Rehearsal" sub="Run these before real money. They use the bot's own code on Delta's real API, outside the 17:00 schedule." testid="straddle-rehearsal">
+    <Card title="Rehearsal" sub="Run these before real money. They use the bot's own code on Delta's real API, outside the trade schedule (Straddle Bot 17:00, Option Picks 17:11)." testid="straddle-rehearsal">
       <div className="flex flex-wrap items-center gap-2">
         <Btn tone="ghost" disabled={off || !r.testnet_key} onClick={() => go("connection", "TESTNET", "Testnet connection test")} data-testid="straddle-check-conn-testnet">Testnet connection test</Btn>
         <Btn tone="ghost" disabled={off || !r.testnet_key} onClick={() => go("round_trip", "TESTNET", "Testnet round trip")} data-testid="straddle-check-drill">Testnet round trip (1 lot)</Btn>
