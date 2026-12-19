@@ -19,7 +19,7 @@ const variantsOf = (bt) => (bt?.order || Object.keys(bt?.variants || {})).map((k
 const FIRST = { sb: "mark_fixed", op: "op_compound" };
 const BOT_SUB = {
   sb: "Sell the ATM BTC call + put on Delta India at 17:00 IST, stop at 2 × premium, otherwise hold to the 17:30 expiry. Admin only.",
-  op: "Option Picks pick 5 rules: sell the ATM BTC call + put at 17:01 IST (strike from BTC futures), skip when the put is below $20, each leg stopped on its own at 2 × its sell price, compounded capital. Admin only.",
+  op: "Option Picks pick 5 rules (since 19 Dec 2026): sell the ATM BTC call + put at 17:11 IST, the close of the 17:10 minute (strike from BTC futures), skip when the put is below $16, each leg stopped on its own at 2 × its sell price, compounded capital. Admin only.",
 };
 // what a setting means for the Option Picks bot, where it differs
 const OP_LABEL = {
@@ -406,7 +406,7 @@ function BotSwitch({ bot, setBot, bots }) {
         <div className="font-semibold">Straddle Bot rules</div><div className="text-[11px] text-slate-400">17:00 · stop on call + put together · {line("sb")}</div>
       </button>
       <button type="button" className={btn(bot === "op")} onClick={() => setBot("op")} data-testid="straddle-bot-op">
-        <div className="font-semibold">Option Picks bot <span className="text-amber-300">★ Recommended</span></div><div className="text-[11px] text-slate-400">17:01 · each leg stopped on its own · compounded · {line("op")}</div>
+        <div className="font-semibold">Option Picks bot <span className="text-amber-300">★ Recommended</span></div><div className="text-[11px] text-slate-400">17:11 · each leg stopped on its own · skip put &lt; $16 · compounded · {line("op")}</div>
       </button>
     </div>
   );
@@ -447,7 +447,7 @@ export default function StraddleBot() {
         { label: "Win ratio", value: m.trades ? pc(m.win_ratio, 0) : "—", sub: m.trades ? `break-even ${pc(m.breakeven_win_ratio, 0)}` : "after the first trades" },
         { label: "Risk : reward", value: m.risk_reward == null ? "—" : `1 : ${n(m.risk_reward, 2)}`, sub: "avg win ÷ avg loss" },
         { label: "Entry slippage", value: d.live.avg_entry_slip == null ? "—" : pc(d.live.avg_entry_slip, 2), sub: `limit ${n(s.max_entry_slip, 1)}% vs mark` },
-        { label: "Server clock", value: d.drift_ms == null ? "not checked" : `${n(Math.abs(d.drift_ms), 0)} ms off`, sub: d.drift_source || `checked at ${op ? "16:56" : "16:55"} IST · limit 100 ms`, cls: d.drift_ms != null && Math.abs(d.drift_ms) > 100 ? "text-red-300" : "" },
+        { label: "Server clock", value: d.drift_ms == null ? "not checked" : `${n(Math.abs(d.drift_ms), 0)} ms off`, sub: d.drift_source || `checked at ${op ? "17:06" : "16:55"} IST · limit 100 ms`, cls: d.drift_ms != null && Math.abs(d.drift_ms) > 100 ? "text-red-300" : "" },
         { label: "Bot loop delay", value: `${n(d.lag_ms, 0)} ms`, sub: d.own_thread ? "worst today · own thread" : "worst today", cls: d.lag_ms > 250 ? "text-amber-300" : "" },
       ]} />
       <Tabs items={[["live", "Live"], ["compare", "Backtest vs live"], ["monthly", "Monthly"], ["journal", "Journals"], ["settings", "Settings"]]} value={tab} onChange={setTab} testid="straddle-tab" />
@@ -458,7 +458,7 @@ export default function StraddleBot() {
         <Card title="Event log" sub="Every decision: pre-flight, entry, size cuts, stop, expiry, skips and why, halts, errors." testid="straddle-events" pad={false}>
           {d.events.length ? <div className="overflow-x-auto scroll-thin"><table className="desk-table"><tbody>
             {d.events.map((e, i) => <tr key={i}><td className="whitespace-nowrap font-mono text-slate-400">{ist(e.at)}</td><td className={e.level === "error" ? "text-red-300" : e.level === "warn" ? "text-amber-300" : "text-slate-200"}>{e.text}</td></tr>)}
-          </tbody></table></div> : <div className="p-3"><Empty>No events yet. The first pre-flight runs at {op ? "16:56" : "16:55"} IST.</Empty></div>}
+          </tbody></table></div> : <div className="p-3"><Empty>No events yet. The first pre-flight runs at {op ? "17:06" : "16:55"} IST.</Empty></div>}
         </Card>
       </>}
       {tab === "compare" && (bt ? <Compare bt={bt} live={d.live} mode={d.mode} variant={variant} setVariant={setVariant} op={op} /> : <Empty>Loading the backtest…</Empty>)}

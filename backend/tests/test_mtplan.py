@@ -61,14 +61,29 @@ def test_up_trade_closes_at_1645_on_completed_candles_only():
     assert abs(r["net_btc"] - want) < 1e-9 and r["net"] == round(want * 0.4, 2) and abs(r["gross_btc"] - 180) < 1e-9
 
 
-def test_down_strangle_takes_50_percent_on_a_15_minute_close():
+def test_every_slot_takes_80_percent_on_a_15_minute_close():
+    """Owner, 19 Dec 2026: the best version - every slot buys back as soon as the sold legs cost 20% of the credit (80% kept)."""
+    assert all(mp.SLOTS[s]["take"] == 0.8 for s in ("down", "up", "range")) and mp.LEGACY_TAKE == {"down": 0.5, "up": None, "range": None}
     te = mp.entry_ts(D, "down")
     legs = [("P-96000", 96000, "P"), ("C-104000", 104000, "C")]
-    series = {"P-96000": {te - 900: 100.0, te: 80.0, te + 900: 40.0}, "C-104000": {te - 900: 100.0, te: 70.0, te + 900: 50.0}}
-    r = mp.run(D, "down", legs, 100000.0, series, {}, te + 3 * 900)
+    series = {"P-96000": {te - 900: 100.0, te: 80.0, te + 900: 40.0, te + 1800: 20.0}, "C-104000": {te - 900: 100.0, te: 70.0, te + 900: 50.0, te + 1800: 19.0}}
     credit = 200 - 2.0
-    assert r["status"] == "closed" and r["exit"] == "Take 50%" and r["exit_ts"] == te + 1800       # 40 + 50 = 90 <= 99
-    assert 80 + 70 > 0.5 * credit
+    r = mp.run(D, "down", legs, 100000.0, series, {}, te + 4 * 900)
+    assert r["status"] == "closed" and r["exit"] == "Take 80%" and r["exit_ts"] == te + 2700        # 20 + 19 = 39 <= 39.6; 40 + 50 = 90 is not enough now
+    assert 0.2 * credit == 39.6 + 1e-12 or abs(0.2 * credit - 39.6) < 1e-9
+    old = mp.run(D, "down", legs, 100000.0, series, {}, te + 4 * 900, take=0.5)                   # the old target (and Night Strangle's)
+    assert old["exit"] == "Take 50%" and old["exit_ts"] == te + 1800
+    tu = mp.entry_ts(D, "up")
+    up = mp.run(D, "up", [("P-98000", 98000, "P")], 100000.0, {"P-98000": {tu - 900: 50.0, tu: 50.0, tu + 900: 9.0}}, {}, tu + 2 * 900)
+    assert up["exit"] == "Take 80%" and up["exit_ts"] == tu + 1800                                  # 9 <= 0.2 x 49.5
+    none = mp.run(D, "up", [("P-98000", 98000, "P")], 100000.0, {"P-98000": {tu - 900: 50.0, tu: 50.0, tu + 900: 9.0}}, {}, tu + 2 * 900, take=None)
+    assert none["status"] == "open"                                                                  # an Up trade opened before 19 Dec: no target
+
+
+def test_a_paper_trade_keeps_the_target_it_opened_with():
+    assert mp.take_of("down") == 0.8 and mp.take_of("down", {"legs": [["P", 1, "P"]], "take": 0.8}) == 0.8
+    assert mp.take_of("down", {"legs": [["P", 1, "P"]]}) == 0.5 and mp.take_of("up", {"legs": [["P", 1, "P"]]}) is None     # opened before 19 Dec 2026
+    assert mp.take_of("range", {"status": "no trade"}) == 0.8 and mp.take_label(0.8) == "Take 80%" and mp.take_label(None) is None
 
 
 def test_size_half_per_leg_for_the_strangle():
@@ -93,7 +108,8 @@ def test_signal_texts_and_expiry_label():
     assert mp._exp_label(D) == "9 Dec 26"
     t = mp._texts("down", 135.5)
     assert "$135.5" in t["target_text"] and t["stop_text"].startswith("none") and "16:45" in t["exit_text"]
-    assert "about $0" in mp._texts("up")["target_text"]
+    assert "20% of the credit" in mp._texts("up")["target_text"] and "the sold put" in mp._texts("up")["target_text"]
+    assert "about $0" in mp._texts("up", take=None)["target_text"] and "50% of the credit" in mp._texts("down", 99.0, take=0.5)["target_text"]
 
 
 # ---------------------------------------------------------------- premium sign (owner, 9 Dec 2026): a sign only, nothing is skipped
@@ -125,7 +141,7 @@ def test_premium_sign_red_and_green_with_the_premium_where_it_turns():
     _, prems, t = _iv_of(legs, 0.50)
     s = mp.premium_sign("Up", legs, prems, 100000.0, t, "now")
     assert s["ok"] and s["band"] == "Rich" and s["color"] == "red" and s["title"].startswith("RED")
-    assert s["prem_levels"]["rich"] < s["premium"] and "45.4%" in s["red_when"] and s["bt"]["trades"] == 83
+    assert s["prem_levels"]["rich"] < s["premium"] and "45.4%" in s["red_when"] and s["bt"]["trades"] == 75
     _, prems, t = _iv_of(legs, 0.40)
     g = mp.premium_sign("Up", legs, prems, 100000.0, t, "now")
     assert g["color"] == "green" and g["band"] == "Middle"
@@ -160,8 +176,9 @@ def test_bands_table_for_the_page():
 def test_backtest_card_is_16000_at_10x_with_the_insurance_wing():
     b = mp.BACKTEST
     assert (b["capital"], b["leverage"]) == (16000, 10) and "insurance wing" in b["stop"]
-    assert (b["net_fixed"], b["net_comp"], b["worst"], b["max_dd_fixed"], b["max_dd_comp"]) == (20900, 39127, -2678, 0.142, 0.230)
-    assert sum(b["years"].values()) == 20900 and b["without_wing"]["net_fixed"] == 24354
+    assert (b["net_fixed"], b["net_comp"], b["worst"], b["max_dd_fixed"], b["max_dd_comp"]) == (26845, 63230, -2678, 0.167, 0.167) and b["trades"] == 774
+    assert sum(b["years"].values()) == 26845 and b["without_wing"]["net_fixed"] == 30516 and "80% profit target" in b["stop"]
+    assert sum(v[0] for v in mp.BAND_BT.values()) == 774 and abs(sum(v[2] for v in mp.BAND_BT.values()) - 26845) <= 5    # the band table sums to the card
 
 
 def test_band_numbers_match_the_backtest_card():
@@ -223,7 +240,8 @@ def test_signal_five_minutes_before_and_option_names():
     assert mp.SIGNAL_AHEAD == 300
     assert mp.opt_name(date(2026, 12, 10), 46000, "P") == "BTC 10 Dec 26 · 46,000 PUT"
     assert mp.opt_name(date(2026, 12, 10), 49800.0, "CALL") == "BTC 10 Dec 26 · 49,800 CALL"
-    assert "$164.5" in mp._target_text("down", [172.0, 157.0]) and "No early target" in mp._target_text("up", [40.0])
+    assert "$65.8" in mp._target_text("down", [172.0, 157.0]) and "$8.0" in mp._target_text("up", [40.0]) and "the sold put" in mp._target_text("up", [40.0])
+    assert "No early target" in mp._target_text("up", [40.0], take=None) and "$164.5" in mp._target_text("down", [172.0, 157.0], take=0.5)
 
 
 def test_backtest_data_per_btc_and_view_per_btc_fields(tmp_path, monkeypatch):

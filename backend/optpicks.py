@@ -1,6 +1,10 @@
 """Option Picks: BTC daily-option selling on Delta Exchange India (paper only: no orders, no alerts).
 
-On the site (owner, 23 Nov 2026): only pick 5, BTC-SSTR-ATM-1700-SL2X-F20, short ATM straddle at 17:00 IST, expiry 17:30 IST.
+On the site (owner, 23 Nov 2026): only pick 5, the short ATM straddle for the 17:30 IST expiry.
+Owner, 19 Dec 2026: the lower-risk version replaced the 17:00 rule - BTC-SSTR-ATM-1710-SL2X-F16: enter at 17:10 IST, stop 2x each leg,
+skip when the ATM put mark is below $16. Over 1,050 expiry days (Jan 2024 - 18 Dec 2026) it made about the same as 17:00 at Delta's real
+traded prices ($13,776 vs $14,222 at $2,000 x 25x per leg) with a fifth of the drawdown ($218 vs $1,073); a second engine matched all 735
+trades to the cent (research2/audit3). Backtest days are tagged with SSTR_RULE; paper trades carry "rule" (older ones ran the 17:00 rule).
 The other four picks stay in the code, switched off:
   IFLY  pick 2  BTC-IFLY-ATM2-1715-NS       iron fly: sell ATM put + call, buy put ~spot-2% and call ~spot+2%, 17:15 IST, hold
   SP16  pick 4  BTC-SP-ATM-1600-SL2X-F20    short ATM put 16:00, stop 2x on the 1-minute mark high
@@ -8,11 +12,11 @@ The other four picks stay in the code, switched off:
   BCS   pick 3  BTC-BCS-S2B5-2130-NS        bear call spread 2%/5%, 21:30 the day before
 
 Daily expiry 17:30 IST (12:00 UTC). Entry value = the candle that OPENS at the entry time (1-minute for SSTR/SP16, 5-minute for the
-others), so the live paper entry is at the end of that bar (SSTR 17:01). Strike = nearest listed strike (BTCUSD futures for SSTR/SP16,
+others), so the live paper entry is at the end of that bar (SSTR 17:11). Strike = nearest listed strike (BTCUSD futures for SSTR/SP16,
 BTC index .DEXBTUSD for the others). SELL at mark - max($0.10, 1%), BUY at mark + max($0.10, 1%) (rounded to $0.1 for SSTR/SP16).
 SSTR/SP16: each leg stopped when a 1-minute mark high reaches 2x its sell price, bought back at stop + max($0.10, 1%) rounded up; the
-other leg stays open; skip the day if the ATM put mark < $20 (the +2% rule was removed on 27 Nov 2026, owner: the days it skipped
-made money in every year 2024-2026). Otherwise legs
+other leg stays open; skip the day if the ATM put mark < $16 (was $20 at 17:00; the +2% rule was removed on 27 Nov 2026, owner: the days
+it skipped made money in every year 2024-2026). Otherwise legs
 settle at Delta's official settlement index.
 
 Trades are stored as FACTS (strikes, marks, fills, stop times, settlement index, each expiry's fee record); size, P&L and fees are
@@ -53,9 +57,10 @@ STRATS = {
              "verdict": "Profitable on Delta's real prices, but loses with 5% worse fills and 2x fees; real trades at the fill price only about 1 day in 4."},
     "SP16": {"pick": 4, "code": "BTC-SP-ATM-1600-SL2X-F20", "name": "Short ATM put 16:00, stop 2x", "kind": "stop", "ref": "futures", "entry": (16, 0), "bar": 60,
              "typs": "P", "enabled": False, "verdict": "Profitable on Delta's real prices, but loses with 5% worse fills and 2x fees."},
-    "SSTR": {"pick": 5, "code": "BTC-SSTR-ATM-1700-SL2X-F20", "name": "Short ATM straddle 17:00, stop 2x each leg", "kind": "stop", "ref": "futures", "entry": (17, 0),
+    "SSTR": {"pick": 5, "code": "BTC-SSTR-ATM-1710-SL2X-F16", "name": "Short ATM straddle 17:10, stop 2x each leg", "kind": "stop", "ref": "futures", "entry": (17, 10),
              "bar": 60, "typs": "PC", "enabled": True,
-             "verdict": "Profitable in 2024, 2025 and 2026 on Delta's real prices. Sensitive to fills: with 5% worse fills and 2× fees the full period turns negative."},
+             "verdict": "Profitable in 2024, 2025 and 2026 on Delta's prices, with a small drawdown. At Delta's real traded prices it earns about what the "
+                        "old 17:00 rule earned, with a fifth of its drawdown; fills at 17:10 are less often matched by a real trade (69% of legs vs 83%)."},
     "BPS": {"pick": 1, "code": "BTC-BPS-S2B5-2130-NS", "name": "Bull put spread sell 2% / buy 5%", "kind": "hold", "ref": "index", "entry": (21, 30), "bar": 300,
             "legs": [(-1, "P", 0.98), (1, "P", 0.95)], "enabled": False, "verdict": "Little profit on Delta's real prices and a deep drawdown; a loss in 2025."},
     "BCS": {"pick": 3, "code": "BTC-BCS-S2B5-2130-NS", "name": "Bear call spread sell 2% / buy 5%", "kind": "hold", "ref": "index", "entry": (21, 30), "bar": 300,
@@ -65,6 +70,8 @@ ORDER = ["IFLY", "SP16", "SSTR", "BPS", "BCS"]
 ENABLED = [k for k in ORDER if STRATS[k]["enabled"]]
 HISTORY_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "optpicks_history.json")
 HISTORY_TO = date(2026, 11, 22)                    # the history file covers expiries up to this day; the server backtests later days
+SSTR_HISTORY_TO = date(2026, 12, 18)               # pick 5 (17:10 rule) is in the history file up to this day (owner, 19 Dec 2026)
+SSTR_RULE = "17:10 put>=16"                         # tag on server backtest days and paper trades run with the current pick-5 rule
 STATE = {"computed_at": None, "error": None, "data": None, "sizing": dict(SIZING_DEFAULT)}
 _HIST = {}
 
@@ -267,14 +274,14 @@ def pick_legs(key, prods, price, t):
     return legs, None
 
 
-PUT_MIN = 20.0          # pick 5's one skip rule: ATM put mark below $20 (premium too small for the fees)
+PUT_MIN = 16.0          # pick 5's one skip rule: ATM put mark below $16 at 17:10 (owner, 19 Dec 2026; $20 at 17:00 scaled to 20 minutes)
 
 
 def skip_rule(t):
     """Pick 5's skip rule on a trade's facts. The +2% rule (BTC futures up > 2% since 17:31 IST yesterday) was removed on
     27 Nov 2026 by the owner; chg_1731 is still recorded."""
     put = next((l["mark"] for l in t.get("legs") or [] if (l.get("type") or l["sym"][0]) == "P"), None)
-    return "put mark below $20" if put is not None and put < PUT_MIN else None
+    return f"put mark below ${PUT_MIN:g}" if put is not None and put < PUT_MIN else None
 
 
 def apply_rules(key, rows):
@@ -329,7 +336,7 @@ def build_trade(key, D):
             return None, f"no mark for {sym} at entry"
         marks[sym] = m
     put = next((marks[sym] for _, sym in legs if prods[sym]["type"] == "P"), None)
-    skip = "put mark below $20" if put is not None and put < PUT_MIN else None
+    skip = f"put mark below ${PUT_MIN:g}" if put is not None and put < PUT_MIN else None
     out.update(price=f, chg_1731=chg, skip=skip)
     real_all, exits = True, []
     for _, sym in legs:
@@ -537,13 +544,16 @@ def history():
 async def backtest_day(d):
     """Backtest one finished expiry day on the server (same code as the history file) and store it. Days the history file
     covers (journal B only) are run for the enabled pick; later days for every pick. Returns True when a day was added."""
-    if await db.opt_backtest.find_one({"_id": d.isoformat()}, {"_id": 1}):
+    old = await db.opt_backtest.find_one({"_id": d.isoformat()})
+    if old and (d <= SSTR_HISTORY_TO or old.get("sstr_rule") == SSTR_RULE):
         return False
-    keys = ORDER if d > HISTORY_TO else ENABLED
+    keys = ["SSTR"] if old else (ORDER if d > HISTORY_TO else ENABLED)     # an old day: only pick 5 is re-run with today's rule
     D = await fetch_day(d, keys)
     if not D["settle"]:
         return False                                  # not settled yet: try again later
     doc = {"_id": d.isoformat(), "at": iso(now_utc()), "trades": {}, "skips": {}}
+    if old:
+        doc = {**old, "trades": {k: v for k, v in (old.get("trades") or {}).items() if k != "SSTR"}, "skips": {k: v for k, v in (old.get("skips") or {}).items() if k != "SSTR"}}
     for key in keys:
         try:
             t, why = build_trade(key, D)
@@ -553,7 +563,8 @@ async def backtest_day(d):
             doc["trades"][key] = t
         else:
             doc["skips"][key] = why
-    await db.opt_backtest.insert_one(doc)
+    doc["sstr_rule"] = SSTR_RULE
+    await db.opt_backtest.replace_one({"_id": doc["_id"]}, doc, upsert=True)
     return True
 
 
@@ -562,6 +573,8 @@ async def backtest_rows():
     rows = {k: [r for r in hist.get(k, [])] for k in ORDER}
     async for doc in db.opt_backtest.find({"_id": {"$gt": HISTORY_TO.isoformat()}}).sort("_id", 1):
         for k, t in doc["trades"].items():
+            if k == "SSTR" and (doc["_id"] <= SSTR_HISTORY_TO.isoformat() or doc.get("sstr_rule") != SSTR_RULE):
+                continue                              # pick 5: the history file up to SSTR_HISTORY_TO, then only days run with today's rule
             rows.setdefault(k, []).append({**t, "source": "server"})
     return {k: apply_rules(k, v) for k, v in rows.items()}
 
@@ -601,7 +614,7 @@ class Engine:
     async def open_trade(self, key, d, now):
         s = STRATS[key]
         doc = {"_id": f"{key}-{d.isoformat()}", "key": key, "day": d.isoformat(), "created": iso(now_utc()), "entry_ist": datetime.fromtimestamp(now, IST).strftime("%Y-%m-%d %H:%M:%S"),
-               "status": "OPEN", "legs": []}
+               "status": "OPEN", "legs": [], "rule": SSTR_RULE if key == "SSTR" else None}
         ch = await chain(d)
         if not ch:
             doc.update(status="SKIPPED", reason="no option chain for this expiry")
@@ -625,7 +638,7 @@ class Engine:
             put = next((ch[sym]["mark"] for _, sym in legs if sym.startswith("P-")), None)
             doc["chg_1731"] = chg
             if put is not None and put < PUT_MIN:
-                doc.update(status="SKIPPED", reason=f"put mark ${put:.2f} below $20")
+                doc.update(status="SKIPPED", reason=f"put mark ${put:.2f} below ${PUT_MIN:g}")
         for side, sym in legs:
             c = ch[sym]
             info = await self.fee_info(sym)
@@ -659,6 +672,9 @@ class Engine:
             if leg["status"] != "OPEN" or not leg.get("stop"):
                 continue
             cs = await candles("MARK:" + leg["sym"], "1m", et - 60, min(now, st) + 60)
+            done = [ct for ct in cs if et <= ct < st and ct + 60 <= now]          # completed 1-minute candles since the entry
+            if done and leg.get("mark_now") != cs[max(done)][3]:
+                leg["mark_now"] = cs[max(done)][3]; t["marks_at"] = datetime.fromtimestamp(max(done) + 60, IST).strftime("%H:%M"); changed = True
             hi = max([c[1] for ct, c in cs.items() if et <= ct < st] + [leg.get("high") or 0])
             if hi > (leg.get("high") or 0):
                 leg["high"] = hi; changed = True
@@ -752,8 +768,11 @@ async def compute():
     sizing = await get_sizing()
     raw = await backtest_rows()
     STATE["skips"] = {(k, r["day"]): r["skip"] for k in ORDER for r in raw.get(k, []) if r.get("skip")}
+    async for doc in db.opt_backtest.find({"_id": {"$gt": SSTR_HISTORY_TO.isoformat()}, "sstr_rule": SSTR_RULE}, {"skips": 1}):
+        if (doc.get("skips") or {}).get("SSTR"):
+            STATE["skips"][("SSTR", doc["_id"])] = doc["skips"]["SSTR"]
     days = [doc["_id"] async for doc in db.opt_backtest.find({"_id": {"$gt": HISTORY_TO.isoformat()}}, {"_id": 1})]
-    period_to = max(days + [HISTORY_TO.isoformat()])           # the last expiry checked (history file, then the server's own days)
+    period_to = max(days + [SSTR_HISTORY_TO.isoformat()])      # the last expiry checked (history file - pick 5 to SSTR_HISTORY_TO - then the server's own days)
     raw = {k: v for k, v in raw.items() if k in ENABLED}       # owner, 14 Dec 2026 (memory): only the enabled pick is kept and priced; the other four rule sets stay in the history file
     rows, per = priced(raw, sizing, period_to, ENABLED)
     STATE["raw"], STATE["period_to"] = raw, period_to
@@ -828,11 +847,18 @@ async def dashboard(view=None):
         live += price_seq(k, tradable, sizing)
         live += [{**t, "gross": None, "fees": None, "net": None, "qty": None, "capital": None, "equity": None} for t in mine if t not in tradable]
     live.sort(key=lambda t: t.get("created") or t["day"], reverse=True)
+    for t in live:
+        t["old_rule"] = t["key"] == "SSTR" and t.get("rule") != SSTR_RULE
+        if t["status"] == "OPEN" and t.get("legs") and t.get("qty"):
+            cur = [(l["exit_price"] if l.get("status") == "STOPPED" else l.get("mark_now", l["mark"])) for l in t["legs"]]
+            t["pnl_now"] = round(sum((l["fill"] - c) * t["qty"] for l, c in zip(t["legs"], cur)) - (t.get("fees") or 0.0), 2)
     bt = data.get("backtest") or {}
     btmap = {(k, r["day"]): r for k in ORDER for r in (bt.get(k) or {}).get("trades", [])}
-    per_live = {k: stats([t for t in live if t["key"] == k and t["status"] == "CLOSED"], capital_for(k, sizing), compounding(sizing)) for k in ENABLED}
+    per_live = {k: stats([t for t in live if t["key"] == k and t["status"] == "CLOSED" and not t["old_rule"]], capital_for(k, sizing), compounding(sizing)) for k in ENABLED}
     cmp_rows = []
     for t in live:
+        if t["old_rule"]:
+            continue                       # a paper trade of the old 17:00 rule has no backtest twin under today's rule
         b = btmap.get((t["key"], t["day"]))
         bskip = (STATE.get("skips") or {}).get((t["key"], t["day"]))
         if b is not None:      # like for like: the backtest trade of that day at the paper trade's own size (compounded backtests grow far larger)
@@ -851,7 +877,8 @@ async def dashboard(view=None):
     return {"name": NAME, "computed_at": STATE.get("computed_at"), "error": STATE.get("error"), "paper_only": True,
             "strategies": [_strat_view(k, sizing) for k in ENABLED], "enabled": ENABLED,
             "backtest": {k: ({**bt[k], "trades": bt[k]["trades"][:100], "trades_total": len(bt[k]["trades"])} if bt.get(k) else None) for k in ENABLED},
-            "history_to": HISTORY_TO.isoformat(), "live": live, "live_stats": per_live, "compare": cmp_rows, "next_entry": nxt,
+            "history_to": STATE.get("period_to") or SSTR_HISTORY_TO.isoformat(), "live": live, "live_stats": per_live, "compare": cmp_rows, "next_entry": nxt,
+            "open": next((t for t in live if t["status"] == "OPEN"), None), "rule_tag": SSTR_RULE, "put_min": PUT_MIN,
             "sizing": stored, "view_sizing": sizing, "viewing_own_size": bool(view), "site_size_label": size_label(stored),
             "size_label": size_label(sizing), "order_notional": notional, "not_checked": NOT_CHECKED,
             "compounded": compounding(sizing), "recommended": RECOMMENDED, "rules": rules_text(stored)}
@@ -861,13 +888,15 @@ def rules_text(sizing):
     """Pick 5's rule as the page shows it (admin only)."""
     s = _strat_view(ENABLED[0], sizing)
     return [
-        {"label": "Entry", "text": f"Sell the ATM put and ATM call (same strike, nearest to BTC futures) at the close of the 17:00 IST minute, filled {s['live_entry_ist']} IST, "
+        {"label": "Entry", "text": f"Sell the ATM put and ATM call (same strike, nearest to BTC futures) at the close of the {s['entry_ist']} IST minute, filled {s['live_entry_ist']} IST, "
                                    "at mark − max($0.10, 1%), for the expiry at 17:30 IST the same day."},
-        {"label": "Skip", "text": "No trade on a day when the put mark is below $20 (the +2% rise rule was removed on 27 Nov 2026)."},
+        {"label": "Skip", "text": f"No trade on a day when the put mark is below ${PUT_MIN:g}."},
         {"label": "Stop", "text": "Each leg is bought back when its 1-minute mark high reaches 2× its sell price; the other leg stays open."},
         {"label": "Exit", "text": "Legs still open settle at 17:30 IST at Delta's official settlement price."},
         {"label": "Size", "text": ("Compounded: each leg gets its share of the balance after the last closed trade." if compounding(sizing)
                                    else "Fixed capital on every trade.") + f" Now: {size_label(sizing)}."},
+        {"label": "Changed", "text": "19 Dec 2026 (owner): 17:10 replaced 17:00 and the skip level went from $20 to $16. Same profit at real traded prices, "
+                                     "a fifth of the drawdown. Paper trades before the change ran the 17:00 rule and are marked 'old rule'."},
     ]
 
 

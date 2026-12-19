@@ -11,7 +11,7 @@ export const qtyFor = (cap, lev, nlegs, price) => {
 
 /** Delta's margin rule for sold options, the Lot Calculator's own arithmetic (backend/lotcalc.py): capital kept free comes off first and
  *  0.2% is left unused as Delta's own buttons do; each sold leg needs BTC price / leverage per BTC; `extraPerBtc` is everything else per
- *  1 BTC (wings paid in full and the fees of all legs). Used by Saturday SL 2x's paper page. */
+ *  1 BTC (wings paid in full and the fees of all legs). Used by the Saturday Fly paper page. */
 export const qtyMargin = (cap, lev, price, soldLegs, extraPerBtc = 0, keepPct = 0) => {
   const c = Number(cap), l = Number(lev), p = Number(price);
   if (!(c > 0) || !(l > 0) || !(p > 0)) return 0;
@@ -55,7 +55,7 @@ const monthsBetween = (a, b) => {
   return (d1 - d0) / (30.4375 * 86400000);
 };
 
-/** The Saturday SL 2x backtest at any size, the shapes backend/satfly.py builds (journal rows, stats, yearly and monthly tables), so the
+/** The Saturday Fly backtest at any size, the shapes backend/satfly.py builds (journal rows, stats, yearly and monthly tables), so the
  *  page re-renders unchanged. qtyOf(row) gives the BTC per leg of a trade. */
 export function satflyAtSize(trades, qtyOf, capital) {
   const cap = Number(capital) || 0;

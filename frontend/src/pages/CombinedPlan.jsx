@@ -243,7 +243,7 @@ export default function CombinedPlan() {
   if (error && !d) return <Empty>Could not load this page: {error}</Empty>;
   if (!d) return <Empty>Loading…</Empty>;
   if (!d.rows?.length) return <Empty>{d.error ? `The combined journal is not on this server: ${d.error}` : "No trades to show yet."}</Empty>;
-  const sub = `Option Picks (17:00, no Saturday) + Market-Type Plan (its slot each day) + Saturday Fly (Friday 21:30 → Saturday 17:30) · one account · ${dmy(d.from)} → ${dmy(d.to)} · backtest on Delta Exchange India history, paper only`;
+  const sub = `Option Picks (17:10, no Saturday) + Market-Type Plan (its slot each day) + Saturday Fly (Friday 21:30 → Saturday 17:30) · one account · ${dmy(d.from)} → ${dmy(d.to)} · backtest on Delta Exchange India history, paper only`;
   return (
     <div className="space-y-3" data-testid="combined-plan">
       <PageHead title={d.name} sub={sub} />

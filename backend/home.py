@@ -38,7 +38,7 @@ async def _option_picks(admin):
         return None
     key = op.ENABLED[0]
     bt = ((d.get("backtest") or {}).get(key) or {}).get("stats") or {}
-    card = {"key": "optpicks", "name": "Option Picks", "to": "/option-picks", "kind": "options", "when": "17:00 IST, expiry 17:30 · every day except Saturday",
+    card = {"key": "optpicks", "name": "Option Picks", "to": "/option-picks", "kind": "options", "when": "17:10 IST, expiry 17:30 · every day except Saturday",
             "backtest": {"trades": bt.get("trades"), "win_rate": bt.get("win_rate"), "net": bt.get("net"), "since": "2024-01-01", "size": d.get("size_label")}}
     if admin:
         today = datetime.now(IST).date().isoformat()
@@ -177,7 +177,7 @@ def _today_plan(cards, admin):
                      "status": m["today"]["status"], "next": m.get("next_entry"), "to": "/market-plan"})
     if "optpicks" in by:
         o = by["optpicks"]
-        rows.append({"time": "17:00 → 17:30", "what": "Option Picks · ATM straddle" + (" · skipped on Saturday" if wd == "Saturday" else ""),
+        rows.append({"time": "17:10 → 17:30", "what": "Option Picks · ATM straddle" + (" · skipped on Saturday" if wd == "Saturday" else ""),
                      "status": "skip (Saturday)" if wd == "Saturday" else (o.get("today") or {}).get("status", "—"), "next": o.get("next_entry"), "to": "/option-picks"})
     if "saturday" in by:
         s = by["saturday"]

@@ -38,27 +38,27 @@ def test_saturday_equals_the_workbook():
     assert o["ok"] and (o["lots"], o["strike"], o["put_wing_strike"], o["call_wing_strike"]) == (865, 51000, 48400, 53400)
     assert [l["capital"] for l in o["legs"]] == [1771.53, 1771.53, 23.41, 23.41] and [l["cash"] for l in o["legs"]] == [289.77, 289.77, -21.62, -21.62]
     assert (o["capital_used"], o["capital_left"], o["credit_per_btc"], o["credit"], o["fees"]) == (3589.88, 410.12, 620, 536.3, 24.35)
-    assert (o["sl_price"], o["sl_loss"], o["best"], o["far_wing_loss"]) == (1240.0, -571.38, 524.12, -1737.05)          # one stop for the whole trade
+    assert (o["sl_price"], o["sl_loss"], o["best"], o["far_wing_loss"]) == (None, None, 524.12, -1737.05)              # no stop since 18 Dec 2026: the wings cap the loss
     assert all(l["sl_price"] is None for l in o["legs"])                                                          # never a stop per leg: that is a different, untested strategy
     assert [l["target_profit"] for l in o["legs"]] == [284.58, 284.58, -22.52, -22.52]
-    assert o["breakeven"] == [50380.0, 51620.0] and o["sl_zone"] == [49760.0, 52240.0]
+    assert o["breakeven"] == [50380.0, 51620.0] and o["sl_zone"] is None and "No stop" in o["sl_note"]
     rows = {m: at(o, m) for m in (-0.06, -0.03, -0.02, -0.01, 0, 0.01, 0.02, 0.03, 0.06)}
     assert [rows[m]["cost"] for m in rows] == [2600, 1530, 1020, 510, 0, 510, 1020, 1530, 2400]
-    assert [rows[m]["pnl"] for m in rows] == [-571.38, -571.38, -370.35, 70.8, 524.12, 70.8, -370.35, -571.38, -571.38]
+    assert [rows[m]["pnl"] for m in rows] == [-1737.05, -811.5, -370.35, 70.8, 524.12, 70.8, -370.35, -811.5, -1564.05]   # (620 - cost) x 0.865 - fees: held to settlement
     assert any("43% of the capital" in w["text"] and w["level"] == "amber" for w in o["warnings"])
     assert any(w["level"] == "red" for w in lc.calc({**SAT, "keep_free": 0, "leverage": 50}, D)["warnings"])            # 50x: one bad Saturday is most of the pot
-    assert o["sl_reachable"] and [s["key"] for s in o["scenarios"]] == ["target", "sl", "far"]
+    assert not o["sl_reachable"] and [s["key"] for s in o["scenarios"]] == ["target", "even", "far"] and not any(p["sl"] for p in o["curve"])
     assert o["now"]["cost"] == 100 and o["now"]["pnl"] == round((620 - 100) * 0.865 - 24.35, 2) and o["now"]["pct"] == round(o["now"]["pnl"] / 4000, 5)
     g = lc.calc({**SAT, "moves": None}, D)["curve"]
     assert len(g) == 141 and g[70]["pnl"] == 524.12 and g[0]["btc"] < 48400 and g[-1]["btc"] > 53400                    # the chart shows both wings
 
 
-def test_saturday_stop_above_the_wing_width_is_never_reached():
-    """Live premiums of 4 Dec 2026, 16:22 IST: net credit $1,744, so 2x = $3,489, but the wings are only $2,400 and $2,600 wide."""
+def test_saturday_the_wings_set_the_largest_loss():
+    """Live premiums of 4 Dec 2026, 16:22 IST (net credit $1,744; wings $2,400 and $2,600 wide). No stop since 18 Dec 2026."""
     o = lc.calc({"strategy": "saturday", "capital": 4000, "keep_free": 400, "leverage": 25, "price": 51310.2, "strike": 51400, "put_wing_strike": 48800, "call_wing_strike": 53800,
                  "put": 1384.27, "call": 1305.97, "put_wing": 592.68, "call_wing": 353.2}, D)
-    assert o["ok"] and o["lots"] == 704 and not o["sl_reachable"] and o["sl_loss"] is None and "cannot be reached" in o["sl_note"]
-    assert [s["key"] for s in o["scenarios"]] == ["target", "far"] and not any(p["sl"] for p in o["curve"])
+    assert o["ok"] and o["lots"] == 704 and not o["sl_reachable"] and o["sl_loss"] is None and "No stop" in o["sl_note"]
+    assert [s["key"] for s in o["scenarios"]] == ["target", "even", "far"] and not any(p["sl"] for p in o["curve"])
     assert o["worst"] == o["far_wing_loss"] == min(p["pnl"] for p in o["curve"])                                         # the wings, not the stop, set the largest loss
 
 
@@ -89,7 +89,8 @@ def test_missing_and_warnings():
     assert lc.calc({**SAT, "put_wing": ""}, D)["missing"] == ["the put wing premium"]
     o = lc.calc({**PICKS, "capital": 50, "keep_free": 0, "leverage": 1}, D)
     assert not o["ok"] and o["lots"] == 0 and o["warnings"][-1] == {"level": "red", "text": "Capital too small for 1 lot"}
-    assert any("skip today" in w["text"] for w in lc.calc({**PICKS, "put": 19.9}, D)["warnings"])
+    assert any("skip today" in w["text"] for w in lc.calc({**PICKS, "put": 15.9}, D)["warnings"])            # $16 at 17:10 (owner, 19 Dec 2026)
+    assert not any("skip today" in w["text"] for w in lc.calc({**PICKS, "put": 16.5}, D)["warnings"])
     assert any("Put: best bid" in w["text"] for w in lc.calc({**PICKS, "put_bid": 89}, D)["warnings"]) and not lc.calc({**PICKS, "put_bid": 91}, D)["warnings"]
     assert any("No net credit" in w["text"] for w in lc.calc({**SAT, "put_wing": 400, "call_wing": 400}, D)["warnings"])
     assert lc.fee_rates(date(2025, 12, 10)) == (0.00015, 0.05) and lc.fee_rates(date(2025, 12, 11)) == (0.0001, 0.035)
@@ -211,3 +212,11 @@ def test_market_type_plan_insurance_wing_share():
     wl = [l for l in part["legs"] if l["side"] == "BUY"][0]
     assert wl["lots"] == int(part["lots"] * 0.25) and "25% of the lots" in wl["label"]
     assert part["credit"] > full["credit"]                    # a quarter of the wing costs a quarter as much
+
+
+def test_market_type_plan_target_is_80_percent_on_every_slot():
+    """Owner, 19 Dec 2026: the calculator shows the Plan's 80% target (every slot) next to the hold-to-16:45 outcome."""
+    for slot, legs in (("up", {"put": 40.0}), ("down", {"put": 60.0, "call": 50.0})):
+        o = lc.calc({"strategy": "mtplan", "slot": slot, "capital": 4000, "keep_free": 0, "leverage": 10, "price": 100000.0, **legs}, D)
+        assert o["ok"] and o["take"] == 0.8 and "20% of the credit" in o["sl_note"] and o["scenarios"][0]["key"] == "take"
+        assert 0 < o["target_pnl"] < o["best"] and abs(o["target_pnl"] - 0.8 * o["credit"]) < 0.25 * o["credit"]

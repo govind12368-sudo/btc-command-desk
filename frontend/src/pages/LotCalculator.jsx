@@ -175,7 +175,7 @@ function TimeChart({ req, title = "Predicted premiums and result over time" }) {
         {d.legs.map((l, i) => rowc(`${l.side} ${l.type} ${n(l.strike, 0)} premium`, usd(p.legs[i]), l.side === "SELL" ? (p.legs[i] > d.legs[i].value_now ? "text-red-300" : "text-teal-300") : "text-slate-100"))}
         {rowc("Cost to close, per BTC", usd(p.cost))}
         {p.stop_hit && <div className="mt-1 font-semibold text-red-300">2x stop would be hit here</div>}
-        {p.target_hit && <div className="mt-1 font-semibold text-teal-300">50% target reached here</div>}
+        {p.target_hit && <div className="mt-1 font-semibold text-teal-300">{d.lines.credit ? `${Math.round((1 - d.lines.target_cost / d.lines.credit) * 100)}% ` : ""}target reached here</div>}
       </div>);
   };
   const g = d.greeks;
@@ -218,7 +218,7 @@ function TimeChart({ req, title = "Predicted premiums and result over time" }) {
         {ti !== 0 && <span className="inline-flex items-center gap-1.5"><svg width="16" height="8"><line x1="0" y1="4" x2="16" y2="4" stroke={INK} strokeWidth="2" strokeDasharray="3 3" /></svg>curve now, for comparison</span>}
         {d.lines.stop_cost != null && <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-4 rounded-[2px] bg-red-300/25" />2x stop: all legs cost ${n(d.lines.stop_cost, 0)} per BTC</span>}
         {d.legs.some((l) => l.stop_price != null) && <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-4 rounded-[2px] bg-red-300/25" />2x stop per leg: {d.legs.filter((l) => l.stop_price != null).map((l) => `${l.type} $${n(l.stop_price, 0)}`).join(" · ")}</span>}
-        {d.lines.target_cost != null && <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-4 rounded-[2px] bg-teal-300/25" />50% target: all legs cost ${n(d.lines.target_cost, 1)} per BTC</span>}
+        {d.lines.target_cost != null && <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-4 rounded-[2px] bg-teal-300/25" />{d.lines.credit ? `${Math.round((1 - d.lines.target_cost / d.lines.credit) * 100)}% ` : ""}target: the sold legs cost ${n(d.lines.target_cost, 1)} per BTC</span>}
       </div>
       <div className="mt-3 overflow-x-auto scroll-thin"><table className="desk-table" data-testid="greeks">
         <thead><tr><th>Leg</th><th className="num" title="Volatility implied by Delta's mark now">Implied vol</th><th className="num">Value now</th><th className="num">Of which time value</th><th className="num" title="Change in the premium per $1 move in BTC">Delta</th><th className="num" title="Change in delta per $1 move">Gamma</th><th className="num" title="Premium lost per day by time decay (per 1 BTC)">Theta / day</th><th className="num" title="Premium change per 1 point of volatility">Vega</th><th className="num">2x stop at</th><th className="num">Target at</th></tr></thead>
@@ -324,7 +324,7 @@ function MtOpenTrade() {
         <Tile label="Most it can make" value={signedUsd(t.max_profit)} sub="both legs worth $0 at 16:45" cls="text-teal-300" />
       </div>
       <Card title="Predicted result at the 16:45 buy-back, by BTC price" sub="Move the pointer over the chart"><Payoff res={t} /></Card>
-      <TimeChart title="Premiums and result over time (predicted)" req={{ strategy: "mtplan", price: t.price, capital: t.capital, leverage: 10, expiry: t.expiry, exit_ts: t.close_ts, qty: t.qty, take: t.take_at_per_btc != null ? 0.5 : 0, stop_mult: 0, credit: t.credit_per_btc,
+      <TimeChart title="Premiums and result over time (predicted)" req={{ strategy: "mtplan", price: t.price, capital: t.capital, leverage: 10, expiry: t.expiry, exit_ts: t.close_ts, qty: t.qty, take: t.take_at_per_btc != null && t.credit_per_btc ? 1 - t.take_at_per_btc / t.credit_per_btc : 0, stop_mult: 0, credit: t.credit_per_btc,
         legs: t.legs.map((l) => ({ key: `${l.side === "BUY" ? "wing_" : ""}${l.type.toLowerCase()}`, type: l.type[0], strike: l.strike, qty_sign: l.side === "BUY" ? (l.share || 1) : -1, mark: l.mark_now, entry: l.sold_at })) }} />
       <Note tone="slate">Target: {t.target_text}. Stop: {t.stop_text}. The chart uses the options' value at expiry for each BTC price (45 minutes before expiry they are close to it); before 16:45 the result also moves with time and volatility.</Note>
     </div>
@@ -436,7 +436,7 @@ function MtPlanCalc({ v, setV, levs }) {
             </div>
             <Card title="Profit or loss by where BTC is at the 16:45 buy-back" sub="Move the pointer over the chart"><Payoff res={res} /></Card>
             {q?.ok && nearLive && <TimeChart title="Premiums and result over time (predicted, from the live marks)" req={{ strategy: "mtplan", price: num(v.price), capital: num(v.capital), leverage: num(v.leverage), expiry: q.expiry, exit_ts: q.close_ts, qty: res.btc,
-              take: down ? 0.5 : 0, stop_mult: 0, legs: res.legs.map((l) => ({ key: l.key, type: l.label.includes("put") ? "P" : "C", strike: l.strike, qty_sign: l.side === "SELL" ? -1 : 1, mark: l.premium, entry: l.premium })) }} />}
+              take: 0.8, stop_mult: 0, legs: res.legs.map((l) => ({ key: l.key, type: l.label.includes("put") ? "P" : "C", strike: l.strike, qty_sign: l.side === "SELL" ? -1 : 1, mark: l.premium, entry: l.premium })) }} />}
             <Card title="The legs" pad={false} sub={`${res.leverage}x · Delta blocks $${n(res.margin_per_btc, 0)} per 1 BTC sold${res.hedged ? " · wings paid in full" : ""}`}><LegsTable res={res} /></Card>
             <Card title="What can happen" pad={false}><Scenarios res={res} /></Card>
             <Card title="How to avoid or reduce a loss" testid="mt-suggestions">
@@ -492,7 +492,7 @@ function FillsForm({ t, onSaved }) {
   );
 }
 
-/** The open Saturday SL 2x trade on the same chart, every week from Friday 21:30 IST to Saturday 17:30 IST (owner, 4-5 Dec 2026). */
+/** The open Saturday Fly trade on the same chart, every week from Friday 21:30 IST to Saturday 17:30 IST (owner, 4-5 Dec 2026). */
 function OpenTrade({ t, onSaved }) {
   const res = { curve: t.curve, strike: t.strike, price: t.price, breakeven: t.breakeven, now: t.now };
   const h = Math.floor(t.hours_left), m = Math.round((t.hours_left - h) * 60);
@@ -514,7 +514,7 @@ function OpenTrade({ t, onSaved }) {
         <Tile label="No loss between" value={`${n(t.breakeven[0], 0)} – ${n(t.breakeven[1], 0)}`} sub={`net credit ${usd(t.credit)} received`} />
       </div>
       <Card title="Profit or loss of the open trade by where BTC ends at expiry" sub="Move the pointer over the chart" testid="open-chart-card"><Payoff res={res} /></Card>
-      {t.live_ok && <TimeChart title="Premiums and result over time (predicted)" req={{ strategy: "saturday", price: t.price, capital: t.capital, leverage: t.leverage, expiry: t.expiry, qty: t.btc, stop_mult: 2, stop_scope: "all", take: 0,
+      {t.live_ok && <TimeChart title="Premiums and result over time (predicted)" req={{ strategy: "saturday", price: t.price, capital: t.capital, leverage: t.leverage, expiry: t.expiry, qty: t.btc, stop_mult: 0, stop_scope: "all", take: 0,
         legs: t.legs.map((l) => ({ key: l.key, type: l.type, strike: l.strike, qty_sign: l.side === "SELL" ? -1 : 1, mark: l.mark, entry: l.entry })) }} />}
       <Card title="The four legs" pad={false} sub={typed ? "Entry prices typed by you · marks live from Delta" : "Strikes and entry prices by the rule: Delta's index and mark prices at Friday 21:30 IST · marks live from Delta"}>
         <div className="overflow-x-auto scroll-thin"><table className="desk-table" data-testid="open-legs">
@@ -622,7 +622,7 @@ export default function LotCalculator() {
   return (
     <div className="space-y-3" data-testid="lot-calculator">
       <PageHead title="Lot Calculator" sub="Lots, capital, SL and target for one trade, by Delta's margin rule. It only calculates: no order is placed."
-        right={<Seg testid="calc-strategy" value={strategy} onChange={setStrategy} options={[...(open?.active ? [["open", "My open trade"]] : []), ["picks", "Option Picks"], ["saturday", "Saturday SL 2x"], ["mtplan", "Market-Type Plan"]]} />} />
+        right={<Seg testid="calc-strategy" value={strategy} onChange={setStrategy} options={[...(open?.active ? [["open", "My open trade"]] : []), ["picks", "Option Picks"], ["saturday", "Saturday Fly"], ["mtplan", "Market-Type Plan"]]} />} />
       {strategy === "open" && open?.active && <OpenTrade t={open} onSaved={setOpen} />}
       {strategy === "mtplan" && <MtPlanCalc v={forms.mtplan} setV={(fn) => setForms((s) => ({ ...s, mtplan: fn(s.mtplan) }))} levs={levs} />}
       <div className={`grid gap-3 xl:grid-cols-[330px_minmax(0,1fr)] ${strategy === "open" || strategy === "mtplan" ? "hidden" : ""}`}>
@@ -670,22 +670,24 @@ export default function LotCalculator() {
                 <Tile testid="calc-lots" label="Lots per leg" value={n(res.lots, 0)} sub={`${res.btc.toFixed(3)} BTC on each of ${res.legs.length} legs`} cls="text-amber-300" />
                 <Tile label="Capital used" value={usd(res.capital_used)} sub={`${usd(res.capital_left)} left free`} />
                 <Tile label={sat ? "Net credit" : "Premium received"} value={usd(res.credit)} sub={`${pct(res.credit / res.capital, 2)} of the capital`} cls="text-teal-300" />
-                <Tile testid="calc-sl" label={sat ? "SL price (put + call − wings)" : "SL price (2× premium)"} value={sat ? usd(res.sl_price) : `${usd(res.legs[0].sl_price, 0)} · ${usd(res.legs[1].sl_price, 0)}`} sub={sat ? (res.sl_reachable ? "one SL for all four legs" : "above the wing width: never reached") : "put · call, each on its own"} />
-                {sat && res.sl_loss == null
-                  ? <Tile testid="calc-loss" label="Largest loss (beyond the far wing)" value={signedUsd(res.far_wing_loss)} sub={`${pct(res.far_wing_loss / res.capital)} · the SL cannot be reached`} cls="text-red-300" />
-                  : <Tile testid="calc-loss" label="Loss if SL is hit" value={signedUsd(sat ? res.sl_loss : res.worst)} cls="text-red-300"
-                      sub={sat ? `${pct(res.sl_loss / res.capital)} · far wing ${signedUsd(res.far_wing_loss, 0)}` : `both legs · put ${signedUsd(res.legs[0].sl_loss, 0)} · call ${signedUsd(res.legs[1].sl_loss, 0)}`} />}
+                {sat
+                  ? <Tile testid="calc-sl" label="Breakeven at expiry (BTC)" value={`${n(res.breakeven[0], 0)} · ${n(res.breakeven[1], 0)}`} sub="settles inside: a profit · outside: a loss" />
+                  : <Tile testid="calc-sl" label="SL price (2× premium)" value={`${usd(res.legs[0].sl_price, 0)} · ${usd(res.legs[1].sl_price, 0)}`} sub="put · call, each on its own" />}
+                {sat
+                  ? <Tile testid="calc-loss" label="Largest loss (at or beyond a wing)" value={signedUsd(res.far_wing_loss)} sub={`${pct(res.far_wing_loss / res.capital)} of the capital · no stop: the wings cap it`} cls="text-red-300" />
+                  : <Tile testid="calc-loss" label="Loss if SL is hit" value={signedUsd(res.worst)} cls="text-red-300"
+                      sub={`both legs · put ${signedUsd(res.legs[0].sl_loss, 0)} · call ${signedUsd(res.legs[1].sl_loss, 0)}`} />}
                 <Tile testid="calc-target" label="Profit at target" value={signedUsd(res.best)} sub={`${pct(res.best / res.capital)} · hold to expiry`} cls="text-teal-300" />
               </div>
-              {sat && !res.sl_reachable && <Note tone="slate">{res.sl_note}</Note>}
+              {sat && <Note tone="slate">{res.sl_note}</Note>}
               <Card title="Profit or loss by where BTC ends at expiry" testid="calc-chart-card"
                 sub="Move the pointer over the chart">
                 <Payoff res={res} />
               </Card>
-              {live && q?.ok && <TimeChart title="Premiums and result over time (predicted, from the live marks)" req={{ strategy: calcKey, price: num(f.price), capital: num(f.capital), leverage: num(f.leverage), expiry: q.expiry, qty: res.btc, stop_mult: 2, stop_scope: calcKey === "saturday" ? "all" : "leg", take: 0,
+              {live && q?.ok && <TimeChart title="Premiums and result over time (predicted, from the live marks)" req={{ strategy: calcKey, price: num(f.price), capital: num(f.capital), leverage: num(f.leverage), expiry: q.expiry, qty: res.btc, stop_mult: calcKey === "saturday" ? 0 : 2, stop_scope: calcKey === "saturday" ? "all" : "leg", take: 0,
                 legs: res.legs.map((l) => ({ key: l.key, type: l.label.toLowerCase().includes("put") ? "P" : "C", strike: l.strike, qty_sign: l.side === "SELL" ? -1 : 1, mark: l.premium, entry: l.premium })) }} />}
-              <Card title={sat ? "The four legs" : "The two legs"} pad={false} sub={`${res.leverage}x · Delta blocks $${n(res.margin_per_btc, 0)} per 1 BTC sold${sat ? ` · one SL for the whole trade${res.sl_reachable ? ` at $${n(res.sl_price, 0)}` : ""}` : ""}`}><LegsTable res={res} /></Card>
-              <Card title="If SL or target is hit" pad={false}><Scenarios res={res} /></Card>
+              <Card title={sat ? "The four legs" : "The two legs"} pad={false} sub={`${res.leverage}x · Delta blocks $${n(res.margin_per_btc, 0)} per 1 BTC sold${sat ? " · no stop: held to the 17:30 settlement" : ""}`}><LegsTable res={res} /></Card>
+              <Card title={sat ? "What can happen at expiry" : "If SL or target is hit"} pad={false}><Scenarios res={res} /></Card>
               <Expand label="How it is calculated" testid="calc-how">
                 <ul className="list-disc space-y-1 pl-5 text-[12px] leading-relaxed text-slate-400">
                   <li>Capital that can be used = capital − capital kept free. {sat ? "All four legs get the same number of lots; the wings are paid in full." : "Half goes to each leg, with the same number of lots on both."} Lots are rounded down (1 lot = 0.001 BTC).</li>
@@ -693,7 +695,7 @@ export default function LotCalculator() {
                   <li>{res.sl_note}</li>
                   <li>{res.target_note}</li>
                   {sat && <li>Not known from the tickets: whether Delta lowers the margin of the sold legs once the wings are bought. The calculator assumes it does not, so the lot count is on the safe side.</li>}
-                  <li>The SL loss includes 1% slippage and fees ({pct(res.fee_rate, 2)} of position value per side, capped at {pct(res.fee_cap)} of the premium, plus {pct(res.gst, 0)} GST). A fast move can fill a real stop worse.</li>
+                  <li>{sat ? "Fees" : "The SL loss includes 1% slippage and fees"} ({pct(res.fee_rate, 2)} of position value per side, capped at {pct(res.fee_cap)} of the premium, plus {pct(res.gst, 0)} GST).{sat ? " Paid on entry and at settlement; worthless legs pay none." : " A fast move can fill a real stop worse."}</li>
                 </ul>
               </Expand>
             </>

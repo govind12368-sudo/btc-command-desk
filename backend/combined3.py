@@ -1,4 +1,4 @@
-"""Three strategies together on one account (owner, 14 Dec 2026): Option Picks (17:00 IST, no Saturday), the Market-Type Plan
+"""Three strategies together on one account (owner, 14 Dec 2026): Option Picks (17:10 IST since 19 Dec 2026, no Saturday), the Market-Type Plan
 (its slot each day; its rules never take a Saturday expiry) and Saturday Fly (Friday 21:30 -> Saturday 17:30), in time order.
 
 A backtest journal only: no paper or live orders, no keys, nothing here trades. Every trade is stored per 1 BTC per leg from the
@@ -26,10 +26,10 @@ _CACHE = {}
 RULES = [
     {"label": "One account", "text": "One balance for all three. No two trades are ever open at the same time, so each trade is sized from the whole balance: "
                                      "fixed = from the starting capital every time; compounded = from the balance after the previous trade, but on no more than the cap (Delta's option books cannot fill very large orders at the mark)."},
-    {"label": "Option Picks", "text": "17:00 IST every day except Saturday: sell the ATM put and the ATM call for the 17:30 expiry (fills at mark − max($0.10, 1%)). Each leg is bought back when its 1-minute mark high reaches 2× its sell price; "
-                                      "the rest settles at 17:30. No trade when the ATM put is under $20. Size per leg = half the capital × leverage ÷ BTC futures price, rounded down to 0.001 BTC."},
+    {"label": "Option Picks", "text": "17:10 IST every day except Saturday: sell the ATM put and the ATM call for the 17:30 expiry (fills at mark − max($0.10, 1%)). Each leg is bought back when its 1-minute mark high reaches 2× its sell price; "
+                                      "the rest settles at 17:30. No trade when the ATM put is under $16. Size per leg = half the capital × leverage ÷ BTC futures price, rounded down to 0.001 BTC."},
     {"label": "Market-Type Plan", "text": "Market type from BTC's 30-day change (±5%). Up: sell a put 2% below at 10:30. Range: put 1% below at 12:30 (Monday–Friday). Down: strangle 4% below / above at 23:30 the evening before, "
-                                          "target 50% of the credit on 15-minute checks. Everything else is bought back at 16:45 on the expiry day; the insurance wing is bought with every trade. One trade at a time; never a Saturday expiry "
+                                          "target 80% of the credit on every slot (15-minute checks). Otherwise bought back at 16:45 on the expiry day; the insurance wing is bought with every trade. One trade at a time; never a Saturday expiry "
                                           "(so nothing runs on Friday night or Saturday). Size = capital × leverage ÷ sold legs ÷ BTC price."},
     {"label": "Saturday Fly", "text": "Friday 21:30 IST: sell the put and the call at the strike nearest the BTC index, buy the put nearest 5% below and the call nearest 5% above (expiry Saturday 17:30). No stop (owner, 18 Dec 2026): held to the 17:30 settlement, "
                                         "the wings cap the loss. Size = capital × leverage ÷ money split ÷ BTC index (split 1 = the site's backtest rule; 2 = about Delta's margin rule)."},
@@ -40,10 +40,10 @@ RULES = [
 
 UP = "Sell put 2% below BTC (expiry 17:30 today) if Up market; buy the wing"
 RG = "Sell put 1% below BTC (expiry 17:30 today) if Range market; buy the wing"
-EX = "Buy back the sold option(s), sell the wing (unless the Down strangle already took its 50% target)"
-OP = "Sell the ATM put + call at 17:00 for the 17:30 expiry; each leg stopped at 2× its sell price"
-DN = "Sell strangle 4% below / above (expiry 17:30 tomorrow) if Down market; target 50% of the credit, else out at 16:45 tomorrow"
-CYCLE = {"columns": ["Day", "10:30 · Plan Up slot", "12:30 · Plan Range slot", "16:45 · Plan exit", "17:00–17:30 · Option Picks", "21:30 · Saturday Fly", "23:30 · Plan Down slot"],
+EX = "Buy back the sold option(s), sell the wing (unless the 80% target was already taken)"
+OP = "Sell the ATM put + call at 17:10 for the 17:30 expiry; each leg stopped at 2× its sell price"
+DN = "Sell strangle 4% below / above (expiry 17:30 tomorrow) if Down market; target 80% of the credit, else out at 16:45 tomorrow"
+CYCLE = {"columns": ["Day", "10:30 · Plan Up slot", "12:30 · Plan Range slot", "16:45 · Plan exit", "17:10–17:30 · Option Picks", "21:30 · Saturday Fly", "23:30 · Plan Down slot"],
          "rows": [["Monday", UP, RG, EX, OP, "—", DN], ["Tuesday", UP, RG, EX, OP, "—", DN], ["Wednesday", UP, RG, EX, OP, "—", DN], ["Thursday", UP, RG, EX, OP, "—", DN],
                   ["Friday", UP, RG, EX, OP, "SELL ATM put + call, BUY wings 5% below / above (expiry Saturday 17:30); no stop: held to settlement, the wings cap the loss", "SKIPPED: the Saturday trade is open (the plan has no Saturday expiry)"],
                   ["Saturday", "SKIPPED (Saturday trade open)", "SKIPPED (Saturday trade open)", "—", "SKIPPED: the Saturday trade settles at 17:30", "Settles at 17:30", DN + " (expiry Sunday)"],

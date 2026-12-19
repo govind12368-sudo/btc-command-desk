@@ -27,7 +27,9 @@ NAME = "Night Strangle on Range nights · insurance wing · paper"
 COLL, EVENTS, STATE = "nightrange_trades", "nightrange_events", "nightrange_state"
 DEFAULTS = {"enabled": True, "capital": 15000.0, "leverage": 10.0}
 FIRST_DAY = date(2026, 12, 20)                 # first expiry traded (Sunday): its check is Saturday 19 Dec 23:29 IST
-SLOT = "down"                                  # the Plan's slot whose rule code this strategy runs (23:30, 4% strangle, target 50%)
+SLOT = "down"                                  # the Plan's slot whose rule code this strategy runs (23:30, 4% strangle)
+TAKE = 0.5                                     # Night Strangle keeps the 50% target (owner, 19 Dec 2026: the Plan moved to 80%; the Range-night study
+                                               # found the early 50% target is what keeps the few big Range-night moves small)
 MARKET = "Range"
 LABEL = "Range night: BTC strangle 4% (put 4% below + call 4% above)"
 TICK = 30
@@ -40,7 +42,7 @@ RULES = [
     "23:30 IST: sell the BTC put nearest 4% below the futures price and the call nearest 4% above, for the next day's 17:30 IST expiry, at the mark less $0.10 or 1%.",
     "For each sold option buy the insurance wing: the nearest listed strike 1/2/3/5% further out costing at most 10% of that leg's premium, in full lots; if none is that cheap, the nearest one with its lots cut to fit 10%.",
     "On each completed 15-minute candle: if the pair's marks have fallen to 50% of the credit, buy both legs back and sell the wings. Otherwise buy back at 16:45 IST.",
-    "No stop-loss: the wing is the cap. No adding, no rolling, no second entry; one trade at a time. Never a Saturday expiry (that night belongs to Saturday SL 2x).",
+    "No stop-loss: the wing is the cap. No adding, no rolling, no second entry; one trade at a time. Never a Saturday expiry (that night belongs to the Saturday Fly).",
     "Size: floor(capital x leverage / 2 / BTC price / 0.001) x 0.001 BTC per leg, the same on both legs. Delta's margin for the strangle alongside the Plan's Range put (open 12:30-16:45 on the same days) is yours to check.",
 ]
 PLAYBOOK = [
@@ -164,7 +166,7 @@ async def slot_step(day, now_ts, docs, cfg):
     prods = {l[0]: {"k": l[1], "type": l[2], "taker": l[3], "cap": l[4]} for l in doc["legs"]}
     wings = doc.get("wings") or []
     series = await _marks([s for s, _, _ in legs] + [w["sym"] for w in wings], te - 2 * STEP, min(close_ts(day), now_ts))
-    r = run(day, SLOT, legs, doc["spot"], series, prods, now_ts, doc.get("qty"), wings)
+    r = run(day, SLOT, legs, doc["spot"], series, prods, now_ts, doc.get("qty"), wings, take=TAKE)
     if r["status"] == "waiting":
         if now_ts > te + 3 * 3600:
             doc.update(status="skipped", why="no mark price at the entry")
@@ -212,7 +214,7 @@ async def preview(day, now_ts, docs, cfg):
     chg, p1, _ = chg30(c1, int(now_ts) // 60 * 60)
     if market(chg) != MARKET:
         return None
-    sig = await mp.signal_legs(day, SLOT, p1, cfg)
+    sig = await mp.signal_legs(day, SLOT, p1, cfg, take=TAKE)
     strikes = " + ".join(f"{l['type'].lower()} {l['strike']:,.0f}" for l in sig["legs"] if l["side"] == "SELL") or "put 4% below + call 4% above"
     lines = [("Market type now", f"Range (BTC {chg:+.1%} over 30 days)"), ("Entry", f"{_ist(te)} IST")]
     for l in sig["legs"]:
@@ -352,7 +354,7 @@ async def ticket(now, cfg, docs, nxt):
     price = mn.get("btc")
     if price and secs <= 26 * 3600:
         try:
-            sig = await mp.signal_legs(day, SLOT, price, cfg)
+            sig = await mp.signal_legs(day, SLOT, price, cfg, take=TAKE)
             for l in sig["legs"]:
                 amt = (l["premium"] or 0) * l["btc"] * (1 if l["side"] == "SELL" else -1)
                 lines.append({"side": l["side"], "name": opt_name(day, l["strike"], l["type"]), "symbol": l["symbol"], "price": l["premium"], "mark": l["mark"], "bid": l.get("bid"), "ask": l.get("ask"),

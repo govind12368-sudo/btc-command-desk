@@ -3,14 +3,19 @@ trade and start paper trading and rule also". Admin only. PAPER ONLY.
 
 Nothing here can place an order: it holds no keys, imports no broker, and only reads Delta Exchange India's public API.
 
-The rule is the backtested one (research: Delta India 2024-26, 772 trades, 95% wins, $174 a month on $4,000 at 10x, 14.5% max drawdown):
+The rule is the backtested one (Delta India Mar 2024 - 18 Dec 2026, 774 trades, 94.6% wins, $197 a month on $4,000 at 10x, max drawdown $669 = 16.7%):
   market   one minute before each entry, BTC's 30-day change on the Delta BTCUSD perpetual: the close of the 1-minute candle that ends at
            the entry, against the close of the same minute 30 days earlier. Up above +5%, Down below -5%, Range in between.
   down     checked at 23:29 IST the evening before an expiry (Sunday to Friday expiries): if Down, at 23:30 sell the put nearest 4% below
-           and the call nearest 4% above, for the next day's 17:30 IST expiry. Buy both back when they are worth 50% of the credit
-           (checked on each completed 15-minute mark candle), otherwise at 16:45 IST.
-  up       checked at 10:29 IST (Sunday to Friday): if Up, at 10:30 sell the put nearest 2% below, today's expiry. Buy back at 16:45.
-  range    checked at 12:29 IST (Monday to Friday): if Range, at 12:30 sell the put nearest 1% below, today's expiry. Buy back at 16:45.
+           and the call nearest 4% above, for the next day's 17:30 IST expiry.
+  up       checked at 10:29 IST (Sunday to Friday): if Up, at 10:30 sell the put nearest 2% below, today's expiry.
+  range    checked at 12:29 IST (Monday to Friday): if Range, at 12:30 sell the put nearest 1% below, today's expiry.
+  target   (owner, 19 Dec 2026: the best version) every slot takes profit when the sold legs cost 20% of the credit or less (80% kept), checked
+           on each completed 15-minute mark candle; otherwise bought back at 16:45 IST. Before: Down took profit at 50%, Up and Range had no
+           target. Mar 2024 - 18 Dec 2026 at $4,000 x 10x, the site's own run() with each option's fee rates: the 80% version made $6,705 in
+           774 trades vs $5,230 in 775, drawdown $669 vs $1,051, better in every year (research2/audit3; one Range trade is not taken because
+           the Down strangle before it is still open under the later exit - one trade at a time). A paper trade keeps the
+           target it opened with (doc["take"]; trades opened before the change: LEGACY_TAKE). Night Strangle passes its own 50% target.
   one      only one trade at a time: a slot is skipped while an earlier trade is still open. Never on Saturday, never open 16:59-17:30,
            never open Friday 23:30 - Saturday 17:30 (the owner's Option Picks and ETH Friday trades).
   prices   option marks are the closes of Delta's 15-minute MARK candles (the backtest's data): the entry uses the candle that ends at the
@@ -48,18 +53,31 @@ LOT = 0.001
 TICK = 30
 SIGNAL_AHEAD = 300                            # pre-entry signal 5 minutes before (owner, 9 Dec 2026); strikes final one minute before
 SLOTS = {
-    "down": {"h": 18, "legs": (("P", -0.04), ("C", 0.04)), "take": 0.5, "market": "Down", "weekdays": (0, 1, 2, 3, 4, 6),
+    "down": {"h": 18, "legs": (("P", -0.04), ("C", 0.04)), "take": 0.8, "market": "Down", "weekdays": (0, 1, 2, 3, 4, 6),
              "label": "Down market: BTC strangle 4% (put 4% below + call 4% above)", "entry": "23:30 IST the evening before"},
-    "up": {"h": 7, "legs": (("P", -0.02),), "take": None, "market": "Up", "weekdays": (0, 1, 2, 3, 4, 6),
+    "up": {"h": 7, "legs": (("P", -0.02),), "take": 0.8, "market": "Up", "weekdays": (0, 1, 2, 3, 4, 6),
            "label": "Up market: BTC put 2% below", "entry": "10:30 IST"},
-    "range": {"h": 5, "legs": (("P", -0.01),), "take": None, "market": "Range", "weekdays": (0, 1, 2, 3, 4),
+    "range": {"h": 5, "legs": (("P", -0.01),), "take": 0.8, "market": "Range", "weekdays": (0, 1, 2, 3, 4),
               "label": "Range market: BTC put 1% below", "entry": "12:30 IST"},
 }
 ORDER = ("down", "up", "range")
-BACKTEST = {"period": "Delta India 15 Feb 2024 - 7 Dec 2026", "capital": 16000, "leverage": 10, "stop": "no stop, with the insurance wing", "trades": 772, "per_month": 22.1, "win": 0.947,
-            "net_fixed": 20900, "net_comp": 39127, "avg_month": 597, "max_dd_fixed": 0.142, "max_dd_comp": 0.230, "worst": -2678, "losing_months": "4 of 35",
-            "years": {"2024": 7621, "2025": 5028, "2026": 8251},
-            "without_wing": {"net_fixed": 24354, "net_comp": 51870, "worst": -2949, "max_dd_fixed": 0.145, "max_dd_comp": 0.231}}
+LEGACY_TAKE = {"down": 0.5, "up": None, "range": None}      # the targets before 19 Dec 2026: a paper trade opened then keeps them
+
+
+def take_of(slot, doc=None):
+    """The profit target a trade runs with: the one stored when it opened, the old one for a trade opened before 19 Dec 2026, else today's."""
+    if doc is not None and doc.get("legs"):
+        return doc["take"] if "take" in doc else LEGACY_TAKE[slot]
+    return SLOTS[slot]["take"]
+
+
+def take_label(take):
+    return f"Take {round(take * 100)}%" if take else None
+BACKTEST = {"period": "Delta India 15 Feb 2024 - 18 Dec 2026", "capital": 16000, "leverage": 10, "stop": "no stop, 80% profit target, with the insurance wing", "trades": 774,
+            "per_month": 22.8, "win": 0.946, "net_fixed": 26845, "net_comp": 63230, "avg_month": 790, "max_dd_fixed": 0.167, "max_dd_comp": 0.167, "worst": -2678,
+            "losing_months": "4 of 34", "years": {"2024": 9129, "2025": 6525, "2026": 11191},
+            "without_wing": {"net_fixed": 30516, "net_comp": 82563, "worst": -2949, "max_dd_fixed": 0.184, "max_dd_comp": 0.184}}
+# owner, 19 Dec 2026: recomputed for the 80% target from mtplan_history.json (research2/audit3/plan_card.py).
 # owner, 9 Dec 2026: the plan with the insurance wing (reduced lots), $16,000 x 10x. Research: Delta India 2024-26 with 1-minute and 15-minute
 # marks; 752 of 772 trades bought a wing (448 full lots, the rest cut to 10%). Delta global 2021-26: 87% of the profit, worst -$3,786 (plan -$4,910).
 
@@ -131,17 +149,17 @@ YEAR_S = 31_557_600
 BANDS = {"Up": (0.354, 0.454), "Range": (0.303, 0.390), "Down": (0.482, 0.584)}
 RED = {("Up", "Rich"), ("Range", "Middle"), ("Range", "Rich"), ("Down", "Cheap")}
 RED_WHEN = {"Up": "IV above 45.4%", "Range": "IV 30.3% or above", "Down": "IV below 48.2%"}
-BT_SIZE = "Delta India 15 Feb 2024 - 7 Dec 2026, $16,000 at 10x, same size every trade, with the insurance wing"
-BAND_BT = {("Up", "Cheap"): (109, 0.963, 630, -16, 4), ("Up", "Middle"): (116, 0.983, 1940, -34, 2), ("Up", "Rich"): (83, 0.916, 4224, -2678, 7),
-           ("Range", "Cheap"): (101, 0.941, 1614, -147, 6), ("Range", "Middle"): (82, 0.915, 521, -2421, 7), ("Range", "Rich"): (66, 0.894, 6311, -1755, 7),
-           ("Down", "Cheap"): (63, 0.937, -297, -965, 4), ("Down", "Middle"): (73, 0.973, 731, -1054, 2), ("Down", "Rich"): (79, 0.975, 5228, -1888, 2)}   # with the insurance wing; sums to the card (rounding)
+BT_SIZE = "Delta India 15 Feb 2024 - 18 Dec 2026, $16,000 at 10x, same size every trade, 80% target, with the insurance wing"
+BAND_BT = {("Up", "Cheap"): (107, 0.963, 527, -16, 4), ("Up", "Middle"): (117, 0.983, 1710, -34, 2), ("Up", "Rich"): (75, 0.973, 5368, -2678, 2),
+           ("Range", "Cheap"): (102, 0.941, 1430, -147, 6), ("Range", "Middle"): (81, 0.926, 83, -2421, 6), ("Range", "Rich"): (64, 0.891, 5458, -1755, 7),
+           ("Down", "Cheap"): (64, 0.938, 199, -965, 4), ("Down", "Middle"): (75, 0.933, 499, -1054, 5), ("Down", "Rich"): (89, 0.933, 11571, -1888, 6)}   # 80% target, with the wing; sums to the card
 BAND_NOTE = {("Up", "Cheap"): "Small premium on a calm morning: small profit, losses tiny.",
              ("Up", "Middle"): "Normal premium: the up market's steadiest band.",
-             ("Up", "Rich"): "Rich premium: most of the up profit, but all of the up market's big losses came from here. The trade is still taken: keep the worst day free in cash and do not add lots.",
+             ("Up", "Rich"): "Rich premium: most of the up profit, but the up market's big loss (-$2,678) came from here. The trade is still taken: keep the worst day free in cash and do not add lots.",
              ("Range", "Cheap"): "Small premium: small profit, losses small.",
-             ("Range", "Middle"): "Middle premium: the range market's worst loss came from here and the profit was thin. The trade is still taken: do not add lots.",
+             ("Range", "Middle"): "Middle premium: the range market's worst loss came from here and the profit was very thin. The trade is still taken: do not add lots.",
              ("Range", "Rich"): "Rich premium: most of the range profit, but 7 losses. The trade is still taken: keep the worst day free in cash and do not add lots.",
-             ("Down", "Cheap"): "Cheap strangle: lost a little on Delta India (all won on Delta global), so only a weak warning. The trade is still taken.",
+             ("Down", "Cheap"): "Cheap strangle: the smallest down profit and 4 losses, so only a weak warning. The trade is still taken.",
              ("Down", "Middle"): "Normal premium for the strangle.",
              ("Down", "Rich"): "Rich premium: most of the down profit (worst trade -$1,888 in the backtest)."}
 
@@ -299,7 +317,7 @@ def size(capital, leverage, spot, nlegs):
     return math.floor(capital * leverage / nlegs / spot / LOT + 1e-6) * LOT
 
 
-def run(day, slot, legs, spot, series, prods, now_ts, qty=None, wings=None):
+def run(day, slot, legs, spot, series, prods, now_ts, qty=None, wings=None, take="slot"):
     """The trade from public 15-minute mark candles up to now_ts (only completed candles count). Per 1 BTC per leg, and in dollars with qty.
     wings: [{"sym", "k", "type", "qty", "taker", "cap"}] bought at the entry (insurance wing); their share of the sold lots is qty / the sold qty."""
     te, tc = entry_ts(day, slot), close_ts(day)
@@ -310,7 +328,7 @@ def run(day, slot, legs, spot, series, prods, now_ts, qty=None, wings=None):
     if credit <= 0:
         return {"status": "skipped", "why": "no credit left after slippage", "marks": m0}
     fees_in = sum(fee1(m, spot, prods.get(s, {}), day) for (s, _, _), m in zip(legs, m0))
-    take = SLOTS[slot]["take"]
+    take = SLOTS[slot]["take"] if take == "slot" else take
     wings = wings or []
     wm0 = [entry_mark(series.get(w["sym"]) or {}, te) for w in wings]
     sh = [((w.get("qty") or 0) / qty if qty else w.get("share", 0.0)) if m is not None else 0.0 for w, m in zip(wings, wm0)]
@@ -327,7 +345,7 @@ def run(day, slot, legs, spot, series, prods, now_ts, qty=None, wings=None):
             kind, xt, xm = "Close 16:45", t, cur
             break
         if take and cost <= (1 - take) * credit + 1e-9:
-            kind, xt, xm = "Take 50%", t, cur
+            kind, xt, xm = take_label(take), t, cur
             break
         t += STEP
     base = {"marks": m0, "fills": [m - slip(m) for m in m0], "credit": credit, "fees_in": fees_in, "entry_ts": te, "close_ts": tc,
@@ -542,7 +560,7 @@ async def slot_step(day, slot, now_ts, docs, cfg):
                 wings.append({"leg": i, "sym": pk["sym"], "k": pk["k"], "type": t_, "qty": wq, "share": pk["share"], "cost_pct": pk["cost_pct"], "cut": pk["cut"],
                               "taker": prods[pk["sym"]].get("taker"), "cap": prods[pk["sym"]].get("cap")})
             wnotes.append(wing_text(pk, t_) if pk and wq > 0 else "no wing: none listed with a price")
-        doc.update(spot=p1, legs=[[s, k, t, prods[s].get("taker"), prods[s].get("cap")] for s, k, t in legs], qty=qty, settings=cfg, wings=wings, wing_notes=wnotes,
+        doc.update(spot=p1, legs=[[s, k, t, prods[s].get("taker"), prods[s].get("cap")] for s, k, t in legs], qty=qty, settings=cfg, wings=wings, wing_notes=wnotes, take=SLOTS[slot]["take"],
                    seen_live=now_ts < te + 600, created=iso(now_utc()))
         if doc["seen_live"]:
             try:
@@ -554,7 +572,7 @@ async def slot_step(day, slot, now_ts, docs, cfg):
     prods = {l[0]: {"k": l[1], "type": l[2], "taker": l[3], "cap": l[4]} for l in doc["legs"]}
     wings = doc.get("wings") or []
     series = await _marks([s for s, _, _ in legs] + [w["sym"] for w in wings], te - 2 * STEP, min(close_ts(day), now_ts))
-    r = run(day, slot, legs, doc["spot"], series, prods, now_ts, doc.get("qty"), wings)
+    r = run(day, slot, legs, doc["spot"], series, prods, now_ts, doc.get("qty"), wings, take=take_of(slot, doc))
     if r["status"] == "waiting":
         if now_ts > te + 3 * 3600:
             doc.update(status="skipped", why="no mark price at the entry")
@@ -580,7 +598,7 @@ async def slot_step(day, slot, now_ts, docs, cfg):
                 ("Size", f"{doc['qty']:.3f} BTC per leg (${cfg['capital']:,.0f} x {cfg['leverage']:g}x)"), ("Credit", f"${r.get('credit_usd', 0):,.2f} at mark less 1%"),
                 *[(f"Insurance wing {i + 1}", f"{n_} · {w['qty']:.3f} BTC" if (w := next((x for x in doc.get('wings') or [] if x['leg'] == i), None)) else n_) for i, n_ in enumerate(doc.get("wing_notes") or [])],
                 ("Wing cost", f"${r.get('wing_cost_usd', 0):,.2f}"),
-                ("Exit", "buy back at 16:45 IST" + (" or when worth 50% of the credit" if SLOTS[slot]["take"] else "")), ("Premium sign", _sign_line(entry_sign(doc)))])
+                ("Exit", "buy back at 16:45 IST" + (f" or as soon as the sold legs cost {1 - take_of(slot, doc):.0%} of the credit" if take_of(slot, doc) else "")), ("Premium sign", _sign_line(entry_sign(doc)))])
     if r["status"] == "closed" and was != "closed":
         await event(f"{day.isoformat()} {slot}: closed ({r['exit']}). Net ${r.get('net', 0):+,.2f}", "good" if r.get("net", 0) > 0 else "warn", day)
         if doc.get("seen_live") and now_ts <= r["exit_ts"] + 1800:
@@ -678,18 +696,20 @@ def _exp_label(day):
     return f"{day.day} {day.strftime('%b')} {day.strftime('%y')}"
 
 
-def _texts(slot, take_combined=None):
-    take = SLOTS[slot]["take"]
+def _texts(slot, take_combined=None, take="slot"):
+    take = SLOTS[slot]["take"] if take == "slot" else take
+    what = "BOTH sold legs" if len(SLOTS[slot]["legs"]) > 1 else "the sold put"
     if take:
-        tgt = (f"buy back BOTH legs when together they cost ${take_combined:,.1f} per BTC or less (50% of the credit)" if take_combined is not None
-               else "buy back BOTH legs when together they cost 50% of the credit received or less")
+        tgt = (f"buy back {what} as soon as {'together they cost' if len(SLOTS[slot]['legs']) > 1 else 'it costs'} ${take_combined:,.1f} per BTC or less "
+               f"({1 - take:.0%} of the credit: {take:.0%} kept)" if take_combined is not None
+               else f"buy back {what} as soon as they cost {1 - take:.0%} of the credit received or less ({take:.0%} kept)")
     else:
         tgt = "keep the premium: the put is worth about $0 at 16:45 if BTC stays above the strike (no early target in the rule)"
     return {"target_text": tgt, "stop_text": "none in the rule (tested stops lost money); the insurance wing and the 16:45 IST exit limit the trade",
             "exit_text": "if the target is not hit, buy back at 16:45 IST on the expiry day, whatever the price; sell the wing at the same time (or let it expire if worth under $0.50)"}
 
 
-async def signal_legs(day, slot, price, cfg):
+async def signal_legs(day, slot, price, cfg, take="slot"):
     """What to sell for this slot right now: the nearest listed strikes to the rule's targets, live mark / bid / ask, lots, target per leg."""
     try:
         ch = await _chain(day)
@@ -698,17 +718,18 @@ async def signal_legs(day, slot, price, cfg):
         ch = {}
     n = len(SLOTS[slot]["legs"])
     qty = size(cfg["capital"], cfg["leverage"], price, n)
+    take = SLOTS[slot]["take"] if take == "slot" else take
     legs = []
     for typ, off in SLOTS[slot]["legs"]:
         tgt = price * (1 + off)
         c = sorted((abs(v["k"] - tgt), v["k"], s_) for s_, v in ch.items() if v.get("type") == typ and v.get("mark"))
         if not c or c[0][0] > 0.01 * price:
-            return {"legs": [], "qty": qty, **_texts(slot)}
+            return {"legs": [], "qty": qty, **_texts(slot, take=take)}
         sym = c[0][2]; v = ch[sym]
         prem = v.get("bid") or v.get("mark")
         legs.append({"side": "SELL", "type": "PUT" if typ == "P" else "CALL", "expiry": _exp_label(day), "symbol": sym, "strike": v["k"], "premium": round(prem, 1), "mark": round(v["mark"], 1),
                      "bid": v.get("bid"), "ask": v.get("ask"), "lots": int(round(qty / LOT)), "btc": qty,
-                     "target": (f"${prem * 0.5:,.1f}" if SLOTS[slot]["take"] else "$0 (expires)"), "target_px": round(prem * 0.5, 1) if SLOTS[slot]["take"] else 0.0, "stop": None})
+                     "target": (f"${prem * (1 - take):,.1f}" if take else "$0 (expires)"), "target_px": round(prem * (1 - take), 1) if take else 0.0, "stop": None})
     comb = sum(l["premium"] for l in legs)
     wings = []
     for l in list(legs):
@@ -723,7 +744,7 @@ async def signal_legs(day, slot, price, cfg):
                           "wing_for": l["strike"], "note": wing_text(pk, typ), "target": "sell back at 16:45 (or let it expire)", "stop": None})
     wcost = sum((w["mark"] + slip(w["mark"])) * w["btc"] for w in wings)
     return {"legs": legs + wings, "qty": qty, "credit_per_btc": round(comb, 1), "credit_usd": round(comb * qty, 2), "wing_cost_usd": round(wcost, 2),
-            "wing_text": " · ".join(w["note"] for w in wings) if wings else "no wing listed with a price", **_texts(slot, comb * 0.5 if SLOTS[slot]["take"] else None)}
+            "wing_text": " · ".join(w["note"] for w in wings) if wings else "no wing listed with a price", **_texts(slot, comb * (1 - take) if take else None, take=take)}
 
 
 async def close_reminder(day, slot, doc, now_ts):
@@ -914,7 +935,7 @@ async def dashboard(light=False):
         d0 = next(d for d in docs if d.get("status") == "open"); r0 = d0["rule"]; day0 = date.fromisoformat(d0["expiry"]); sl0 = d0["slot"]
         legs = [{"side": "SELL", "type": "PUT" if l[2] == "P" else "CALL", "expiry": _exp_label(day0), "symbol": l[0], "strike": l[1], "premium": _r(r0["fills"][i]), "mark": _r(r0["marks"][i]),
                  "mark_now": _r((r0.get("last_marks") or r0["marks"])[i]), "lots": int(round((d0.get("qty") or 0) / LOT)), "btc": d0.get("qty"),
-                 "target": (f"${r0['fills'][i] * 0.5:,.1f}" if SLOTS[sl0]["take"] else "$0 (expires)"), "stop": None} for i, l in enumerate(d0["legs"])]
+                 "target": (f"${r0['fills'][i] * (1 - take_of(sl0, d0)):,.1f}" if take_of(sl0, d0) else "$0 (expires)"), "stop": None} for i, l in enumerate(d0["legs"])]
         for j, w in enumerate(d0.get("wings") or []):
             wm = (r0.get("wing_marks") or [None] * 9)[j]; wn = (r0.get("wing_now") or [None] * 9)[j]
             legs.append({"side": "BUY", "type": "PUT" if w["type"] == "P" else "CALL", "expiry": _exp_label(day0), "symbol": w["sym"], "strike": w["k"], "premium": _r(wm + slip(wm)) if wm else None,
@@ -955,9 +976,13 @@ async def dashboard(light=False):
             "ticket": None if light else await ticket(now, cfg, docs, nxt)}
 
 
-def _target_text(slot, sold_px):
-    if SLOTS[slot]["take"]:
-        return f"Buy back both sold legs when together they cost ${0.5 * sum(sold_px):,.1f} or less (50% of the premium)"
+def _target_text(slot, sold_px, take="slot"):
+    take = SLOTS[slot]["take"] if take == "slot" else take
+    if take:
+        if not sold_px:
+            return f"Buy back as soon as the sold option(s) cost {1 - take:.0%} of the premium or less ({take:.0%} kept); otherwise at 16:45 IST"
+        what = "both sold legs when together they cost" if len(sold_px) > 1 else "the sold put when it costs"
+        return f"Buy back {what} ${(1 - take) * sum(sold_px):,.1f} or less ({1 - take:.0%} of the premium: {take:.0%} kept)"
     return "No early target: the put is worth about $0 at 16:45 if BTC stays above the strike, so you keep the premium"
 
 
@@ -984,7 +1009,8 @@ async def ticket(now, cfg, docs, nxt):
                 "entry_ist": _ist(te), "expiry_label": f"{_ist(expiry_ts(day), '%a %-d %b')} 17:30 IST", "close_ist": _ist(close_ts(day)), "seconds_to_close": round(close_ts(day) - now_ts),
                 "lines": lines, "credit_usd": r.get("credit_usd"), "wing_cost_usd": r.get("wing_cost_usd"), "pnl_now": r.get("pnl_now"), "pnl_now_btc": _r(r.get("pnl_now_btc"), 4), "qty": q, "nlegs": len(od["legs"]),
                 "size_price": od.get("spot"),
-                "target_text": (f"Buy back both sold legs when together they cost ${r['take_at']:,.1f} per BTC or less (now ${r.get('cost_now', 0):,.1f})" if r.get("take_at") else _target_text(slot, [])),
+                "target_text": (f"Buy back {'both sold legs when together they cost' if len(od['legs']) > 1 else 'the sold put when it costs'} ${r['take_at']:,.1f} per BTC or less "
+                                f"(now ${r.get('cost_now', 0):,.1f})" if r.get("take_at") else _target_text(slot, [], take=take_of(slot, od))),
                 "exit_text": exit_text, "stop_text": stop_text, "sign": entry_sign(od)}
     if not nxt:
         return {"state": "none"}
@@ -1130,10 +1156,11 @@ async def open_trade_view():
 
 RULES = [
     "Market type, one minute before each entry: BTC's 30-day change on Delta's BTCUSD perpetual (the 1-minute close at the entry against the same minute 30 days earlier). Up = above +5%, Down = below -5%, Range = in between.",
-    "DOWN market, checked 23:29 IST the evening before (expiries Sunday to Friday): at 23:30 sell the BTC put nearest 4% below and the call nearest 4% above, next day's 17:30 IST expiry, half the money on each leg. "
-    "Buy both back when they are worth 50% of the credit received (checked every 15 minutes), otherwise at 16:45 IST.",
-    "UP market, checked 10:29 IST (Sunday to Friday): at 10:30 sell the BTC put nearest 2% below, today's 17:30 IST expiry. Buy back at 16:45 IST. No stop.",
-    "RANGE market, checked 12:29 IST (Monday to Friday): at 12:30 sell the BTC put nearest 1% below, today's expiry. Buy back at 16:45 IST. No stop.",
+    "DOWN market, checked 23:29 IST the evening before (expiries Sunday to Friday): at 23:30 sell the BTC put nearest 4% below and the call nearest 4% above, next day's 17:30 IST expiry, half the money on each leg.",
+    "UP market, checked 10:29 IST (Sunday to Friday): at 10:30 sell the BTC put nearest 2% below, today's 17:30 IST expiry.",
+    "RANGE market, checked 12:29 IST (Monday to Friday): at 12:30 sell the BTC put nearest 1% below, today's expiry.",
+    "TARGET on every slot (owner, 19 Dec 2026): buy back as soon as the sold option(s) cost 20% of the credit or less, so 80% of the credit is kept (checked on every 15-minute mark). "
+    "Otherwise buy back at 16:45 IST. No stop. Before 19 Dec the Down strangle took profit at 50% and Up / Range had no target: the 80% target made more in every year with a smaller drawdown.",
     "One trade at a time: a slot is skipped while an earlier trade is still open. Never on Saturday. Nothing open 16:59-17:30 IST or Friday 23:30 - Saturday 17:30 IST.",
     "Strikes: the nearest strike listed at the entry (ties to the lower one), at most 1% of the BTC price away, otherwise no trade.",
     "Size: capital x leverage / (sold legs x BTC price), rounded down to 0.001 BTC per leg. Defaults $4,000 at 10x. An open trade keeps its size.",
@@ -1154,7 +1181,7 @@ PLAYBOOK = [
      "dont": "Do not trade a slot whose market type does not match, and do not open a second trade while one is open."},
     {"when": "At the entry (10:30 up · 12:30 range · 23:30 down)", "do": "1) SELL the option(s) on the ticket, the lots shown. 2) Right after, BUY the wing on the ticket: its strike and its lots "
      "(all the lots when it costs 10% of the premium or less, otherwise only the share shown).", "dont": "Do not buy a nearer, more expensive wing or more wing lots than shown: that is what costs the profit. Do not skip the sold leg because the sign is red."},
-    {"when": "While it is open", "do": "Nothing, unless the down strangle reaches its target: buy BOTH sold legs back when together they cost 50% of the credit (shown on the ticket), and sell the wings at the same time.",
+    {"when": "While it is open", "do": "Nothing, unless the target is reached: buy the sold option(s) back as soon as they cost 20% of the credit (shown on the ticket; 80% kept), and sell the wing(s) at the same time.",
      "dont": "No stop loss: do not buy back early because the price jumps (stops lost money in every test). Do not add lots on a red sign."},
     {"when": "16:45 IST on the expiry day", "do": "Buy back the sold option(s), whatever the price, and sell the wing(s) in the same minute (let a wing expire if it is worth under $0.50).",
      "dont": "Do not wait for 17:30: holding to 16:59 lost more on bad days in the backtest. Keep nothing open 16:59-17:30."},

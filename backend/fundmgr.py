@@ -34,7 +34,7 @@ OPT_KEY = "SSTR"
 FLUSH_UNIT = 1000.0                               # margin for one $10,000 Flush Short position at 10x
 INFO = {
     "elite": {"name": "Elite 4 Edge", "to": "/elite-4-edge", "what": "BTCUSD futures · one trade at a time · stop 2 x ATR"},
-    "optpicks": {"name": "Option Picks · pick 5", "to": "/option-picks", "what": "short ATM straddle 17:00 IST · 30 minutes to expiry · stop 2x each leg"},
+    "optpicks": {"name": "Option Picks · pick 5", "to": "/option-picks", "what": "short ATM straddle 17:10 IST · 20 minutes to expiry · stop 2x each leg"},
     "flush": {"name": "Flush Short v3", "to": "/flush-short", "what": "SHORT breakdowns · only while BTC is down more than 5% over 30 days"},
 }
 DEFAULTS = {"capital": 10000.0, "alloc": {"elite": 50.0, "optpicks": 40.0, "flush": 10.0}, "target_pct": 10.0, "month_loss_pct": 10.0, "fund_dd_pct": 25.0,
@@ -488,11 +488,11 @@ async def check_optpicks(now_t):
         missed = [x for x in due if (by_day.get(x) or {}).get("status") == "MISSED"]
         took = [x for x in due if (by_day.get(x) or {}).get("status") in ("OPEN", "CLOSED")]
         rule = [x for x in due if (by_day.get(x) or {}).get("status") == "SKIPPED"]
-        out.append(_chk("Daily entry at 17:01 IST", "OK" if not norec and not missed else "FAIL",
+        out.append(_chk("Daily entry at 17:11 IST", "OK" if not norec and not missed else "FAIL",
                         f"{len(due)} days since {d0.strftime('%d %b')}: {len(took)} traded, {len(rule)} skipped by its rules" +
                         (f", {len(missed)} MISSED ({', '.join(missed[-3:])}: {by_day[missed[-1]].get('reason')})" if missed else "") +
                         (f", {len(norec)} with no record ({', '.join(norec[-3:])})" if norec else ""),
-                        "Its rules skip a day when the put is under $20 or BTC is up more than 2% since 17:31 IST the day before."))
+                        "Its rule skips a day when the put is under $16 at the 17:10 entry (17:00 and $20 before 19 Dec 2026)."))
         chk = [d for d in docs if d.get("fill_checked") and d.get("legs")]
         legs = [l for d in chk for l in d["legs"]]
         unreal = sum(1 for l in legs if not l.get("real"))

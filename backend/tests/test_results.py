@@ -56,4 +56,4 @@ def test_rules_never_reach_users():
     assert "rules" not in o and "17:00" not in json.dumps(o)
     s = viewer.satfly_view({**satfly.overview(), "is_admin": False})
     assert "rules" not in s
-    assert len(flush.RULES) == 4 and len(op.rules_text(dict(op.SIZING_DEFAULT))) == 5 and len(satfly.RULES) == 5
+    assert len(flush.RULES) == 4 and len(op.rules_text(dict(op.SIZING_DEFAULT))) == 6 and len(satfly.RULES) == 5

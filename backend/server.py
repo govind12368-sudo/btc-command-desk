@@ -1041,7 +1041,7 @@ async def flush_short_get(u=Depends(viewer.page("/flush-short"))):
 
 @api.get("/saturday-sl2x")
 async def saturday_sl2x_get(u=Depends(viewer.page("/saturday-sl2x"))):
-    """Saturday SL 2x: the backtest journal at $4,000 fixed size. Read-only; nothing here places an order."""
+    """Saturday Fly (hold to settlement): the backtest journal at $4,000 fixed size. Read-only; nothing here places an order."""
     out = {**satfly.overview(), "is_admin": u["role"] == "admin"}
     return out if viewer.is_admin(u) else viewer.satfly_view(out)
 
@@ -1070,7 +1070,7 @@ async def lot_calculator_predict(body: dict, u=Depends(admin_user)):
 
 @api.get("/satpaper")
 async def satpaper_get(u=Depends(admin_user)):
-    """Saturday SL 2x paper trading (admin only, paper only: no keys, no orders)."""
+    """Saturday Fly paper trading (admin only, paper only: no keys, no orders)."""
     return await satpaper.dashboard()
 
 
@@ -1146,7 +1146,7 @@ async def nightrange_settings(body: dict, request: Request, u=Depends(admin_user
 
 @api.get("/lot-calculator/open-trade")
 async def lot_calculator_open_trade(u=Depends(admin_user)):
-    """The open Saturday SL 2x trade on the calculator's chart, every week from Friday 21:30 IST to Saturday 17:30 IST. The legs come from the
+    """The open Saturday Fly trade on the calculator's chart, every week from Friday 21:30 IST to Saturday 17:30 IST. The legs come from the
     backtested rule (Delta's public prices) or from fills the owner typed; no account is read and nothing is ordered."""
     return await lotcalc.open_trade()
 
@@ -1185,7 +1185,7 @@ async def home_get(u=Depends(current_user)):
 
 @api.get("/combined")
 async def combined_get(u=Depends(admin_user)):
-    """Three strategies together (admin only): Option Picks + Market-Type Plan + Saturday SL 2x on one account, per 1 BTC per leg,
+    """Three strategies together (admin only): Option Picks + Market-Type Plan + Saturday Fly on one account, per 1 BTC per leg,
     sized in the browser. Static: built once per process from the history files; no database, no Delta call. Nothing here places an order."""
     return combined3.overview()
 

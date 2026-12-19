@@ -181,12 +181,47 @@ function legLive(l, status) {
   return `${l.side} ${l.sym} ${l.qty != null ? `${l.qty.toFixed(3)} BTC ` : ""}· mark ${n(l.mark, 1)} · best bid ${l.bid ?? "—"} → sold ${n(l.fill, 1)}${exit} · ${fill}`;
 }
 
+/** Owner, 19 Dec 2026: the rule in one line, the next entry, and the open paper trade with its live 1-minute marks and P&L now (admin). */
+function Today({ d }) {
+  const s = d.strategies[0];
+  const o = d.open;
+  const k0 = d.enabled[0];
+  return (
+    <Card title="Today" testid="opt-today">
+      <div className="mb-3 rounded-md border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-[12.5px] text-slate-200" data-testid="opt-rule-line">
+        <span className="font-semibold text-amber-300">Rule:</span> at {s.entry_ist} IST sell the ATM put + ATM call (filled {s.live_entry_ist}) · each leg is bought back if it reaches 2× its sell price ·
+        skip the day when the put is under ${n(d.put_min, 0)} · everything else settles at 17:30 IST
+      </div>
+      {o ? (
+        <>
+          <div className="mb-3 grid grid-cols-2 gap-2 md:grid-cols-4">
+            <Stat label="Open trade" value={o.day} sub={`entered ${o.entry_ist ? o.entry_ist.slice(11, 16) : "—"} IST · BTC futures ${n(o.price, 0)}`} cls="text-sky-300" />
+            <Stat label="P&L now" value={o.pnl_now != null ? signedUsd(o.pnl_now) : "—"} sub={o.marks_at ? `1-minute marks to ${o.marks_at} IST · fees in` : "waiting for the first 1-minute close"} cls={tone(o.pnl_now)} />
+            <Stat label="Size" value={o.qty != null ? `${o.qty.toFixed(3)} BTC` : "—"} sub={`per leg · ${usd0(o.capital || 0)} capital`} />
+            <Stat label="Settles" value="17:30 IST" sub="Delta's official settlement price" />
+          </div>
+          <div className="overflow-x-auto scroll-thin"><table className="desk-table" data-testid="opt-open-legs">
+            <thead><tr><th>Leg</th><th className="num">Strike</th><th className="num">Sold at</th><th className="num">Stop at (2×)</th><th className="num">Mark now</th><th>Status</th></tr></thead>
+            <tbody>{(o.legs || []).map((l) => (
+              <tr key={l.sym}><td className="font-semibold">{l.type === "P" ? "Put" : "Call"} <span className="font-mono text-[11px] text-slate-500">{l.sym}</span></td><td className="num">{n(l.k, 0)}</td>
+                <td className="num">{n(l.fill, 1)}</td><td className="num text-red-300">{l.stop != null ? n(l.stop, 1) : "—"}</td>
+                <td className={`num ${l.mark_now != null && l.mark_now >= l.fill ? "text-red-300" : "text-teal-300"}`}>{l.status === "STOPPED" ? "—" : n(l.mark_now ?? l.mark, 1)}</td>
+                <td className={l.status === "STOPPED" ? "text-red-300" : "text-sky-300"}>{l.status === "STOPPED" ? `stopped at ${n(l.exit_price, 1)}${l.stop_ist ? ` (${l.stop_ist})` : ""}` : "open"}</td></tr>))}</tbody>
+          </table></div>
+        </>
+      ) : (
+        <div className="text-[12.5px] text-slate-300">No open trade. Next paper entry: <span className="font-semibold text-slate-100">{d.next_entry?.[k0] || "—"}</span></div>
+      )}
+    </Card>
+  );
+}
+
 function Live({ d, viewer }) {
   const live = d.live || [];
   const k0 = d.enabled[0];
   return (
     <div className="space-y-4">
-      <Note>Paper trades on Delta's live prices: opened at the mark at the end of the entry minute, each leg stopped on the 1-minute mark, settled at Delta's official settlement index. No orders are sent.</Note>
+      <Note>Paper trades on Delta's live prices: opened at the mark at the end of the entry minute, each leg stopped on the 1-minute mark, settled at Delta's official settlement index. No orders are sent. Trades before 19 Dec 2026 ran the old 17:00 rule: they are marked and left out of the paper totals.</Note>
       <Totals s={d.live_stats[k0]} viewer={viewer} testid="opt-live-totals" />
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         {d.enabled.map((k) => {
@@ -206,7 +241,7 @@ function Live({ d, viewer }) {
           <table className="desk-table">
             <thead><tr><th>Expiry</th><th>Status</th><th>Entry (IST)</th><th className="num">BTC futures</th><th className="num">Capital</th><th className="num">Qty per leg</th><th>Legs</th><th className="num">Gross</th><th className="num">Fees</th><th className="num">Net</th><th className="num">Balance after</th>{!viewer && <th>Note</th>}</tr></thead>
             <tbody>{live.map((t) => (
-              <tr key={t.id}><td className="font-mono">{t.day}</td><td className={STATUS_TONE[t.status] || ""}>{t.status}</td><td className="font-mono">{t.entry_ist ? t.entry_ist.slice(11) : "—"}</td>
+              <tr key={t.id} className={t.old_rule ? "opacity-60" : ""}><td className="font-mono">{t.day}</td><td className={STATUS_TONE[t.status] || ""}>{t.status}{t.old_rule && <span className="ml-1.5 whitespace-nowrap rounded-sm border border-slate-500/50 px-1 text-[10px] text-slate-400" data-testid="opt-old-rule">17:00 rule</span>}</td><td className="font-mono">{t.entry_ist ? t.entry_ist.slice(11) : "—"}</td>
                 <td className="num">{n(t.price, 1)}</td><td className="num">{t.capital != null ? usd0(t.capital) : "—"}</td><td className="num">{t.qty != null ? t.qty.toFixed(3) : "—"}</td>
                 <td className="min-w-[300px] text-[11.5px]">{viewer ? (t.legs || []).map((l) => <div key={l.sym}>{legsText([l])}</div>) : (t.legs || []).map((l) => <div key={l.sym}>{legLive(l, t.status)}</div>)}</td>
                 <td className={`num ${tone(t.gross)}`}>{t.gross != null ? signedUsd(t.gross) : "—"}</td><td className="num">{t.fees != null ? signedUsd(-t.fees) : "—"}</td>
@@ -261,13 +296,14 @@ export default function OptionPicks() {
   const viewer = !d.is_admin;   // users see trades and results only (the server also removes the rest from their data)
   const z = d.view_sizing || d.sizing || {};
   const same = z.put_capital === z.call_capital && z.put_leverage === z.call_leverage;
-  const sub = viewer ? "Backtest journal, net after fees" : `Pick 5: short ATM BTC straddle at 17:00 IST on Delta Exchange India (expiry 17:30 IST) · ${same
+  const sub = viewer ? "Backtest journal, net after fees" : `Pick 5: short ATM BTC straddle at ${s?.entry_ist || "17:10"} IST on Delta Exchange India (expiry 17:30 IST), stop 2× each leg, skip put < $${n(d.put_min ?? 16, 0)} · ${same
     ? `$${n(z.put_capital, 0)} × ${z.put_leverage}x per leg (put + call), about $${n(z.put_capital * z.put_leverage, 0)} of BTC per leg` : d.size_label}${d.compounded ? " · compounded" : " · fixed capital"} · paper`;
   return (
     <div className="space-y-4" data-testid="option-picks-page">
       <PageHead title="Option Picks" sub={sub} />
       {!viewer && <Note>This page is paper only: no orders are sent and no alerts. The same rules run as the <Link to="/straddle-bot?bot=op" className="text-amber-300 underline">Option Picks bot</Link> (paper by default; real orders only after its Live checklist and only when you switch them on).</Note>}
       {d.error && <Note tone="red">{viewer ? "The latest update is delayed. It retries automatically." : `Last update failed: ${d.error}`}</Note>}
+      {!viewer && d.strategies?.length > 0 && <Today d={d} />}
       {d.is_admin && <ViewSizeBar vs={vs} rule={OPT_RULE} testid="opt-view" />}
       {d.is_admin && <Sizing d={d} reload={reload} />}
       {!viewer && (

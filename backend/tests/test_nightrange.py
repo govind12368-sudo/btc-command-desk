@@ -13,7 +13,11 @@ at = lambda *a: int(datetime(*a, tzinfo=mp.IST).timestamp())
 
 def test_runs_the_plans_down_slot_rule_unchanged():
     assert nr.SLOT == "down" and nr.MARKET == "Range"
-    assert mp.SLOTS["down"]["legs"] == (("P", -0.04), ("C", 0.04)) and mp.SLOTS["down"]["take"] == 0.5 and mp.SLOTS["down"]["market"] == "Down"
+    assert mp.SLOTS["down"]["legs"] == (("P", -0.04), ("C", 0.04)) and mp.SLOTS["down"]["market"] == "Down"
+    assert nr.TAKE == 0.5 and mp.SLOTS["down"]["take"] == 0.8          # owner, 19 Dec 2026: the Plan moved to 80%; Night Strangle keeps 50%
+    import inspect
+    src = inspect.getsource(nr)
+    assert "take=TAKE" in src and src.count("signal_legs(") == src.count("take=TAKE)") - 1     # every run() and signal_legs() call passes its own target
     assert mp.SLOTS["range"]["legs"] == (("P", -0.01),) and mp.SLOTS["up"]["legs"] == (("P", -0.02),)      # the Plan is untouched
     assert nr.COLL != mp.COLL and nr.STATE != mp.STATE and nr.EVENTS != mp.EVENTS                            # own data
 
