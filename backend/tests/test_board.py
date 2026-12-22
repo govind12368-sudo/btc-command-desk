@@ -76,3 +76,12 @@ def test_the_board_only_reads():
     src = inspect.getsource(board)
     for w in ("delta_broker", "broker_keys", "place_order", "/v2/orders", "api-key", "insert_one", "update_one", "replace_one"):
         assert w not in src, w
+
+
+def test_option_picks_legs_carry_the_stop_price_and_the_price_now():
+    t = {"legs": [{"type": "P", "sym": "P-1", "k": 45600.0, "fill": 60.0, "stop": 120.0, "mark": 61.0, "mark_now": 70.0, "status": "OPEN"},
+                  {"type": "C", "sym": "C-1", "k": 45600.0, "fill": 50.0, "stop": 100.0, "mark": 51.0, "status": "STOPPED", "stop_ist": "17:18", "exit_price": 101.0}]}
+    p, c = board.picks_legs(t, {"P-1": {"mark": 74.5}})
+    assert (p["sold"], p["stop"], p["now"], p["exit"]) == (60.0, 120.0, 74.5, None)                              # Delta's price now
+    assert (c["status"], c["stop_ist"], c["exit"]) == ("STOPPED", "17:18", 101.0)
+    assert board.picks_legs(t)[0]["now"] == 70.0                                                                  # no answer: the last 1-minute mark

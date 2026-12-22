@@ -6,6 +6,7 @@ import { api, errText } from "@/lib/api";
 import { Card, PageHead, Note, RuleCard } from "@/components/desk/ui";
 import { Btn, Field, Input } from "@/components/desk/forms";
 import { n, signedUsd } from "@/lib/fmt";
+import { StopPrices } from "@/components/desk/StopPrices";
 import { LineChart, VIZ } from "@/components/desk/charts";
 import { useViewSize, ViewSizeBar } from "@/components/desk/ViewSize";
 
@@ -183,9 +184,11 @@ function legLive(l, status) {
 
 /** Owner, 19 Dec 2026: the rule in one line, the next entry, and the open paper trade with its live 1-minute marks and P&L now (admin). */
 function Today({ d }) {
+  const { data: b } = useFetch("/board", d.open ? 7000 : 60000, { topic: null });        // the open legs with Delta's price now
   const s = d.strategies[0];
   const o = d.open;
   const k0 = d.enabled[0];
+  const liveLegs = o ? (b?.running || []).find((r) => r.name === "Option Picks")?.legs || (o.legs || []).map((l) => ({ type: l.type, strike: l.k, sold: l.fill, stop: l.stop, now: l.mark_now ?? l.mark, status: l.status, stop_ist: l.stop_ist, exit: l.exit_price })) : null;
   return (
     <Card title="Today" testid="opt-today">
       <div className="mb-3 rounded-md border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-[12.5px] text-slate-200" data-testid="opt-rule-line">
@@ -200,18 +203,12 @@ function Today({ d }) {
             <Stat label="Size" value={o.qty != null ? `${o.qty.toFixed(3)} BTC` : "—"} sub={`per leg · ${usd0(o.capital || 0)} capital`} />
             <Stat label="Settles" value="17:30 IST" sub="Delta's official settlement price" />
           </div>
-          <div className="overflow-x-auto scroll-thin"><table className="desk-table" data-testid="opt-open-legs">
-            <thead><tr><th>Leg</th><th className="num">Strike</th><th className="num">Sold at</th><th className="num">Stop at (2×)</th><th className="num">Mark now</th><th>Status</th></tr></thead>
-            <tbody>{(o.legs || []).map((l) => (
-              <tr key={l.sym}><td className="font-semibold">{l.type === "P" ? "Put" : "Call"} <span className="font-mono text-[11px] text-slate-500">{l.sym}</span></td><td className="num">{n(l.k, 0)}</td>
-                <td className="num">{n(l.fill, 1)}</td><td className="num text-red-300">{l.stop != null ? n(l.stop, 1) : "—"}</td>
-                <td className={`num ${l.mark_now != null && l.mark_now >= l.fill ? "text-red-300" : "text-teal-300"}`}>{l.status === "STOPPED" ? "—" : n(l.mark_now ?? l.mark, 1)}</td>
-                <td className={l.status === "STOPPED" ? "text-red-300" : "text-sky-300"}>{l.status === "STOPPED" ? `stopped at ${n(l.exit_price, 1)}${l.stop_ist ? ` (${l.stop_ist})` : ""}` : "open"}</td></tr>))}</tbody>
-          </table></div>
         </>
       ) : (
         <div className="text-[12.5px] text-slate-300">No open trade. Next paper entry: <span className="font-semibold text-slate-100">{d.next_entry?.[k0] || "—"}</span></div>
       )}
+      <h4 className="mb-1.5 mt-4 text-[13px] font-semibold text-slate-100">Stop-loss prices (2× the sell price, each leg on its own)</h4>
+      <StopPrices legs={liveLegs} />
     </Card>
   );
 }

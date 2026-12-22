@@ -13,7 +13,7 @@ import mtplan as mp
 
 log = logging.getLogger("board")
 IST = mp.IST
-TTL = 15
+TTL, TTL_PICKS = 15, 6               # seconds; faster while Option Picks is open (17:10 to 17:30)
 _CACHE = {"at": 0.0, "v": None}
 _P0 = {}
 PLAN, NIGHT, PICKS, FLY = "Market Plan", "Night Strangle", "Option Picks", "Saturday Fly"
@@ -133,7 +133,7 @@ async def _picks_figures(op_dash):
     early = (q.get("hours_to_entry") or 0) >= 0.25
     skip = q["put"] < op.PUT_MIN
     return {"lines": [_line("SELL", "PUT", q["strike"], q["put"], lots["P"]), _line("SELL", "CALL", q["strike"], q["call"], lots["C"])], "credit": round((q["put"] * lots["P"] + q["call"] * lots["C"]) * 0.001, 2),
-            "size": op_dash.get("size_label"), "target": f"Stops: put at ${2 * q['put']:,.1f}, call at ${2 * q['call']:,.1f}", "premium": None if early else {"level": pr["level"], "color": "green" if pr["level"] == "High" else "slate"},
+            "size": op_dash.get("size_label"), "target": f"SL if sold at these prices: put ${2 * q['put']:,.1f}, call ${2 * q['call']:,.1f}", "premium": None if early else {"level": pr["level"], "color": "green" if pr["level"] == "High" else "slate"},
             "warn": f"The put is under ${op.PUT_MIN:.0f} now: the rule would skip" if skip else None, "note": "Prices now are higher than they will be at 17:10" if early else None}
 
 
@@ -153,6 +153,16 @@ async def _fly_figures(vol):
     return {**out, "lines": [_line("SELL" if s < 0 else "BUY", "PUT" if t == "P" else "CALL", k, p, lots) for (s, t, k), p in zip(legs, pr)], "credit": round((pr[0] + pr[1] - pr[2] - pr[3]) * lots * 0.001, 2),
             "target": f"Makes money if BTC settles between ${q['strike'] - (pr[0] + pr[1] - pr[2] - pr[3]):,.0f} and ${q['strike'] + (pr[0] + pr[1] - pr[2] - pr[3]):,.0f}",
             "note": "Prices now are higher than they will be on Friday 21:30" if (q.get("hours_to_entry") or 0) >= 1 else None}
+
+
+def picks_legs(t, live=None):
+    """The open Option Picks trade's legs with their stop prices: sold at, stop (2x), price now. live: Delta's chain, else the last 1-minute mark."""
+    out = []
+    for l in t["legs"]:
+        now = ((live or {}).get(l["sym"]) or {}).get("mark")
+        out.append({"type": l["type"], "strike": l["k"], "sold": l["fill"], "stop": l.get("stop"), "now": now if now is not None else l.get("mark_now", l.get("mark")), "status": l.get("status"),
+                    "stop_ist": l.get("stop_ist"), "exit": l.get("exit_price") if l.get("status") == "STOPPED" else None})
+    return out
 
 
 def _run_plan(d, name, now_ts):
@@ -255,8 +265,8 @@ async def _build():
         s, e = _at(d0, 17, 10), _at(d0, 17, 30)
         if t["status"] == "OPEN":
             stopped = [("put" if l["type"] == "P" else "call") for l in t["legs"] if l.get("status") == "STOPPED"]
-            running.append({"name": PICKS, "to": LINK[PICKS], "since_ts": s, "end_ts": e, "title": f"{t['legs'][0]['k']:,.0f} put + call sold", "pnl": t.get("pnl_now"), "lots": int(round((t.get("qty") or 0) / 0.001)), "end_word": "settles",
-                            "do": (f"The {stopped[0]} hit its stop; the other leg runs on. " if stopped else "") + "Stops: " + ", ".join(f"{'put' if l['type'] == 'P' else 'call'} at ${l['stop']:,.1f}" for l in t["legs"] if l.get("status") == "OPEN") + ". The rest settles at 17:30"})
+            running.append({"name": PICKS, "legs": picks_legs(t, await safe(op.chain(d0), "option prices")), "to": LINK[PICKS], "since_ts": s, "end_ts": e, "title": f"{t['legs'][0]['k']:,.0f} put + call sold", "pnl": t.get("pnl_now"), "lots": int(round((t.get("qty") or 0) / 0.001)), "end_word": "settles",
+                            "do": ("Both legs were stopped. Nothing is left open" if len(stopped) == 2 else f"The {stopped[0]} hit its stop. Leave the other leg: it has its own stop and settles at 17:30" if stopped else "Buy a leg back when its price reaches its SL price. The rest settles at 17:30")})
         else:
             done.append({"name": PICKS, "since_ts": s, "end_ts": e, "net": t.get("net")})
     sat = await safe(db[sp.COLL].find_one({"_id": sp.week_of(now).isoformat()}), "fly trade")
@@ -288,6 +298,6 @@ _LOCK = asyncio.Lock()
 
 async def board():
     async with _LOCK:
-        if _CACHE["v"] is None or time.monotonic() - _CACHE["at"] > TTL:
+        if _CACHE["v"] is None or time.monotonic() - _CACHE["at"] > (TTL_PICKS if any(r["name"] == PICKS for r in _CACHE["v"]["running"]) else TTL):
             _CACHE.update(v=await _build(), at=time.monotonic())
         return {**_CACHE["v"], "server_ts": round(time.time(), 1)}

@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useFetch } from "@/hooks/useFetch";
 import { n, signedUsd } from "@/lib/fmt";
+import { StopPrices } from "@/components/desk/StopPrices";
 
 // The strategy board (owner, 22 Dec 2026; admin only): the time now, what is running, what comes next and which rule applies in today's market.
 // Server: backend/board.py, from the strategies' own rules and paper trades. It reads only: nothing here places an order.
@@ -74,6 +75,7 @@ function Running({ r, now }) {
       </div>
       <div className="text-[12.5px] text-slate-200">{r.title} <span className="text-slate-400">{r.lots ? `${n(r.lots, 0)} lots a leg` : ""}{r.share < 1 ? ", half size" : ""}</span></div>
       <p className="mt-1 max-w-[72ch] text-[12.5px] leading-snug text-slate-300">{r.do}.</p>
+      {r.legs?.length > 0 && <StopPrices legs={r.legs} className="mt-2" />}
       {r.progress != null && (
         <div className="mt-1.5 flex items-center gap-2 text-[11px] text-slate-400"><span>To the target</span>
           <span className="h-1.5 w-28 overflow-hidden rounded-full bg-line"><span className={`block h-full ${s.bar}`} style={{ width: `${r.progress * 100}%` }} /></span><span className="font-mono">{n(r.progress * 100, 0)}%</span></div>)}
@@ -126,7 +128,9 @@ function Rules({ rows, now }) {
 }
 
 export function StrategyBoard() {
-  const { data: d, error } = useFetch("/board", 20000, { topic: null });
+  const [fast, setFast] = useState(false);                     // every 7 seconds while Option Picks is open, so the prices next to the stops stay fresh
+  const { data: d, error } = useFetch("/board", fast ? 7000 : 20000, { topic: null });
+  useEffect(() => { setFast((d?.running || []).some((r) => r.name === "Option Picks")); }, [d]);
   const now = useServerNow(d?.server_ts);
   const { up, rules } = useMemo(() => {
     const coming = (d?.coming || []);
@@ -177,7 +181,7 @@ export function StrategyBoard() {
           <Rules rows={rules} now={now} />
         </div>
       </div>
-      <p className="mt-3 text-[11.5px] text-slate-500">Paper trades and live Delta prices, updated every 20 seconds. The market type is decided one minute before each entry, so a coming trade can still change. Nothing here places an order.</p>
+      <p className="mt-3 text-[11.5px] text-slate-500">Paper trades and live Delta prices, updated every {fast ? "7" : "20"} seconds. The market type is decided one minute before each entry, so a coming trade can still change. Nothing here places an order.</p>
     </section>
   );
 }
