@@ -1,7 +1,7 @@
 import React from "react";
 import { n } from "@/lib/fmt";
 
-// Market-Type Plan premium sign (owner, 9 Dec 2026). The server works it out (backend/mtplan.py premium_sign): the premium's implied
+// Market Plan premium sign (owner, 9 Dec 2026). The server works it out (backend/mtplan.py premium_sign): the premium's implied
 // volatility to the 17:30 IST expiry, its band in that market, and GREEN or RED. A sign only: the plan still takes every trade.
 const usd = (v, d = 0) => (v == null ? "—" : `${v < 0 ? "−" : ""}$${n(Math.abs(v), d)}`);
 const STYLE = {

@@ -11,7 +11,7 @@ import { qtyFor, satflyAtSize } from "@/lib/sizing";
 
 // Owner, 14 Dec 2026: the admin picks any capital and leverage at the top of the page and every figure (totals, tables, journal) is
 // re-sized from the per-BTC backtest rows. View only; users keep the fixed $4,000 page.
-const SAT_RULE = "Size per leg = capital × leverage ÷ BTC index at entry, rounded down to 0.001 BTC (the backtest's rule; the paper bot uses Delta's margin rule instead). Fixed: the same capital every week.";
+const SAT_RULE = "Size per leg = capital × leverage ÷ BTC index at entry, rounded down to 0.001 BTC (the backtest's rule; the paper bot uses Delta's margin rule instead), half of that when BTC's 30-day volatility at entry is above 55.2%. Fixed: the same capital every week.";
 
 // Saturday Fly, hold to settlement (owner, 30 Nov 2026 as "Saturday SL 2x"; the 2x stop was removed on 18 Dec 2026): the backtest journal at $4,000, fixed size, every entry listed. Read-only: nothing on
 // this page places an order. Users get dates, P&L and capital only (server: viewer.satfly_view); the rule is shown to the admin.
@@ -92,7 +92,7 @@ function Monthly({ rows }) {
 }
 
 const CSV_COLS = [["n", "#"], ["entry_ist", "Entry (IST)"], ["day", "Expiry day"], ["spot", "BTC index at entry"], ["body", "Body strike (sold put + call)"], ["wing_put", "Put wing (bought)"],
-  ["wing_call", "Call wing (bought)"], ["qty", "Size (BTC per leg)"], ["credit_usd", "Credit received ($)"], ["exit", "Exit"], ["exit_ist", "Exit time (IST)"], ["settle", "Settlement price"],
+  ["wing_call", "Call wing (bought)"], ["qty", "Size (BTC per leg)"], ["rv30", "BTC 30-day volatility at entry"], ["share", "Share of the full size"], ["credit_usd", "Credit received ($)"], ["exit", "Exit"], ["exit_ist", "Exit time (IST)"], ["settle", "Settlement price"],
   ["capital_before", "Capital before trade ($)"], ["gross", "Gross P&L ($)"], ["fees", "Fees + GST ($)"], ["net", "Net P&L ($)"], ["result", "Result"], ["cumulative", "Cumulative net profit ($)"],
   ["equity", "Capital after trade ($)"]];
 
@@ -101,7 +101,7 @@ function downloadCsv(rows, cap) {
   const text = [CSV_COLS.map(([, h]) => esc(h)).join(","), ...rows.map((r) => CSV_COLS.map(([k]) => esc(r[k])).join(","))].join("\n");
   const u = URL.createObjectURL(new Blob([text], { type: "text/csv" }));
   const a = document.createElement("a");
-  a.href = u; a.download = `saturday_sl2x_${Math.round(cap)}_fixed_journal.csv`; a.click();
+  a.href = u; a.download = `saturday_fly_${Math.round(cap)}_fixed_journal.csv`; a.click();
   setTimeout(() => URL.revokeObjectURL(u), 2000);
 }
 
@@ -125,7 +125,7 @@ function Journal({ trades, viewer, capital }) {
       <div className="overflow-x-auto scroll-thin">
         <table className="desk-table">
           <thead><tr><th className="num">#</th>{!viewer && <th title="Friday, 21:30 IST">Entry</th>}<th title="Saturday, 17:30 IST">Expiry</th>
-            {!viewer && <><th className="num" title="BTC index at entry">BTC</th><th className="num" title="Strike of the put and call sold">Sold</th><th className="num" title="Strikes of the put and call bought">Wings put / call</th><th className="num" title="BTC per leg">Size</th><th className="num">Credit</th><th>Exit</th></>}
+            {!viewer && <><th className="num" title="BTC index at entry">BTC</th><th className="num" title="Strike of the put and call sold">Sold</th><th className="num" title="Strikes of the put and call bought">Wings put / call</th><th className="num" title="BTC per leg">Size</th><th className="num" title="BTC's 30-day volatility at the entry; above 55.2% the trade is half size">Vol</th><th className="num">Credit</th><th>Exit</th></>}
             <th className="num">Gross</th><th className="num">Fees</th><th className="num">Net</th>{viewer && <th>Result</th>}<th className="num" title="Cumulative net profit">Cumulative</th><th className="num" title="Capital after the trade">Capital</th></tr></thead>
           <tbody>{shown.map((r) => (
             <tr key={r.n} className={r.net <= 0 ? "bg-red-500/[0.06]" : ""}>
@@ -134,7 +134,7 @@ function Journal({ trades, viewer, capital }) {
               <td className="whitespace-nowrap font-mono">{viewer ? dmy(r.day) : r.day.slice(2)}</td>
               {!viewer && <>
                 <td className="num">{n(r.spot, 0)}</td><td className="num">{n(r.body, 0)}</td><td className="num whitespace-nowrap">{n(r.wing_put, 0)} / {n(r.wing_call, 0)}</td>
-                <td className="num">{r.qty.toFixed(3)}</td><td className="num">{usd2(r.credit_usd)}</td>
+                <td className="num whitespace-nowrap">{r.qty.toFixed(3)}{r.share < 1 ? <span className="ml-1 text-[10.5px] text-slate-500">half</span> : null}</td><td className="num" title="At or above 55.2% the trade is half size">{r.rv30 == null ? "—" : pct(r.rv30, 0)}</td><td className="num">{usd2(r.credit_usd)}</td>
                 <td className="whitespace-nowrap text-[12px]">{r.exit === "Stop" ? <span className="text-amber-300">Stop {r.exit_ist.slice(5)}</span> : <span className="text-slate-400">Settled {n(r.settle, 0)}</span>}</td>
               </>}
               <td className={`num ${tone(r.gross)}`}>{signedUsd(r.gross)}</td><td className="num">{signedUsd(-r.fees)}</td>
@@ -155,14 +155,14 @@ export default function SaturdaySL2x() {
   const tab = params.get("tab") === "paper" ? "paper" : "backtest";
   const vs = useViewSize("satfly", d?.capital ? { cap: d.capital, lev: d.leverage } : null);
   // the admin's figures at the chosen size, from the per-BTC rows; users get the server's fixed $4,000 figures unchanged
-  const sized = useMemo(() => (d && !d.viewer && d.trades?.[0]?.net_btc != null && vs.ready ? satflyAtSize(d.trades, (t, bal) => qtyFor(bal ?? vs.size.cap, vs.size.lev, 1, t.spot), vs.size.cap) : null), [d, vs.ready, vs.size.cap, vs.size.lev]);
+  const sized = useMemo(() => (d && !d.viewer && d.trades?.[0]?.net_btc != null && vs.ready ? satflyAtSize(d.trades, (t, bal) => qtyFor((bal ?? vs.size.cap) * (t.share ?? 1), vs.size.lev, 1, t.spot), vs.size.cap) : null), [d, vs.ready, vs.size.cap, vs.size.lev]);
   if (error && !d) return <Empty>Could not load this page: {error}</Empty>;
   if (!d) return <Empty>Loading…</Empty>;
   const viewer = !!d.viewer;
   const s = sized ? sized.stats : d.stats;
   const yearly = sized ? sized.yearly : d.yearly, monthly = sized ? sized.monthly : d.monthly, trades = sized ? sized.rows : d.trades, curve = sized ? sized.curve : d.curve;
   const capital = sized ? vs.size.cap : d.capital;
-  const sizeLabel = sized ? `$${n(vs.size.cap, 0)} × ${n(vs.size.lev, 0)}x · Fixed · same size every trade` : d.size_label;
+  const sizeLabel = sized ? `$${n(vs.size.cap, 0)} × ${n(vs.size.lev, 0)}x · Fixed capital · half size in volatile weeks` : d.size_label;
   // Paper trading sits under this page as an admin-only tab (owner, 5 Dec 2026). Users see the backtest page only, as before.
   const tabs = !viewer && <Tabs testid="sat-tabs" value={tab} onChange={(k) => setParams(k === "paper" ? { tab: "paper" } : {}, { replace: true })} items={[["backtest", "Backtest"], ["paper", "Paper trading"]]} />;
   if (!viewer && tab === "paper") {
@@ -180,7 +180,7 @@ export default function SaturdaySL2x() {
       {!viewer && <ViewSizeBar vs={vs} rule={SAT_RULE} testid="sat-view" />}
       <Totals s={s} viewer={viewer} />
       {curve?.length > 1 && (
-        <Card title="Capital after each trade" sub={`From ${usd0(capital)}, the same size every trade`}>
+        <Card title="Capital after each trade" sub={viewer ? `From ${usd0(capital)}, fixed capital` : `From ${usd0(capital)}, fixed capital, half size in volatile weeks`}>
           <LineChart series={[{ name: "Capital $", color: VIZ.s1, points: curve }]} xFmt={(v) => v} yFmt={(v) => n(v, 0)} unit=" $" height={170} testid="sat-curve" />
         </Card>
       )}

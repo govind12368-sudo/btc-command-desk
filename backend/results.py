@@ -89,7 +89,7 @@ def saturday_rows():
     if not s["trades"]:
         return []
     return [row(satfly.NAME, "/saturday-sl2x", "Delta Exchange India mark prices, official settlement and fee record",
-                f"${satfly.CAPITAL:,.0f} at {satfly.LEVERAGE:g}x, fixed size", o["first_day"], o["last_day"], satfly.CAPITAL, s["trades"], s["wins"], s["losses"],
+                f"${satfly.CAPITAL:,.0f} at {satfly.LEVERAGE:g}x, half size in volatile weeks", o["first_day"], o["last_day"], satfly.CAPITAL, s["trades"], s["wins"], s["losses"],
                 s["gross"], s["fees"], s["net"], s["worst"], s["max_dd"])]
 
 

@@ -13,6 +13,9 @@ Every week it runs the backtested rule on Delta's live data, with the same code 
            rule they opened with (a stop at 2x the credit on every completed 5-minute MARK candle; stored on the trade as "stop").
   expiry   every leg settles at Delta's settlement price of Saturday 17:30 IST.
   fees     Delta's fee of each product (rate x BTC index, capped at a share of the premium) + 18% GST, on entry and on exit or settlement.
+  volatile (owner, 22 Dec 2026: the best tested version) half the lots when BTC's 30-day realised volatility at the entry is above 55.2% (VOL_LINE), full
+           size otherwise. Measured on Delta's BTCUSD hourly closes: the standard deviation of the last 720 hourly returns, per year. When it
+           cannot be read within an hour of the entry the bot takes half size. Trades opened before keep their full size.
   size     lots by Delta's margin rule (lotcalc: capital, capital kept free, leverage; both sold legs need margin, wings are paid in full),
            fixed when the trade opens; changed settings apply from the next Friday.
 
@@ -26,6 +29,8 @@ the bot did not see live (like the first week, 4 Dec 2026, started on 5 Dec) has
 import asyncio
 import logging
 import math
+import statistics
+import time
 import urllib.parse
 from datetime import date, datetime, timedelta, timezone
 
@@ -37,12 +42,13 @@ GST = 0.18
 STOP = None                     # no stop: hold to settlement (owner, 18 Dec 2026). Trades opened before carry stop=2.0 (LEGACY_STOP).
 LEGACY_STOP = 2.0
 WING = 0.05
+VOL_LINE, VOL_SHARE = 0.552, 0.5  # half size when the 30-day realised volatility is above the line (owner, 22 Dec 2026)
 STEP = 300                      # 5-minute candles, as the backtest
 TICK = 60                       # the loop's pace inside the trading window
 COLL, EVENTS, STATE = "satpaper_trades", "satpaper_events", "satpaper_state"
 DEFAULTS = {"enabled": True, "capital": 1000.0, "leverage": 10.0, "keep_free_pct": 10.0}
 FIRST_EXPIRY = date(2026, 12, 5)
-NAME = "Saturday Fly · hold to settlement · paper"
+NAME = "Saturday Fly · paper"
 
 slip_sell = lambda m: max(m - max(0.10, 0.01 * m), 0.0)
 slip_buy = lambda m: m + max(0.10, 0.01 * m)
@@ -149,6 +155,48 @@ def size(settings, spot, legs, fills):
     return o.get("lots") or 0, o
 
 
+# ---------------------------------------------------------------- the size rule: half in a volatile week
+def realised_vol(closes):
+    """Yearly volatility from hourly closes in time order (the backtest's measure: population standard deviation of the log returns x sqrt(8760))."""
+    xs = [c for c in closes if c and c > 0]
+    if len(xs) < 700:
+        return None
+    return statistics.pstdev([math.log(b / a) for a, b in zip(xs, xs[1:])]) * math.sqrt(8760)
+
+
+def share_of(rv):
+    """The share of the usual lots: half above the line, and half when the volatility could not be read (the careful side)."""
+    return VOL_SHARE if rv is None or rv > VOL_LINE else 1.0
+
+
+def lots_with(lots, share):
+    return int(math.floor((lots or 0) * (share if share is not None else 1.0) + 1e-9))
+
+
+async def vol30(t):
+    """BTC's 30-day realised volatility at time t: the 721 hourly BTCUSD closes known by then. None when Delta does not answer with enough of them."""
+    import optpicks as op
+    h = int(t) // 3600 * 3600
+    c = await op.candles("BTCUSD", "1h", h - 721 * 3600, h - 3600)
+    return realised_vol([c[k][3] for k in sorted(c) if h - 721 * 3600 <= k <= h - 3600])
+
+
+_VOL = {"at": 0.0, "v": None}
+
+
+async def vol_now():
+    """Today's reading for the pages, re-read every 10 minutes: the volatility and the size the next Friday would get if it stayed there."""
+    if time.monotonic() - _VOL["at"] > 600 or _VOL["v"] is None:
+        try:
+            rv = await vol30(datetime.now(IST).timestamp())
+            if rv is not None:
+                _VOL.update(at=time.monotonic(), v=round(rv, 4))
+        except Exception as e:
+            log.warning("satpaper volatility: %s", e)
+    rv = _VOL["v"]
+    return {"rv30": rv, "line": VOL_LINE, "share": share_of(rv) if rv is not None else None}
+
+
 # ---------------------------------------------------------------- Delta's public API
 async def _json(path):
     import optpicks as op
@@ -238,8 +286,15 @@ async def step(now=None):
             await db[COLL].replace_one({"_id": key}, doc, upsert=True)
             await event(f"{key}: skipped, the strikes the rule needs were not listed at 21:30", "warn", sat)
             return doc
+        try:
+            rv = await vol30(et)
+        except Exception as e:
+            log.warning("satpaper volatility at entry: %s", e)
+            rv = None
+        if rv is None and now.timestamp() < et + 3600:
+            return doc                                                  # ask again on the next pass; the prices stay those of 21:30
         doc.update(spot=spot, entry_ts=et, legs=[[side, sym, prods[sym]["k"], prods[sym]["type"], prods[sym].get("taker"), prods[sym].get("cap")] for side, sym in legs],
-                   seen_live=now.timestamp() < et + 3 * STEP, created=iso(now_utc()), settings=cfg, stop=STOP)         # the rule the trade opens with stays with it
+                   seen_live=now.timestamp() < et + 3 * STEP, created=iso(now_utc()), settings=cfg, stop=STOP, rv30=rv, share=share_of(rv))         # the rule the trade opens with stays with it
     legs = [(l[0], l[1]) for l in doc["legs"]]
     prods = {l[1]: {"k": l[2], "type": l[3], "taker": l[4], "cap": l[5]} for l in doc["legs"]}
     series = {}
@@ -255,14 +310,17 @@ async def step(now=None):
         return doc
     if "lots" not in doc and r.get("fills"):
         lots, calc = size(doc.get("settings") or cfg, doc["spot"], [(s, sym, prods[sym]["k"]) for s, sym in legs], r["fills"])
-        doc.update(lots=lots, capital_used=calc.get("capital_used"), size_note=None if lots else "the capital does not buy 1 lot")
+        share = doc.get("share", 1.0)
+        full, lots = lots, lots_with(lots, share)
+        doc.update(lots=lots, lots_full=full, capital_used=round((calc.get("capital_used") or 0.0) * (lots / full if full else 0.0), 2), size_note=None if lots else "the capital does not buy 1 lot")
         if doc.get("seen_live"):                         # the price a market order would have got, at the moment the bot saw the entry
             try:
                 doc["market_entry"] = await _market(sat, legs, True)
             except Exception as e:
                 doc["market_entry"] = None
                 log.warning("market quotes at entry: %s", e)
-        await event(f"{key}: paper trade opened, {lots} lots per leg. Sold {prods[legs[0][1]]['k']:,.0f} put and call, bought {prods[legs[2][1]]['k']:,.0f} put and "
+        how = "" if "share" not in doc else (f" ({'half' if share < 1 else 'full'} size: 30-day volatility " + (f"{doc['rv30']:.1%}" if doc.get("rv30") is not None else "could not be read") + f", line {VOL_LINE:.1%})")
+        await event(f"{key}: paper trade opened, {lots} lots per leg{how}. Sold {prods[legs[0][1]]['k']:,.0f} put and call, bought {prods[legs[2][1]]['k']:,.0f} put and "
                     f"{prods[legs[3][1]]['k']:,.0f} call. Credit ${r['credit'] * lots * 0.001:,.2f}" + ("" if doc.get("seen_live") else " (rebuilt from Delta's history: the bot was not running at 21:30)"), "info", sat)
     r = run(sat, et, st, doc["spot"], legs, prods, series, now.timestamp(), settle, doc.get("lots"), stop=stop)
     was = doc.get("status")
@@ -323,7 +381,7 @@ def _view(doc):
            "cost_now_per_btc": _r(r.get("value_now")), "checked_ist": datetime.fromtimestamp(r["t_now"] + STEP, IST).strftime("%a %H:%M") if r.get("t_now") else None,
            "pnl_now": r.get("pnl_now"), "exit": r.get("exit"), "exit_ist": datetime.fromtimestamp(r["exit_ts"], IST).strftime("%a %-d %b %H:%M") if r.get("exit_ts") else None,
            "settle": r.get("settle"), "gross": r.get("gross"), "fees": r.get("fees"), "net": r.get("net"),
-           "keep_free_pct": (doc.get("settings") or {}).get("keep_free_pct")}
+           "keep_free_pct": (doc.get("settings") or {}).get("keep_free_pct"), "share": doc.get("share", 1.0), "rv30": doc.get("rv30"), "lots_full": doc.get("lots_full")}
     out["rule_stop"] = doc["stop"] if "stop" in doc else (LEGACY_STOP if legs else STOP)
     out["rule_label"] = "hold to settlement, no stop" if out["rule_stop"] is None else f"stop at {out['rule_stop']:g}x the credit (the rule this trade opened with)"
     if legs and r.get("credit"):
@@ -378,13 +436,13 @@ async def dashboard():
         cum_m += v.get("market_net") or 0.0
         journal.append({**{k: v[k] for k in ("expiry", "spot", "lots", "credit", "exit", "exit_ist", "settle", "gross", "fees", "net", "seen_live")}, "strikes": [l["strike"] for l in v["legs"]],
                         "market_net": v.get("market_net"), "cumulative": round(cum, 2),
-                        **{k: v.get(k) for k in ("credit_per_btc", "gross_btc", "fees_btc", "net_btc", "need_extra_btc", "market_net_btc", "capital", "leverage", "keep_free_pct")}})
+                        **{k: v.get(k) for k in ("credit_per_btc", "gross_btc", "fees_btc", "net_btc", "need_extra_btc", "market_net_btc", "capital", "leverage", "keep_free_pct", "share", "rv30")}})
     nets = [j["net"] for j in journal if j["net"] is not None]
     entry_next = datetime.fromtimestamp(times(nxt)[0], IST)
     events = [{k: e.get(k) for k in ("at", "text", "level")} async for e in db[EVENTS].find({}).sort("at", -1).limit(30)]
     return {"name": NAME, "paper_only": True, "settings": cfg, "now_ist": now.strftime("%a %-d %b %H:%M"), "current": _view(current) if current and current.get("legs") else
             ({"expiry": current["_id"], "status": current.get("status"), "why": current.get("why")} if current else None),
-            "next_entry": entry_next.strftime("%a %-d %b %Y, 21:30 IST"), "hours_to_next": round((entry_next - now).total_seconds() / 3600, 2),
+            "vol": await vol_now(), "next_entry": entry_next.strftime("%a %-d %b %Y, 21:30 IST"), "hours_to_next": round((entry_next - now).total_seconds() / 3600, 2),
             "summary": {"trades": len(nets), "wins": sum(1 for x in nets if x > 0), "losses": sum(1 for x in nets if x <= 0), "net": round(sum(nets), 2), "best": max(nets) if nets else None,
                         "worst": min(nets) if nets else None, "market_net": round(cum_m, 2), "market_weeks": sum(1 for j in journal if j["market_net"] is not None)},
             "journal": list(reversed(journal)), "events": events,
@@ -392,5 +450,7 @@ async def dashboard():
                       "Paper fills: sold legs at the mark less 1% (at least $0.10), bought legs at the mark plus 1%, as in the backtest.",
                       "No stop (owner, 18 Dec 2026): held to the Saturday 17:30 IST expiry and settled at Delta's settlement price; the wings cap the loss at about (5% of BTC - the credit) per BTC. Trades opened before 18 Dec keep the 2x stop they opened with. Delta's fees with 18% GST on entry and settlement.",
                       "Lots by Delta's margin rule from the capital, capital kept free and leverage, fixed when the trade opens.",
+                      f"HALF SIZE IN VOLATILE WEEKS (owner, 22 Dec 2026): when BTC's 30-day realised volatility at the entry is above {VOL_LINE:.1%} (Delta's BTCUSD hourly closes, per year), half the lots; at {VOL_LINE:.1%} or below, full size. "
+                      "In the backtest 34 of 155 weeks were half size: about the same profit ($17,484 against $16,614 at $4,000 x 10x) with a max drawdown of $1,319 instead of $2,481.",
                       "Market view: the live best bid and ask when the bot saw the entry, to check whether the rule's prices could be traded.",
                       "Paper only: no keys, no orders."]}

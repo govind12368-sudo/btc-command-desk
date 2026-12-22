@@ -1,4 +1,4 @@
-"""Replay the Market-Type Plan from Delta's history with the bot's own code (mtplan.py), per 1 BTC per leg, and write mtplan_history.json.
+"""Replay the Market Plan from Delta's history with the bot's own code (mtplan.py), per 1 BTC per leg, and write mtplan_history.json.
 
 Owner, 14 Dec 2026: the backtest card and journal on the site must come from the bot's code and re-size to any capital and leverage,
 so every trade is stored per 1 BTC per leg (credit, exits, fees, wing cost and value, gross, net) and sized at display time.
@@ -55,7 +55,8 @@ async def replay_slot(day, slot):
         wnotes.append(mp.wing_text(pk, t) if pk and pk["share"] > 0 else "no wing: none listed with a price")
     lp = {s: prods[s] for s, _, _ in legs}
     series = await mp._marks([s for s, _, _ in legs] + [w["sym"] for w in wings], te - 2 * mp.STEP, tc)
-    r = mp.run(day, slot, legs, p1, series, lp, tc + 1, None, wings)
+    settle = next((x["settle"] for x in prods.values() if x.get("settle")), None)
+    r = mp.run(day, slot, legs, p1, series, lp, mp.expiry_ts(day) + 1, None, wings, hold=mp.HOLD, settle=settle)
     if r["status"] != "closed":
         return {**row, "status": "skipped", "why": r.get("why") or r["status"], "spot": p1}
     return {**row, "status": "closed", "spot": p1, "exit": r["exit"], "exit_ist": mp._ist(r["exit_ts"], "%Y-%m-%d %H:%M"),
@@ -63,7 +64,7 @@ async def replay_slot(day, slot):
             "wings": [[w["sym"], w["k"], w["type"], round(w["share"], 4), round(m or 0, 4), round(x or 0, 4), w["cost_pct"], w["cut"]] for w, m, x in zip(wings, r["wing_marks"], r["wing_exit"])],
             "wing_notes": wnotes, "credit": round(r["credit"], 4), "fees_in": round(r["fees_in"], 4), "fees_out": round(r["fees_out"], 4),
             "wing_cost": round(r["wing_cost"], 4), "wing_value": round(r["wing_value"], 4), "gross_btc": round(r["gross_btc"], 4), "costs_btc": round(r["costs_btc"], 4), "net_btc": round(r["net_btc"], 4),
-            "sign": {k: sign.get(k) for k in ("ok", "iv", "band", "color", "premium")} if sign else None, "entry_ts": te, "exit_ts": r["exit_ts"]}
+            "sign": {k: sign.get(k) for k in ("ok", "iv", "band", "color", "premium")} if sign else None, "entry_ts": te, "exit_ts": r["exit_ts"], "take": mp.SLOTS[slot]["take"], "hold": mp.HOLD, "settle": r.get("settle")}
 
 
 async def main(d0, d1, retry=False):
@@ -105,7 +106,7 @@ async def main(d0, d1, retry=False):
             continue
         open_until = r["exit_ts"]
     trades = [r for r in rows if r.get("status") == "closed"]
-    out = {"about": "Market-Type Plan replayed with the site's bot code (mtplan.py: choose, pick_wing, run) on Delta Exchange India 15-minute mark prices. "
+    out = {"about": "Market Plan replayed with the site's bot code (mtplan.py: choose, pick_wing, run) on Delta Exchange India 15-minute mark prices. "
                     "Per 1 BTC per leg: sized at display time from the capital and leverage chosen on the page. Fees with GST, slippage, the insurance wing. Built " + date.today().isoformat() + ".",
            "from": d0.isoformat(), "to": d1.isoformat(), "trades": trades, "days": [r for r in rows if r.get("status") != "closed"]}
     json.dump(out, open(OUT, "w"))

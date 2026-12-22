@@ -118,3 +118,22 @@ def test_view_shows_stop_price_stop_loss_and_per_btc_figures():
     assert abs(v["net_btc"] - (r["gross_btc"] - r["fees_btc"])) < 0.01 and abs(v["net"] - v["net_btc"] * 0.1) < 0.02
     assert abs(v["need_extra_btc"] - (60.6 + 50.5 + 2 * r["entry_fee_btc"])) < 0.01   # wings in full + fees on all four legs, per 1 BTC
     assert v["keep_free_pct"] == 10.0
+
+
+# ---------------------------------------------------------------- half size in a volatile week (owner, 22 Dec 2026)
+def test_half_size_above_the_volatility_line():
+    import math
+    assert (sp.VOL_LINE, sp.VOL_SHARE) == (0.552, 0.5)
+    assert sp.share_of(0.552) == 1.0 and sp.share_of(0.5521) == 0.5 and sp.share_of(0.3) == 1.0 and sp.share_of(None) == 0.5       # unreadable: the careful side
+    assert sp.lots_with(101, 0.5) == 50 and sp.lots_with(101, 1.0) == 101 and sp.lots_with(None, 0.5) == 0
+    up = [100.0 * math.exp(0.01 * (i % 2)) for i in range(721)]                                                                  # +1%, -1%, ... every hour
+    assert abs(sp.realised_vol(up) - 0.01 * math.sqrt(8760)) < 1e-6 and sp.realised_vol(up[:100]) is None
+
+
+def test_view_shows_the_size_rule():
+    r = sp.run(D, ET, ST, 50010.0, LEGS, PRODS, series(), ST + 1, settle=50300.0, lots=50)
+    legs = [[-1, "P-50000", 50000, "P", None, None], [-1, "C-50000", 50000, "C", None, None], [1, "P-47600", 47600, "P", None, None], [1, "C-52400", 52400, "C", None, None]]
+    d = {"expiry": D.isoformat(), "status": "closed", "rule": r, "legs": legs, "lots": 50, "lots_full": 100, "spot": 50010.0, "stop": None, "settings": {"capital": 1000.0, "leverage": 10.0, "keep_free_pct": 10.0}}
+    v = sp._view({**d, "share": 0.5, "rv30": 0.61})
+    assert (v["share"], v["rv30"], v["lots_full"]) == (0.5, 0.61, 100)
+    assert sp._view(d)["share"] == 1.0                                                       # a trade from before the change

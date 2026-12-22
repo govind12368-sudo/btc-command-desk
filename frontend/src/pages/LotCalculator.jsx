@@ -6,6 +6,7 @@ import { Card, PageHead, Note, Empty, Expand } from "@/components/desk/ui";
 import { Field, Input, Select, Btn } from "@/components/desk/forms";
 import { n, signedUsd } from "@/lib/fmt";
 import { PremiumSign } from "@/components/desk/PremiumSign";
+import { useSearchParams } from "react-router-dom";
 
 // Lot Calculator (admin only), rebuilt 4 Dec 2026 from the owner's workbook sheet "Lot calculator".
 // The owner changes capital, capital to keep free, leverage and the premium of each leg; BTC price, strikes and premiums are filled
@@ -20,7 +21,8 @@ const KEEP_PCT = 0.10;                       // the workbook's default: keep 10%
 const POLL_MS = 20000;                       // live prices from Delta while the page is open and in front
 const STORE = "lotcalc.v2";
 const BLANK = { capital: "4000", keep_free: "", leverage: "25", price: "", put: "", call: "", put_wing: "", call_wing: "" };
-const LEGS = { picks: [["put", "ATM put (sell)"], ["call", "ATM call (sell)"]], saturday: [["put", "ATM put (sell)"], ["call", "ATM call (sell)"], ["call_wing", "Call wing +5% (buy)"], ["put_wing", "Put wing −5% (buy)"]], mtplan: [] };   // the Market-Type Plan tab has its own form (MtPlanCalc)
+const LEGS = { picks: [["put", "ATM put (sell)"], ["call", "ATM call (sell)"]], saturday: [["put", "ATM put (sell)"], ["call", "ATM call (sell)"], ["call_wing", "Call wing +5% (buy)"], ["put_wing", "Put wing −5% (buy)"]], mtplan: [] };   // the Market Plan tab has its own form (MtPlanCalc)
+const TABLE = { cheap: "100", medium: "100", high: "100" };   // Option Picks: share of the lots by premium level; 100% every day is the rule
 const TEAL = "#5eead4", RED = "#fca5a5", AMBER = "#fbbf24", GRID = "#273042", INK = "#94a3b8";
 
 const load = () => { try { return JSON.parse(window.localStorage.getItem(STORE) || "{}"); } catch { return {}; } };
@@ -276,11 +278,11 @@ function Scenarios({ res }) {
 }
 
 const MT_SLOTS = [["up", "Up market"], ["range", "Range market"], ["down", "Down market"]];
-const MT_HELP = { up: "10:30 IST: sell the BTC put nearest 2% below, today's expiry; buy it back when it costs 20% of the credit (80% kept), otherwise at 16:45 IST.",
-  range: "12:30 IST (Mon–Fri): sell the BTC put nearest 1% below, today's expiry; buy it back when it costs 20% of the credit (80% kept), otherwise at 16:45 IST.",
-  down: "23:30 IST the evening before: sell the put 4% below and the call 4% above (half the money on each); buy both back when together they cost 20% of the credit (80% kept), otherwise at 16:45 IST." };
+const MT_HELP = { up: "10:30 IST: sell the BTC put nearest 2% below, today's expiry; buy it back when it costs 20% of the credit (80% kept), otherwise do nothing: it settles at 17:30 IST.",
+  range: "12:30 IST (Mon–Fri): sell the BTC put nearest 1% below, today's expiry; buy it back when it costs 20% of the credit (80% kept), otherwise do nothing: it settles at 17:30 IST.",
+  down: "23:30 IST the evening before: sell the put 4% below and the call 4% above (half the money on each); buy both back when together they cost 20% of the credit (80% kept), otherwise do nothing: it settles at 17:30 IST." };
 
-/** The plan's open paper trade: live prices, result now, and the predicted result at the 16:45 buy-back for each BTC price. */
+/** The plan's open paper trade: live prices, result now, and the predicted result at the 17:30 settlement for each BTC price (a trade from before 22 Dec 2026: at its 16:45 buy-back). */
 function MtOpenTrade() {
   const { data: t, error, reload } = useFetch("/mtplan/open", 20000, { topic: null });
   if (error && !t) return <Card><Empty>Could not load the open trade: {error}</Empty></Card>;
@@ -289,11 +291,11 @@ function MtOpenTrade() {
     const l = t.last;
     return (
       <Card title="My open trade" testid="mt-open-none" right={<Btn tone="ghost" onClick={reload}>Refresh</Btn>}>
-        <Empty>No Market-Type Plan trade is open right now.</Empty>
+        <Empty>No Market Plan trade is open right now.</Empty>
         {l && <p className="mt-2 text-center text-[12.5px] text-slate-400">Last trade: {l.label} · expiry {l.expiry} · {l.exit}, {l.exit_ist} · net <span className={`font-mono ${tone(l.net)}`}>{signedUsd(l.net)}</span></p>}
       </Card>);
   }
-  const h = t.hours_left;
+  const h = t.hours_left, end = t.exit_word || "17:30 settlement", at = t.hold === false ? "16:45" : "17:30";
   return (
     <div className="space-y-3" data-testid="mt-open">
       <div className="rounded-lg border-2 border-amber-400/60 bg-amber-500/5 px-4 py-3">
@@ -301,7 +303,7 @@ function MtOpenTrade() {
           <div className="font-mono text-[13px] font-bold text-amber-300">OPEN TRADE (paper) · {t.label} · entered {t.entry_ist} IST</div>
           <Btn tone="ghost" onClick={reload}>Refresh</Btn>
         </div>
-        <div className="mt-1 text-[11.5px] text-slate-400">{t.market} market ({pct(t.chg30)} over 30 days) · expiry {t.expiry_label} · buy back {t.close_ist} IST{h > 0 ? ` (in ${h >= 1 ? `${Math.floor(h)} h ${Math.round((h % 1) * 60)} min` : `${Math.round(h * 60)} min`})` : ""} · BTC now ${n(t.price, 0)}</div>
+        <div className="mt-1 text-[11.5px] text-slate-400">{t.market} market ({pct(t.chg30)} over 30 days) · expiry {t.expiry_label} · {t.hold === false ? "buy back" : "settles"} {t.close_ist} IST{h > 0 ? ` (in ${h >= 1 ? `${Math.floor(h)} h ${Math.round((h % 1) * 60)} min` : `${Math.round(h * 60)} min`})` : ""} · BTC now ${n(t.price, 0)}</div>
         <div className="mt-2 overflow-x-auto scroll-thin"><table className="desk-table">
           <thead><tr><th>Order</th><th>Expiry</th><th className="num">Strike</th><th className="num">Sold / bought at</th><th className="num">Price now (mark)</th><th className="num">Bid / ask now</th><th className="num">Lots</th><th className="num">Leg P&L now</th></tr></thead>
           <tbody>{t.legs.map((l) => (
@@ -310,7 +312,7 @@ function MtOpenTrade() {
               <td className="num">{usd(l.sold_at)}</td><td className="num">{usd(l.mark_now)}</td><td className="num">{l.bid_now == null ? "—" : `${usd(l.bid_now)} / ${usd(l.ask_now)}`}</td>
               <td className="num">{n(l.lots, 0)}</td><td className={`num font-semibold ${tone(l.pnl_now)}`}>{signedUsd(l.pnl_now)}</td></tr>))}</tbody>
         </table></div>
-        {t.wing_text ? <p className="mt-2 text-[12px] text-teal-200">Insurance wing: {t.wing_text}{t.wing_cost_usd != null ? ` · paid ${usd(t.wing_cost_usd)}` : ""}. Sell it at 16:45 with the sold legs.</p> : null}
+        {t.wing_text ? <p className="mt-2 text-[12px] text-teal-200">Insurance wing: {t.wing_text}{t.wing_cost_usd != null ? ` · paid ${usd(t.wing_cost_usd)}` : ""}. {t.hold === false ? "Sell it at 16:45 with the sold legs." : "Sell it when the target is hit; otherwise it settles at 17:30 with the sold legs."}</p> : null}
       </div>
       <div className="grid gap-2 lg:grid-cols-2" data-testid="mt-open-signs">
         <PremiumSign s={t.sign_entry} label="At entry (fixed)" />
@@ -321,18 +323,18 @@ function MtOpenTrade() {
         <Tile testid="mt-open-now" label="Result now (marks)" value={signedUsd(t.pnl_marks)} sub="if bought back at the mark now, after all fees" cls={tone(t.pnl_marks)} />
         <Tile label="Result now (market)" value={t.pnl_market == null ? "—" : signedUsd(t.pnl_market)} sub="if bought back at the best ask now" cls={tone(t.pnl_market)} />
         <Tile label="If the target is hit" value={signedUsd(t.target_pnl)} sub={t.take_at_per_btc != null ? `legs cost $${n(t.take_at_per_btc, 1)} per BTC · now $${n(t.cost_now_per_btc, 1)}` : "options worth $0"} cls="text-teal-300" />
-        <Tile label="If BTC stays here till 16:45" value={signedUsd(t.now.pnl)} sub={`${pct(t.now.pct, 2)} of $${n(t.capital, 0)}`} cls={tone(t.now.pnl)} />
-        <Tile label="Most it can make" value={signedUsd(t.max_profit)} sub="both legs worth $0 at 16:45" cls="text-teal-300" />
+        <Tile label={`If BTC stays here till ${at}`} value={signedUsd(t.now.pnl)} sub={`${pct(t.now.pct, 2)} of $${n(t.capital, 0)}`} cls={tone(t.now.pnl)} />
+        <Tile label="Most it can make" value={signedUsd(t.max_profit)} sub={`options worth $0 at ${at}`} cls="text-teal-300" />
       </div>
-      <Card title="Predicted result at the 16:45 buy-back, by BTC price" sub="Move the pointer over the chart"><Payoff res={t} /></Card>
+      <Card title={`Predicted result at the ${end}, by BTC price`} sub="Move the pointer over the chart"><Payoff res={t} /></Card>
       <TimeChart title="Premiums and result over time (predicted)" req={{ strategy: "mtplan", price: t.price, capital: t.capital, leverage: 10, expiry: t.expiry, exit_ts: t.close_ts, qty: t.qty, take: t.take_at_per_btc != null && t.credit_per_btc ? 1 - t.take_at_per_btc / t.credit_per_btc : 0, stop_mult: 0, credit: t.credit_per_btc,
         legs: t.legs.map((l) => ({ key: `${l.side === "BUY" ? "wing_" : ""}${l.type.toLowerCase()}`, type: l.type[0], strike: l.strike, qty_sign: l.side === "BUY" ? (l.share || 1) : -1, mark: l.mark_now, entry: l.sold_at })) }} />
-      <Note tone="slate">Target: {t.target_text}. Stop: {t.stop_text}. The chart uses the options' value at expiry for each BTC price (45 minutes before expiry they are close to it); before 16:45 the result also moves with time and volatility.</Note>
+      <Note tone="slate">Target: {t.target_text}. Stop: {t.stop_text}. The chart uses the options' value at expiry for each BTC price; before that the result also moves with time and volatility.</Note>
     </div>
   );
 }
 
-/** Market-Type Plan: size, largest profit and loss, the loss if BTC moves, and the same trade with a bought wing. Server does the arithmetic. */
+/** Market Plan: size, largest profit and loss, the loss if BTC moves, and the same trade with a bought wing. Server does the arithmetic. */
 function MtPlanCalc({ v, setV, levs }) {
   const [live, setLive] = useState(true);
   const [q, setQ] = useState(null);
@@ -382,7 +384,7 @@ function MtPlanCalc({ v, setV, levs }) {
     <div className="space-y-3"><Seg testid="mt-view" value="calc" onChange={(k) => setV((s) => ({ ...s, view: k }))} options={[["calc", "Calculator"], ["open", "My open trade"]]} />
     <div className="grid gap-3 xl:grid-cols-[330px_minmax(0,1fr)]" data-testid="calc-mtplan">
       <div className="space-y-3">
-        <Card title="Market-Type Plan" testid="mt-inputs" sub="pick today's market type">
+        <Card title="Market Plan" testid="mt-inputs" sub="pick today's market type">
           <Seg testid="mt-slot" value={v.slot} onChange={(k) => setV((s) => ({ ...s, slot: k }))} options={MT_SLOTS} />
           <p className="mt-2 text-[11.5px] leading-snug text-slate-400">{MT_HELP[v.slot]}</p>
           <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2.5">
@@ -429,13 +431,13 @@ function MtPlanCalc({ v, setV, levs }) {
             <div className="grid grid-cols-2 gap-2 md:grid-cols-3 2xl:grid-cols-6" data-testid="mt-summary">
               <Tile label="Size per leg" value={`${res.btc.toFixed(3)} BTC`} sub={`${n(res.lots, 0)} lots on ${res.legs.length} leg${res.legs.length > 1 ? "s" : ""}`} cls="text-amber-300" />
               <Tile label={res.hedged ? "Net credit (after wings)" : "Credit received"} value={usd(res.credit)} sub={`${pct(res.credit / res.capital, 2)} of the capital`} cls="text-teal-300" />
-              <Tile testid="mt-max-profit" label="Maximum profit" value={signedUsd(res.max_profit)} sub={`${pct(res.max_profit / res.capital)} · options ≈ $0 at 16:45`} cls="text-teal-300" />
+              <Tile testid="mt-max-profit" label="Maximum profit" value={signedUsd(res.max_profit)} sub={`${pct(res.max_profit / res.capital)} · options settle at $0`} cls="text-teal-300" />
               <Tile testid="mt-max-loss" label={res.max_loss_capped ? "Maximum loss (capped by the wing)" : "Maximum loss (no wing)"} value={signedUsd(res.max_loss)} cls="text-red-300"
                 sub={res.max_loss_capped ? `${pct(res.max_loss / res.capital)} of the capital` : "no floor: BTC to $0 · add a wing"} />
-              <Tile label={down ? "Loss if BTC moves 10%" : "Loss if BTC falls 10%"} value={bigMove ? signedUsd(bigMove.pnl) : "—"} sub={bigMove ? `${pct(bigMove.pnl / res.capital)} of the capital · by 16:45` : ""} cls={bigMove && bigMove.pnl < 0 ? "text-red-300" : "text-slate-50"} />
-              <Tile label="Worst day in the backtest" value={sc("bt_worst") ? signedUsd(sc("bt_worst").pnl) : "—"} sub="Delta India 2024-26, no wing, this size" cls="text-red-300" />
+              <Tile label={down ? "Loss if BTC moves 10%" : "Loss if BTC falls 10%"} value={bigMove ? signedUsd(bigMove.pnl) : "—"} sub={bigMove ? `${pct(bigMove.pnl / res.capital)} of the capital · by 17:30` : ""} cls={bigMove && bigMove.pnl < 0 ? "text-red-300" : "text-slate-50"} />
+              <Tile label="Worst day in the backtest" value={sc("bt_worst") ? signedUsd(sc("bt_worst").pnl) : "—"} sub="Delta India 2024-26, with the wing, this size" cls="text-red-300" />
             </div>
-            <Card title="Profit or loss by where BTC is at the 16:45 buy-back" sub="Move the pointer over the chart"><Payoff res={res} /></Card>
+            <Card title="Profit or loss by where BTC settles at 17:30" sub="Move the pointer over the chart"><Payoff res={res} /></Card>
             {q?.ok && nearLive && <TimeChart title="Premiums and result over time (predicted, from the live marks)" req={{ strategy: "mtplan", price: num(v.price), capital: num(v.capital), leverage: num(v.leverage), expiry: q.expiry, exit_ts: q.close_ts, qty: res.btc,
               take: 0.8, stop_mult: 0, legs: res.legs.map((l) => ({ key: l.key, type: l.label.includes("put") ? "P" : "C", strike: l.strike, qty_sign: l.side === "SELL" ? -1 : 1, mark: l.premium, entry: l.premium })) }} />}
             <Card title="The legs" pad={false} sub={`${res.leverage}x · Delta blocks $${n(res.margin_per_btc, 0)} per 1 BTC sold${res.hedged ? " · wings paid in full" : ""}`}><LegsTable res={res} /></Card>
@@ -448,7 +450,7 @@ function MtPlanCalc({ v, setV, levs }) {
             <Expand label="How it is calculated">
               <ul className="list-disc space-y-1 pl-5 text-[12px] leading-relaxed text-slate-400">
                 <li>Lots by Delta's margin rule: each sold leg needs BTC price ÷ leverage per 1 BTC plus the fee to open and close; a bought wing is paid in full. The down-market strangle splits the money over its two sold legs.</li>
-                <li>Maximum profit: the credit less fees, when the sold options are worth about $0 at the 16:45 IST buy-back. Losses use the options' value at expiry for where BTC is at 16:45 (45 minutes before expiry they are close to it).</li>
+                <li>Maximum profit: the credit less fees, when the sold options settle at $0. Losses use what the options pay out for where BTC settles at 17:30 IST. If the 80% target is hit earlier, the trade closes there.</li>
                 <li>{res.sl_note}</li>
                 <li>Fees: {pct(res.fee_rate, 2)} of position value per side, capped at {pct(res.fee_cap)} of the premium, plus {pct(res.gst, 0)} GST.</li>
               </ul>
@@ -537,13 +539,50 @@ function OpenTrade({ t, onSaved }) {
   );
 }
 
+const LEVEL_CLS = { Cheap: "text-slate-200", Medium: "text-sky-300", High: "text-teal-300" };
+
+/** Option Picks: how today's premium compares with the 735 days of the backtest, and the owner's own size for each level. */
+function PremiumLevels({ pr, skip, putMin, early, table, setTable, reset }) {
+  const changed = Object.entries(TABLE).some(([k, v]) => String(table[k]) !== v);
+  return (
+    <Card title="Premium level and size" testid="calc-levels">
+      {pr ? (
+        <>
+          <table className="w-full text-[12px]"><thead><tr className="text-left text-[11px] text-slate-500"><th className="font-normal">$ per BTC</th><th className="text-right font-normal">Now</th><th className="text-right font-normal">Cheap to</th><th className="text-right font-normal">High from</th></tr></thead>
+            <tbody>{[["put", "Put"], ["call", "Call"], ["total", "Put + call"]].map(([k, l]) => (
+              <tr key={k} className={`border-t border-line/60 ${k === "total" ? "font-semibold" : ""}`}><td className="py-1 text-slate-300">{l} <span className={LEVEL_CLS[pr[k].level]}>{pr[k].level.toLowerCase()}</span></td>
+                <td className="py-1 text-right font-mono text-slate-100">{n(pr[k].value, 1)}</td><td className="py-1 text-right font-mono text-slate-400">{n(pr[k].cheap_below, 0)}</td><td className="py-1 text-right font-mono text-slate-400">{n(pr[k].high_above, 0)}</td></tr>))}</tbody></table>
+          {early && <p className="mt-1.5 text-[11px] leading-snug text-amber-200/80">Before 17:10 the premium still holds more time value, so it reads higher than it will at the entry.</p>}
+          {skip && <p className="mt-1.5 text-[12px] font-semibold text-red-300">The put is under ${n(putMin, 0)}: the rule skips this day.</p>}
+          <p className="mt-1.5 text-[11.5px] leading-snug text-slate-400">On {pr.level.toLowerCase()} days the backtest won {pct(pr.bt.win, 0)}, averaged {signedUsd(pr.bt.avg)} a trade, and hit a stop on {pct(pr.bt.stopped, 0)} of days (at {pr.bt.size}).</p>
+        </>) : <p className="text-[12px] text-slate-500">Waiting for the premiums.</p>}
+      <div className="mt-2.5 grid grid-cols-3 gap-2">{[["cheap", "Cheap"], ["medium", "Medium"], ["high", "High"]].map(([k, l]) => (
+        <Field key={k} label={`${l} (%)`}><NumIn data-testid={`calc-size-${k}`} max="100" value={table[k]} onChange={(e) => setTable(k, e.target.value)} /></Field>))}</div>
+      <p className="mt-1.5 text-[11px] leading-snug text-slate-500">Share of the lots to use at each level, always the same on both legs. 100 everywhere is the tested rule and earned the most; a lower number on cheap days only trades less.{changed ? <> <button type="button" className="text-amber-400" onClick={reset}>Back to 100</button></> : null}</p>
+    </Card>
+  );
+}
+
+/** Saturday Fly: half the lots in a volatile week. "By the rule" uses the same reading as the paper bot. */
+function VolSize({ vol, mode, share, setMode }) {
+  return (
+    <Card title="Size this week" sub="half in a volatile week" testid="calc-vol">
+      <Seg testid="calc-vol-mode" value={mode} onChange={setMode} options={[["auto", "By the rule"], ["full", "Full"], ["half", "Half"]]} />
+      <p className="mt-2 text-[12px] leading-snug text-slate-300">{vol?.rv30 != null ? <>BTC's 30-day volatility is <b className={vol.share < 1 ? "text-amber-300" : "text-teal-300"}>{pct(vol.rv30)}</b>, {vol.share < 1 ? "above" : "under"} the {pct(vol.line)} line: the rule says <b>{vol.share < 1 ? "half" : "full"} size</b>.</> : "Reading BTC's 30-day volatility. Until it is there the calculator uses half size, as the bot would."}</p>
+      {mode !== "auto" && vol?.share != null && share !== vol.share && <p className="mt-1.5 text-[11.5px] text-amber-200">You chose {share < 1 ? "half" : "full"} size by hand; the rule says {vol.share < 1 ? "half" : "full"}.</p>}
+    </Card>
+  );
+}
+
 export default function LotCalculator() {
   const { data: meta } = useFetch("/lot-calculator");
   const saved = useRef(load()).current;
-  const [strategy, setStrategy] = useState(saved.strategy === "saturday" || saved.strategy === "mtplan" ? saved.strategy : "picks");
+  const [params] = useSearchParams();
+  const asked = ["picks", "saturday", "mtplan"].includes(params.get("s")) ? params.get("s") : null, askedSlot = ["up", "range", "down"].includes(params.get("slot")) ? params.get("slot") : null;   // a link from the dashboard's board
+  const [strategy, setStrategy] = useState(asked || (saved.strategy === "saturday" || saved.strategy === "mtplan" ? saved.strategy : "picks"));
   const [open, setOpen] = useState(null);                 // the owner's open trade, while one is on (temporary)
   const calcKey = strategy === "open" ? "saturday" : strategy;
-  const [forms, setForms] = useState(() => ({ picks: { ...BLANK, ...saved.picks }, saturday: { ...BLANK, ...saved.saturday }, mtplan: { ...BLANK, leverage: "10", keep_free: "0", slot: "up", wing: true, wing_pct: "rule", ...saved.mtplan, ...(saved.mtplan?.wing_rule_v1 ? {} : { wing: true, wing_pct: "rule" }), wing_rule_v1: true } }));
+  const [forms, setForms] = useState(() => ({ picks: { ...BLANK, table: TABLE, ...saved.picks }, saturday: { ...BLANK, size_mode: "auto", ...saved.saturday }, mtplan: { ...BLANK, leverage: "10", keep_free: "0", slot: "up", wing: true, wing_pct: "rule", ...saved.mtplan, ...(saved.mtplan?.wing_rule_v1 ? {} : { wing: true, wing_pct: "rule" }), wing_rule_v1: true, ...(asked === "mtplan" && askedSlot ? { slot: askedSlot } : {}) } }));
   const [live, setLive] = useState(true);
   const [quote, setQuote] = useState({});                 // the last answer from Delta, per strategy
   const [res, setRes] = useState(null);
@@ -559,8 +598,8 @@ export default function LotCalculator() {
   // remember only the owner's own choices; prices always come fresh
   useEffect(() => {
     const own = (x) => ({ capital: x.capital, keep_free: x.keep_free, leverage: x.leverage });
-    save({ strategy: calcKey, picks: own(forms.picks), saturday: own(forms.saturday), mtplan: { ...own(forms.mtplan), slot: forms.mtplan.slot, wing: forms.mtplan.wing, wing_pct: forms.mtplan.wing_pct, wing_rule_v1: true } });
-  }, [strategy, forms]);
+    save({ strategy: calcKey, picks: { ...own(forms.picks), table: forms.picks.table }, saturday: { ...own(forms.saturday), size_mode: forms.saturday.size_mode }, mtplan: { ...own(forms.mtplan), slot: forms.mtplan.slot, wing: forms.mtplan.wing, wing_pct: forms.mtplan.wing_pct, wing_rule_v1: true } });
+  }, [calcKey, forms]);
 
   // the open trade: asked once on arrival (it opens on that tab), then refreshed while that tab is in front
   const openFirst = useRef(true);
@@ -571,7 +610,7 @@ export default function LotCalculator() {
         const r = (await api.get("/lot-calculator/open-trade")).data;
         if (dead) return;
         setOpen(r);
-        if (openFirst.current && r.active) setStrategy("open");
+        if (openFirst.current && r.active && !asked) setStrategy("open");
         if (!r.active) setStrategy((x) => (x === "open" ? "saturday" : x));
         openFirst.current = false;
       } catch { /* the regular calculator still works */ }
@@ -579,7 +618,7 @@ export default function LotCalculator() {
     get();
     const t = setInterval(() => { if (strategy === "open" && document.visibilityState === "visible") get(); }, POLL_MS);
     return () => { dead = true; clearInterval(t); };
-  }, [strategy]);
+  }, [strategy]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // live BTC price, strikes and premiums from Delta
   const liveSeq = useRef(0);
@@ -601,19 +640,24 @@ export default function LotCalculator() {
     return () => { clearInterval(t); liveSeq.current += 1; };
   }, [live, strategy]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // the size rules: Option Picks by its premium level (the owner's table), Saturday half in a volatile week (the bot's own reading)
+  const vol = quote.saturday?.vol;
+  const satShare = f.size_mode === "half" ? 0.5 : f.size_mode === "full" ? 1 : vol?.share ?? 0.5;       // not read yet: the careful side, as the bot
+  const sizeBody = calcKey === "picks" ? { size_table: Object.fromEntries(Object.entries(f.table || TABLE).map(([k, v]) => [k, num(v) ?? 100])) } : calcKey === "saturday" ? { size_share: satShare } : {};
+  const sizeKey = JSON.stringify(sizeBody);
   // the arithmetic is the server's (one tested implementation); typing is debounced
   const calcSeq = useRef(0);
   useEffect(() => {
     if (strategy === "open" || strategy === "mtplan") return undefined;
     const id = ++calcSeq.current;
-    const body = { strategy, capital: num(f.capital), keep_free: keep, leverage: num(f.leverage), price: num(f.price), put: num(f.put), call: num(f.call), put_wing: num(f.put_wing), call_wing: num(f.call_wing),
+    const body = { strategy, capital: num(f.capital), keep_free: keep, leverage: num(f.leverage), price: num(f.price), put: num(f.put), call: num(f.call), put_wing: num(f.put_wing), call_wing: num(f.call_wing), ...sizeBody,
       ...(nearLive ? { strike: q.strike, put_wing_strike: q.put_wing_strike, call_wing_strike: q.call_wing_strike } : {}), ...(live && q?.ok ? { put_bid: q.put_bid, call_bid: q.call_bid } : {}) };
     const t = setTimeout(async () => {
       try { const r = (await api.post("/lot-calculator/calc", body)).data; if (id === calcSeq.current) { setRes(r); setErr(null); } }
       catch (e) { if (id === calcSeq.current) setErr(errText(e)); }
     }, 180);
     return () => clearTimeout(t);
-  }, [strategy, f, keep, live, q, nearLive]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [strategy, f, keep, live, q, nearLive, sizeKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const sat = calcKey === "saturday";
   const levs = (meta?.leverages || [1, 2, 3, 5, 10, 15, 20, 25]).map((x) => ({ value: String(x), label: `${x}x` }));
@@ -623,7 +667,7 @@ export default function LotCalculator() {
   return (
     <div className="space-y-3" data-testid="lot-calculator">
       <PageHead title="Lot Calculator" sub="Lots, capital, SL and target for one trade, by Delta's margin rule. It only calculates: no order is placed."
-        right={<Seg testid="calc-strategy" value={strategy} onChange={setStrategy} options={[...(open?.active ? [["open", "My open trade"]] : []), ["picks", "Option Picks"], ["saturday", "Saturday Fly"], ["mtplan", "Market-Type Plan"]]} />} />
+        right={<Seg testid="calc-strategy" value={strategy} onChange={setStrategy} options={[...(open?.active ? [["open", "My open trade"]] : []), ["picks", "Option Picks"], ["saturday", "Saturday Fly"], ["mtplan", "Market Plan"]]} />} />
       {strategy === "open" && open?.active && <OpenTrade t={open} onSaved={setOpen} />}
       {strategy === "mtplan" && <MtPlanCalc v={forms.mtplan} setV={(fn) => setForms((s) => ({ ...s, mtplan: fn(s.mtplan) }))} levs={levs} />}
       <div className={`grid gap-3 xl:grid-cols-[330px_minmax(0,1fr)] ${strategy === "open" || strategy === "mtplan" ? "hidden" : ""}`}>
@@ -658,6 +702,9 @@ export default function LotCalculator() {
             {live && q && !q.ok && q.note && <Note tone="amber" className="mt-2">{q.note}</Note>}
             {live && q?.ok && q.hours_to_entry >= 1 && <p className="mt-2 text-[11px] leading-snug text-amber-200/80" data-testid="calc-early">Premiums now are higher than they will be at the entry time. Check again then.</p>}
           </Card>
+          {calcKey === "picks" && <PremiumLevels pr={res?.strategy === "picks" ? res.premium : null} skip={res?.strategy === "picks" && res.skip} putMin={res?.put_min} early={live && q?.ok && q.hours_to_entry > 0.25} table={f.table || TABLE}
+            setTable={(k, v) => setForms((s) => ({ ...s, picks: { ...s.picks, table: { ...(s.picks.table || TABLE), [k]: v } } }))} reset={() => setForms((s) => ({ ...s, picks: { ...s.picks, table: TABLE } }))} />}
+          {calcKey === "saturday" && <VolSize vol={vol} mode={f.size_mode || "auto"} share={satShare} setMode={(m) => setForms((s) => ({ ...s, saturday: { ...s.saturday, size_mode: m } }))} />}
         </div>
         {/* ---------------- right: the answer */}
         <div className="min-w-0 space-y-3">
@@ -668,7 +715,7 @@ export default function LotCalculator() {
           ) : (
             <>
               <div className="grid grid-cols-2 gap-2 md:grid-cols-3 2xl:grid-cols-6" data-testid="calc-summary">
-                <Tile testid="calc-lots" label="Lots per leg" value={n(res.lots, 0)} sub={`${res.btc.toFixed(3)} BTC on each of ${res.legs.length} legs`} cls="text-amber-300" />
+                <Tile testid="calc-lots" label="Lots per leg" value={n(res.lots, 0)} sub={res.size_share < 1 ? `${n(res.size_share * 100, 0)}% of ${n(res.lots_full, 0)} · ${res.btc.toFixed(3)} BTC a leg` : `${res.btc.toFixed(3)} BTC on each of ${res.legs.length} legs`} cls="text-amber-300" />
                 <Tile label="Capital used" value={usd(res.capital_used)} sub={`${usd(res.capital_left)} left free`} />
                 <Tile label={sat ? "Net credit" : "Premium received"} value={usd(res.credit)} sub={`${pct(res.credit / res.capital, 2)} of the capital`} cls="text-teal-300" />
                 {sat

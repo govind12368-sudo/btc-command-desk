@@ -14,7 +14,7 @@ import { qtyFor, sizeRows } from "@/lib/sizing";
 const whenIst = (s) => (!s ? "" : /^\d{4}-/.test(s) ? s.slice(5) : s.replace(/^[A-Za-z]{3} /, ""));
 const timeIst = (s) => (!s ? "" : s.split(" ").pop());
 
-// Market-Type Plan (owner, 8-9 Dec 2026): one simple order ticket (signal 5 minutes before, final strikes 1 minute before), paper trading,
+// Market Plan (owner, 8-9 Dec 2026): one simple order ticket (signal 5 minutes before, final strikes 1 minute before), paper trading,
 // the insurance wing. Admin only, paper only:
 // the server holds no keys and places no orders (backend/mtplan.py, the backtest's own rule code).
 const usd = (v, d = 2) => (v == null ? "—" : `${v < 0 ? "−" : ""}$${n(Math.abs(v), d)}`);
@@ -94,14 +94,14 @@ function Ticket({ tk, cap, lev }) {
     <div className={`rounded-lg border-2 px-4 py-3 ${tone_}`} data-testid="mp-ticket">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <div className={`text-[15px] font-bold ${open ? "text-amber-300" : sig ? "text-teal-300" : "text-slate-100"}`}>{title}</div>
-        <div className="font-mono text-[20px] font-bold text-slate-50">{clock(left)} <span className="text-[11.5px] font-normal text-slate-400">{open ? `to the ${tk.close_ist} buy-back` : "to the entry"}</span></div>
+        <div className="font-mono text-[20px] font-bold text-slate-50">{clock(left)} <span className="text-[11.5px] font-normal text-slate-400">{open ? (tk.settling ? "waiting for Delta's settlement price" : tk.hold ? `to the ${tk.close_ist} settlement` : `to the ${tk.close_ist} buy-back`) : "to the entry"}</span></div>
       </div>
       <div className="mt-1 text-[12.5px] text-slate-400">
         {tk.label} · expiry {tk.expiry_label} · BTC now <b className="font-mono text-slate-100">${n(tk.btc, 0)}</b> · market now <b className={MKT[tk.market_now]}>{tk.market_now || "—"}</b> ({pct(tk.chg30)} in 30 days)
       </div>
       {!open && (
         <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11.5px]">
-          {[[`${tk.signal_ist} signal`, sig && !tk.final], [`${tk.final_ist} final strikes`, sig && tk.final], [`${tk.entry_ist.split(" ").pop()} place orders`, false], ["buy back by 16:45", false]].map(([t, on], i) => (
+          {[[`${tk.signal_ist} signal`, sig && !tk.final], [`${tk.final_ist} final strikes`, sig && tk.final], [`${tk.entry_ist.split(" ").pop()} place orders`, false], ["target 80%, checked to 16:45", false], ["else it settles 17:30", false]].map(([t, on], i) => (
             <React.Fragment key={t}>{i > 0 && <span className="text-slate-600">→</span>}<span className={`rounded-sm border px-1.5 py-0.5 ${on ? "border-teal-400/60 bg-teal-500/15 text-teal-200" : "border-line2 text-slate-400"}`}>{t}</span></React.Fragment>))}
         </div>)}
       {lines.length > 0 && (
@@ -215,7 +215,7 @@ function PaperTab({ d, P, openRows, openPnl, cap, lev, botSize }) {
                   <td className="num text-slate-500">—</td><td className="num text-slate-500">—</td>
                   <td className={`num font-semibold ${tone(o.my_pnl)}`}>{o.my_pnl == null ? "open" : signedUsd(o.my_pnl)}<span className="ml-1 text-[10px] font-normal text-slate-500">now</span></td>
                   <td className="num">{usd(cap + P.net + (o.my_pnl || 0), 0)}</td>
-                  <td><div className="whitespace-nowrap text-[11.5px] text-sky-200">{o.take_at_per_btc != null ? `target ${usd(o.take_at_per_btc, 1)}/BTC · now ${usd(o.cost_now_per_btc, 1)}` : "buy back 16:45"}</div>{o.sign?.ok ? <SignPill s={o.sign} /> : null}</td>
+                  <td><div className="whitespace-nowrap text-[11.5px] text-sky-200">{o.take_at_per_btc != null ? `target ${usd(o.take_at_per_btc, 1)}/BTC · now ${usd(o.cost_now_per_btc, 1)}` : o.hold ? "settles 17:30" : "buy back 16:45"}</div>{o.sign?.ok ? <SignPill s={o.sign} /> : null}</td>
                 </tr>))}
               {closed.map((j) => { const r = atSize.get(j.id) || {}; return (
                 <tr key={j.id}>
@@ -341,7 +341,7 @@ export default function MarketPlan() {
   return (
     <div className="space-y-3" data-testid="market-plan">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div><h1 className="text-[20px] font-bold text-slate-50">Market-Type Plan</h1><div className="text-[12px] text-slate-400">paper trading · one trade a day by market type · the insurance wing · no real orders are placed</div></div>
+        <div><h1 className="text-[20px] font-bold text-slate-50">Market Plan</h1><div className="text-[12px] text-slate-400">paper trading · one trade a day by market type · the insurance wing · no real orders are placed</div></div>
         <div className="flex items-center gap-2">
           <span className={`rounded-md border border-line2 px-2.5 py-1 text-[12.5px] ${MKT[m?.market] || "text-slate-300"}`} data-testid="mp-market">Market now: <b>{m?.market || "—"}</b> · BTC {pct(m?.chg30)} in 30 days · ${n(m?.btc, 0)}</span>
           <Btn tone="ghost" onClick={reload}>Refresh</Btn>

@@ -51,7 +51,7 @@ async def _option_picks(admin):
 
 
 async def _saturday(admin, name):
-    card = {"key": "saturday", "name": name, "to": "/saturday-sl2x", "kind": "options", "when": "Friday 21:30 IST → Saturday 17:30"}
+    card = {"key": "saturday", "name": name, "to": "/saturday-sl2x", "kind": "options", "when": "Friday 21:30 IST → Saturday 17:30" + (" · half size in volatile weeks" if admin else "")}
     import satfly
     o = await asyncio.to_thread(satfly.overview)
     st = (o or {}).get("stats") or {}
@@ -78,7 +78,7 @@ async def _market_plan():
     status = "open" if open_ else (today or {}).get("status") or "not yet"
     cur = open_[0] if open_ else today
     bt = _plan_backtest((d.get("settings") or {}).get("capital") or 4000.0, (d.get("settings") or {}).get("leverage") or 10.0)
-    return {"key": "mtplan", "name": "Market-Type Plan", "to": "/market-plan", "kind": "options", "when": "Up 10:30 · Range 12:30 · Down 23:30 the evening before", "backtest": bt,
+    return {"key": "mtplan", "name": "Market Plan", "to": "/market-plan", "kind": "options", "when": "Up 10:30 · Range 12:30 · Down 23:30 · target 80%, else to 17:30", "backtest": bt,
             "paper": {"trades": s.get("trades"), "wins": s.get("wins"), "net": s.get("net"), "size": f"${d['settings']['capital']:,.0f} × {d['settings']['leverage']:g}x" if d.get("settings") else None},
             "today": {"status": status, "net": (cur or {}).get("net") if cur and cur.get("status") == "closed" else (cur or {}).get("pnl_now"), "note": (cur or {}).get("why") or ((cur or {}).get("label") if cur else None)},
             "next_entry": f"{nxt['label']} · {nxt['entry_ist']}" if nxt else None, "market": {"type": m.get("market"), "chg30": m.get("chg30"), "btc": m.get("btc")},
@@ -86,7 +86,7 @@ async def _market_plan():
 
 
 def _plan_backtest(cap, lev):
-    """The replayed Market-Type Plan backtest at the bot's own size (per-BTC rows x the site's lot rule)."""
+    """The replayed Market Plan backtest at the bot's own size (per-BTC rows x the site's lot rule)."""
     import mtplan as mp
     try:
         bt = mp.backtest_data()
@@ -154,14 +154,14 @@ async def _combined():
     rows = o.get("rows") or []
     if not rows:
         return None
-    lev = {"Option Picks": 25.0, "Market-Type Plan": 10.0, "Saturday Fly": 10.0}
+    lev = {"Option Picks": 25.0, "Market Plan": 10.0, "Saturday Fly": 10.0}
     net = 0.0
     for r in rows:
-        div = 1 if r["s"] == "Saturday Fly" else (r.get("div") or 1)
+        div = (1 / (r.get("share") or 1)) if r["s"] == "Saturday Fly" else (r.get("div") or 1)        # half size in a volatile week
         q = math.floor(5000.0 * lev[r["s"]] / div / r["price"] / 0.001 + 1e-9) * 0.001
         net += r["net_btc"] * q
     wins = sum(1 for r in rows if r["net_btc"] > 0)
-    return {"key": "combined", "name": "3 Strategies Together", "to": "/combined", "kind": "options", "when": "Option Picks + Market-Type Plan + Saturday Fly on one account",
+    return {"key": "combined", "name": "3 Strategies Together", "to": "/combined", "kind": "options", "when": "Option Picks + Market Plan + Saturday Fly on one account",
             "backtest": {"trades": len(rows), "win_rate": wins / len(rows), "net": round(net, 2), "since": o.get("from"), "size": "$5,000 · 25x / 10x / 10x · fixed"}}
 
 
@@ -173,7 +173,7 @@ def _today_plan(cards, admin):
     rows = []
     if "mtplan" in by:
         m = by["mtplan"]
-        rows.append({"time": "10:30 / 12:30 / 23:30", "what": "Market-Type Plan · " + (f"{m['market']['type']} market" if m.get("market", {}).get("type") else "market type pending"),
+        rows.append({"time": "10:30 / 12:30 / 23:30", "what": "Market Plan · " + (f"{m['market']['type']} market" if m.get("market", {}).get("type") else "market type pending"),
                      "status": m["today"]["status"], "next": m.get("next_entry"), "to": "/market-plan"})
     if "optpicks" in by:
         o = by["optpicks"]

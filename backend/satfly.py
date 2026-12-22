@@ -7,7 +7,10 @@ Exchange India mark prices, the official settlement index and Delta's fee record
 prices them at one fixed size and adds the totals, the yearly and monthly tables and the running capital.
 
 Fixed size: every trade is sized from the starting capital, whatever the capital is after earlier trades:
-    BTC per leg = floor(capital x leverage / BTC index at entry / 0.001) x 0.001      (Delta's lot is 0.001 BTC)
+    BTC per leg = floor(capital x leverage x share / BTC index at entry / 0.001) x 0.001      (Delta's lot is 0.001 BTC)
+share (owner, 22 Dec 2026, the best tested version): 0.5 in a volatile week (BTC's 30-day realised volatility above 55.2% at the entry), else 1.
+Same 155 weeks at $4,000 x 10x: $17,484 vs $16,614 at full size, max drawdown $1,319 vs $2,481, worst week -$928 vs -$1,183. It lowers risk; on
+ETH Saturdays it also lowered profit a little, and 155 weeks do not prove it.
 The reference is the study workbook "Saturday fly hold to settlement - backtest.xlsx" (research2/satbest, 18 Dec 2026), whose engine
 reproduced the previous journal to the cent before the stop was removed: tests/test_satfly.py checks these totals against it.
 
@@ -27,7 +30,7 @@ from collections import defaultdict
 log = logging.getLogger("satfly")
 
 HISTORY_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "satfly_history.json")
-NAME = "Saturday Fly (hold to settlement)"
+NAME = "Saturday Fly"
 CAPITAL = 4000.0
 LEVERAGE = 10.0
 LOT = 0.001
@@ -39,7 +42,9 @@ RULES = [
     {"label": "Stop", "text": "None. The wings are the cap: the most the trade can lose is about (5% of BTC minus the credit) per BTC. The previous rule's 2x stop "
                               "closed 19 trades in three years, 15 of which would have ended better held to settlement (study of 18 Dec 2026)."},
     {"label": "Exit", "text": "Hold to Saturday 17:30 IST; settled at Delta's official settlement price. Nothing is closed by hand, even when the four legs show 2-4x the credit overnight."},
-    {"label": "Size", "text": f"${CAPITAL:,.0f} × {LEVERAGE:g}x ÷ BTC index at entry, rounded down to 0.001 BTC per leg. The same size every trade: it does not grow with the profit."},
+    {"label": "Size", "text": f"${CAPITAL:,.0f} × {LEVERAGE:g}x ÷ BTC index at entry, rounded down to 0.001 BTC per leg. It does not grow with the profit."},
+    {"label": "Half size in volatile weeks", "text": "Before the entry, look at BTC's 30-day realised volatility (hourly closes, per year). Above 55.2%: trade half the usual lots. At 55.2% or below: full size "
+                              "(owner, 22 Dec 2026). In the backtest 34 of 155 weeks were half size, among them all three losses of December 2026; the max drawdown fell from $2,481 to $1,319 for about the same profit."},
     {"label": "How it was tested", "text": "Backtest on Delta Exchange India: only strikes that were listed at the entry time, sold at the mark price less the larger of $0.10 or 1%, "
                                            "bought back at the mark plus the same, Delta's option fee with its cap, plus 18% GST. Every Saturday expiry in the period is in the journal, "
                                            "winning or losing."},
@@ -57,15 +62,16 @@ def history():
     return _HIST["doc"]
 
 
-def size(capital, leverage, spot):
-    return math.floor(capital * leverage / spot / LOT + 1e-9) * LOT
+def size(capital, leverage, spot, share=1.0):
+    return math.floor(capital * leverage * share / spot / LOT + 1e-9) * LOT
 
 
 def journal(capital=CAPITAL, leverage=LEVERAGE):
     """Every trade at the fixed size, oldest first, with the running capital, peak and drawdown."""
     rows, eq, pk = [], capital, capital
     for i, t in enumerate(sorted(history().get("trades") or [], key=lambda t: t["entry_ist"]), 1):
-        q = size(capital, leverage, t["spot"])
+        share = t.get("share", 1.0)
+        q = size(capital, leverage, t["spot"], share)
         gross, fees = t["gross_btc"] * q, t["fees_btc"] * q
         net = gross - fees
         before, eq = eq, eq + net
@@ -76,7 +82,8 @@ def journal(capital=CAPITAL, leverage=LEVERAGE):
                      "gross": round(gross, 2), "fees": round(fees, 2), "net": round(net, 2), "result": "Win" if net > 0 else "Loss",
                      "cumulative": round(eq - capital, 2), "equity": round(eq, 2), "drawdown": round(pk - eq, 2), "_net": net, "_gross": gross, "_fees": fees,
                      # per 1 BTC per leg (owner, 14 Dec 2026): the page re-sizes every figure to the viewer's capital and leverage
-                     "gross_btc": round(t["gross_btc"], 4), "costs_btc": round(t["fees_btc"], 4), "net_btc": round(t["gross_btc"] - t["fees_btc"], 4)})
+                     "gross_btc": round(t["gross_btc"], 4), "costs_btc": round(t["fees_btc"], 4), "net_btc": round(t["gross_btc"] - t["fees_btc"], 4),
+                     "share": share, "rv30": t.get("rv30")})
     return rows
 
 
@@ -138,7 +145,7 @@ def overview():
     st = stats(rows)
     years, months = tables(rows)
     pub = [{k: v for k, v in r.items() if not k.startswith("_")} for r in rows]
-    return {"name": NAME, "size_label": f"${CAPITAL:,.0f} · Fixed · same size every trade", "capital": CAPITAL, "leverage": LEVERAGE,
+    return {"name": NAME, "size_label": f"${CAPITAL:,.0f} · Fixed capital", "capital": CAPITAL, "leverage": LEVERAGE,
             "from": h.get("from"), "to": h.get("to"), "first_day": rows[0]["day"] if rows else None, "last_day": rows[-1]["day"] if rows else None,
             "stats": st, "yearly": years, "monthly": months, "trades": pub,
             "curve": [{"t": r["day"], "v": r["equity"]} for r in rows],

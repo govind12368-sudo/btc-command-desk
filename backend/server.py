@@ -1086,13 +1086,13 @@ async def satpaper_settings(body: dict, request: Request, u=Depends(admin_user))
 
 @api.get("/mtplan")
 async def mtplan_get(u=Depends(admin_user)):
-    """Market-Type Plan (secure version) paper trading and signals (admin only, paper only: no keys, no orders)."""
+    """Market Plan (secure version) paper trading and signals (admin only, paper only: no keys, no orders)."""
     return await mtplan.dashboard()
 
 
 @api.get("/mtplan/backtest")
 async def mtplan_backtest(u=Depends(admin_user)):
-    """The Market-Type Plan backtest replayed with the bot's own code, per 1 BTC per leg: the page sizes it at any capital and leverage
+    """The Market Plan backtest replayed with the bot's own code, per 1 BTC per leg: the page sizes it at any capital and leverage
     (owner, 14 Dec 2026). Admin only."""
     bt = mtplan.backtest_data()
     if not bt:
@@ -1102,7 +1102,7 @@ async def mtplan_backtest(u=Depends(admin_user)):
 
 @api.get("/mtplan/open")
 async def mtplan_open(u=Depends(admin_user)):
-    """The Market-Type Plan's open paper trade with live prices and the predicted result at the 16:45 buy-back (admin only)."""
+    """The Market Plan's open paper trade with live prices and the predicted result at the 16:45 buy-back (admin only)."""
     try:
         return await mtplan.open_trade_view()
     except Exception as e:
@@ -1183,9 +1183,16 @@ async def home_get(u=Depends(current_user)):
     return await home.summary(viewer.is_admin(u), hidden)
 
 
+@api.get("/board")
+async def board_get(u=Depends(admin_user)):
+    """The dashboard's strategy board (owner, 22 Dec 2026): what runs now, what runs next and which rule applies. Admin only: it shows the rules."""
+    import board
+    return await board.board()
+
+
 @api.get("/combined")
 async def combined_get(u=Depends(admin_user)):
-    """Three strategies together (admin only): Option Picks + Market-Type Plan + Saturday Fly on one account, per 1 BTC per leg,
+    """Three strategies together (admin only): Option Picks + Market Plan + Saturday Fly on one account, per 1 BTC per leg,
     sized in the browser. Static: built once per process from the history files; no database, no Delta call. Nothing here places an order."""
     return combined3.overview()
 

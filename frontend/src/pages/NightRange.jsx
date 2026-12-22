@@ -14,7 +14,7 @@ import { qtyFor, sizeRows } from "@/lib/sizing";
 const whenIst = (s) => (!s ? "" : /^\d{4}-/.test(s) ? s.slice(5) : s.replace(/^[A-Za-z]{3} /, ""));
 const timeIst = (s) => (!s ? "" : s.split(" ").pop());
 
-// Night Strangle on Range nights (owner, 18 Dec 2026), the Market-Type Plan page with its own data: one simple order ticket (signal 5 minutes before, final strikes 1 minute before), paper trading,
+// Night Strangle on Range nights (owner, 18 Dec 2026), the Market Plan page with its own data: one simple order ticket (signal 5 minutes before, final strikes 1 minute before), paper trading,
 // the insurance wing. Admin only, paper only:
 // the server holds no keys and places no orders (backend/nightrange.py: the Plan's rule code, Range nights only).
 const usd = (v, d = 2) => (v == null ? "—" : `${v < 0 ? "−" : ""}$${n(Math.abs(v), d)}`);

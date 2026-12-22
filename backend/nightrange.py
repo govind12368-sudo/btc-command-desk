@@ -1,4 +1,4 @@
-"""Night Strangle on Range nights: paper trading of the Market-Type Plan's 23:30 strangle on the nights the Plan never takes it, when
+"""Night Strangle on Range nights: paper trading of the Market Plan's 23:30 strangle on the nights the Plan never takes it, when
 BTC's 30-day move is between -5% and +5% (a Range market). Owner, 18 Dec 2026, from the study "A fourth strategy - candidates".
 
 Rules (the Plan's own rule code, imported from mtplan.py; nothing there is changed):
@@ -214,7 +214,7 @@ async def preview(day, now_ts, docs, cfg):
     chg, p1, _ = chg30(c1, int(now_ts) // 60 * 60)
     if market(chg) != MARKET:
         return None
-    sig = await mp.signal_legs(day, SLOT, p1, cfg, take=TAKE)
+    sig = await mp.signal_legs(day, SLOT, p1, cfg, take=TAKE, hold=False)
     strikes = " + ".join(f"{l['type'].lower()} {l['strike']:,.0f}" for l in sig["legs"] if l["side"] == "SELL") or "put 4% below + call 4% above"
     lines = [("Market type now", f"Range (BTC {chg:+.1%} over 30 days)"), ("Entry", f"{_ist(te)} IST")]
     for l in sig["legs"]:
@@ -354,7 +354,7 @@ async def ticket(now, cfg, docs, nxt):
     price = mn.get("btc")
     if price and secs <= 26 * 3600:
         try:
-            sig = await mp.signal_legs(day, SLOT, price, cfg, take=TAKE)
+            sig = await mp.signal_legs(day, SLOT, price, cfg, take=TAKE, hold=False)
             for l in sig["legs"]:
                 amt = (l["premium"] or 0) * l["btc"] * (1 if l["side"] == "SELL" else -1)
                 lines.append({"side": l["side"], "name": opt_name(day, l["strike"], l["type"]), "symbol": l["symbol"], "price": l["premium"], "mark": l["mark"], "bid": l.get("bid"), "ask": l.get("ask"),

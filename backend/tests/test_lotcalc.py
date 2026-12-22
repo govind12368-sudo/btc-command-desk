@@ -153,7 +153,7 @@ def test_typed_fills_are_checked():
 
 
 def test_market_type_plan_mode():
-    """Market-Type Plan: size per leg by Delta's margin rule, best = credit less fees, the loss if BTC falls, a wing caps the loss."""
+    """Market Plan: size per leg by Delta's margin rule, best = credit less fees, the loss if BTC falls, a wing caps the loss."""
     base = {"strategy": "mtplan", "slot": "up", "capital": 4000, "keep_free": 0, "leverage": 10, "price": 50000, "put": 300.0}
     r = lc.calc(base, day=date(2026, 12, 9))
     assert r["ok"] and r["strike"] == 49000 and r["lots"] == 796 and r["hedged"] is False
@@ -215,8 +215,38 @@ def test_market_type_plan_insurance_wing_share():
 
 
 def test_market_type_plan_target_is_80_percent_on_every_slot():
-    """Owner, 19 Dec 2026: the calculator shows the Plan's 80% target (every slot) next to the hold-to-16:45 outcome."""
+    """Owner, 19 Dec 2026: the calculator shows the Plan's 80% target (every slot) next to the hold-to-17:30 outcome."""
     for slot, legs in (("up", {"put": 40.0}), ("down", {"put": 60.0, "call": 50.0})):
         o = lc.calc({"strategy": "mtplan", "slot": slot, "capital": 4000, "keep_free": 0, "leverage": 10, "price": 100000.0, **legs}, D)
         assert o["ok"] and o["take"] == 0.8 and "20% of the credit" in o["sl_note"] and o["scenarios"][0]["key"] == "take"
         assert 0 < o["target_pnl"] < o["best"] and abs(o["target_pnl"] - 0.8 * o["credit"]) < 0.25 * o["credit"]
+
+
+def test_option_picks_premium_levels_and_size_table():
+    """Owner, 22 Dec 2026: the 17:10 premium is graded against the backtest's days, and the owner's size table changes the lots."""
+    lv = lc.premium_levels(65.6, 52.0, 75850.0)
+    assert (lv["put"]["level"], lv["call"]["level"], lv["level"]) == ("Medium", "Medium", "Medium")
+    assert lc.premium_levels(20.0, 20.0, 75850.0)["level"] == "Cheap" and lc.premium_levels(90.0, 70.0, 75850.0)["level"] == "High" and lc.premium_levels(None, 1, 1) is None
+    assert sum(v[0] for v in lc.PREM_BT.values()) == 735
+    base = {"strategy": "picks", "capital": 4000, "keep_free": 0, "leverage": 25, "price": 75850.0, "put": 20.0, "call": 20.0}
+    full = lc.calc(base, D)
+    assert full["premium"]["level"] == "Cheap" and full["size_share"] == 1.0 and full["lots"] == full["lots_full"] and full["skip"] is False       # the default is the rule: same size every day
+    half = lc.calc({**base, "size_table": {"cheap": 50, "medium": 100, "high": 100}}, D)
+    assert half["size_share"] == 0.5 and half["lots"] == full["lots"] // 2 and {l["lots"] for l in half["legs"]} == {half["lots"]}                  # both legs the same lots
+    none = lc.calc({**base, "size_table": {"cheap": 0, "medium": 100, "high": 100}}, D)
+    assert none["lots"] == 0 and "size table" in none["warnings"][0]["text"]
+    assert lc.calc({**base, "size_table": {"cheap": 250}}, D)["lots"] == full["lots"]                                                              # never more than the margin allows
+    assert lc.calc({**base, "put": 12.0}, D)["skip"] is True                                                                                       # under $16: the rule skips the day
+
+
+def test_saturday_half_size_in_a_volatile_week():
+    base = {"strategy": "saturday", "capital": 4000, "keep_free": 0, "leverage": 10, "price": 50000, "put": 600.0, "call": 600.0, "put_wing": 60.0, "call_wing": 50.0}
+    full, half = lc.calc(base, D), lc.calc({**base, "size_share": 0.5}, D)
+    assert full["size_share"] == 1.0 and half["lots"] == full["lots"] // 2 and half["lots_full"] == full["lots"]
+    assert abs(half["far_wing_loss"] - full["far_wing_loss"] / 2) < 2.0
+
+
+def test_market_plan_is_held_to_the_settlement():
+    o = lc.calc({"strategy": "mtplan", "slot": "up", "capital": 4000, "keep_free": 0, "leverage": 10, "price": 100000.0, "put": 40.0}, D)
+    text = str(o["scenarios"]) + o["sl_note"]
+    assert "17:30" in text and "at 16:45 IST." not in text and "by 16:45" not in str([s["label"] for s in o["scenarios"]])

@@ -18,8 +18,12 @@ Rules:
   fee             per leg per side, per 1 BTC: min(rate x BTC index, cap x premium), + 18% GST.
   SL              Option Picks: each leg on its own, bought back at 2x its sell price (+1% slippage).
                   Saturday: none since 18 Dec 2026 (owner): held to the 17:30 settlement; the wings cap the loss.
-  target          Option Picks and Saturday: no early exit, hold to expiry. Market-Type Plan (owner, 19 Dec 2026): every slot takes profit when
-                  the sold options cost 20% of the credit (80% kept), otherwise bought back at 16:45 IST.
+  target          Option Picks and Saturday: no early exit, hold to expiry. Market Plan (owner, 19 Dec 2026): every slot takes profit when
+                  the sold options cost 20% of the credit (80% kept), checked to 16:45 IST; otherwise held to the 17:30 settlement
+                  (owner, 22 Dec 2026; before: bought back at 16:45).
+  size            (owner, 22 Dec 2026) Option Picks: the 17:10 premium is graded cheap / medium / high against the 735 traded days of the backtest, and
+                  the owner's own size table (100% / 100% / 100% = the rule) sets the share of the lots. Both legs always get the same lots: sizing
+                  each leg by its own premium doubled the drawdown. Saturday: half the lots when BTC's 30-day volatility is above 55.2%.
 """
 import logging
 import math
@@ -33,14 +37,19 @@ LOT = 0.001
 GST = 0.18
 BUFFER = 0.002            # Delta's own 50% / 100% buttons leave about this much unused
 SL_MULT = 2.0             # Option Picks: each leg stops at 2x its premium (the Saturday Fly has no stop since 18 Dec 2026)
-MT_TAKE = 0.8             # Market-Type Plan: profit target on every slot (owner, 19 Dec 2026)
+MT_TAKE = 0.8             # Market Plan: profit target on every slot (owner, 19 Dec 2026)
 SL_SLIP = 0.01            # the stop is filled 1% worse, as in the backtests
 STRIKE_STEP = 200.0       # used only when no live strike is given
 DEFAULT_LEVERAGE = {"saturday": 10, "picks": 25, "mtplan": 10}
 LEVERAGES = [1, 2, 3, 5, 10, 15, 20, 25]
-NAMES = {"saturday": "Saturday Fly", "picks": "Option Picks", "mtplan": "Market-Type Plan"}
+NAMES = {"saturday": "Saturday Fly", "picks": "Option Picks", "mtplan": "Market Plan"}
 PUT_MIN = 16.0            # Option Picks: no trade when the put's mark is below this (owner, 19 Dec 2026: $16 at the 17:10 entry)
 WING_PCT = 0.05           # Saturday: wings nearest to 5% below / above the index
+# Option Picks premium levels: thirds of the 735 traded days of the 17:10 backtest (23 Jan 2024 - 18 Dec 2026), as a share of BTC's price, and how the
+# days of each put + call level did at $4,000 x 25x (research2/opprem: trades, win ratio, average per trade, worst trade, share of days with a stop).
+PREM_CUTS = {"put": (0.000498, 0.000980), "call": (0.000304, 0.000742), "total": (0.001122, 0.001679)}
+PREM_AVG = {"put": 0.000873, "call": 0.000678, "total": 0.001551}
+PREM_BT = {"Cheap": (245, 0.714, 9.91, -51.48, 0.33), "Medium": (245, 0.759, 20.63, -68.99, 0.19), "High": (245, 0.784, 39.90, -103.40, 0.14)}
 BID_GAP = 0.10            # price check (under test): bid more than 10% below the mark
 LIVE_TTL = 10.0           # seconds a live answer is reused, so the page cannot hammer Delta
 _LIVE = {}
@@ -66,6 +75,32 @@ def _strike(x):
 def _lots(capital, need_per_btc):
     """Whole lots that fit, rounded down."""
     return int(math.floor(capital / need_per_btc / LOT + 1e-9)) if capital > 0 and need_per_btc > 0 else 0
+
+
+def _sized(full, share):
+    return int(math.floor(full * share + 1e-9))
+
+
+def premium_levels(put, call, price):
+    """Cheap / Medium / High for the put, the call and the two together, against the backtest's days, with the dollar lines at this BTC price."""
+    if not price or price <= 0 or put is None or call is None:
+        return None
+    out = {}
+    for k, v in (("put", put), ("call", call), ("total", put + call)):
+        lo, hi = PREM_CUTS[k]
+        f = v / price
+        out[k] = {"value": round(v, 2), "share": round(f, 6), "level": "Cheap" if f <= lo else "Medium" if f <= hi else "High", "cheap_below": round(lo * price, 1), "high_above": round(hi * price, 1),
+                  "average": round(PREM_AVG[k] * price, 1)}
+    t, w, a, worst, st = PREM_BT[out["total"]["level"]]
+    return {**out, "level": out["total"]["level"], "bt": {"trades": t, "win": w, "avg": a, "worst": worst, "stopped": st, "size": "$4,000 x 25x, same size every day"}}
+
+
+def _table_share(table, level):
+    """The owner's size for a premium level, 0 to 1 (0 = no trade). More than 100% is not offered: 100% already uses all the usable capital."""
+    v = _num((table or {}).get(level.lower())) if isinstance(table, dict) else None
+    if v is None:
+        return 1.0
+    return min(max(v / 100 if v > 1 else v, 0.0), 1.0)
 
 
 def _moves(inp, span, n):
@@ -115,7 +150,7 @@ def calc(inp, day=None):
     else:
         (_saturday if strategy == "saturday" else _picks)(inp, out, prem, usable, k, margin, fee1, warn)
     if out["lots"] <= 0:
-        warn.append({"level": "red", "text": "Capital too small for 1 lot"})
+        warn.append({"level": "red", "text": "Your size table says no trade at this premium level (0%)" if out.get("size_share") == 0 else "Capital too small for 1 lot"})
         return out
     out["ok"] = True
     out["capital_left"] = round(capital - out["capital_used"], 2)
@@ -129,7 +164,11 @@ def calc(inp, day=None):
 def _picks(inp, out, prem, usable, k, margin, fee1, warn):
     p, c = prem["put"], prem["call"]
     need = {"put": margin + 2 * fee1(p), "call": margin + 2 * fee1(c)}
-    lots = min(_lots(usable / 2, need["put"]), _lots(usable / 2, need["call"]))
+    full = min(_lots(usable / 2, need["put"]), _lots(usable / 2, need["call"]))
+    prem_lv = premium_levels(p, c, out["price"])
+    share = _table_share(inp.get("size_table"), prem_lv["level"]) if prem_lv else 1.0
+    out.update(premium=prem_lv, size_share=share, lots_full=full, put_min=PUT_MIN, skip=p < PUT_MIN)
+    lots = _sized(full, share)
     q = lots * LOT
     legs = []
     for key, label, px in (("put", "Sell ATM put", p), ("call", "Sell ATM call", c)):
@@ -174,7 +213,11 @@ def _saturday(inp, out, prem, usable, k, margin, fee1, warn):
     kp = _num(inp.get("put_wing_strike")) or _strike(price * (1 - WING_PCT))
     kc = _num(inp.get("call_wing_strike")) or _strike(price * (1 + WING_PCT))
     need = {"put": margin + 2 * fee1(p), "call": margin + 2 * fee1(c), "call_wing": wc + 2 * fee1(wc), "put_wing": wp + 2 * fee1(wp)}
-    lots = _lots(usable, sum(need.values()))
+    full = _lots(usable, sum(need.values()))
+    sh = _num(inp.get("size_share"))
+    sh = 1.0 if sh is None or sh <= 0 or sh > 1 else sh                # half in a volatile week (owner, 22 Dec 2026): the page sends the rule's share
+    out.update(size_share=sh, lots_full=full)
+    lots = _sized(full, sh)
     q = lots * LOT
     legs = []
     for key, label, side, strike, px in (("put", "Sell ATM put", "SELL", k, p), ("call", "Sell ATM call", "SELL", k, c), ("call_wing", "Buy call wing", "BUY", kc, wc), ("put_wing", "Buy put wing", "BUY", kp, wp)):
@@ -214,11 +257,11 @@ def _saturday(inp, out, prem, usable, k, margin, fee1, warn):
     _bid_check(inp, {"put": p, "call": c}, warn)
 
 
-# ---------------------------------------------------------------- Market-Type Plan (owner, 8 Dec 2026: "add this market type plan strategy under lot
+# ---------------------------------------------------------------- Market Plan (owner, 8 Dec 2026: "add this market type plan strategy under lot
 # calculator also and add how much will loss maximum and maximum profit, and what plan to avoid or minimize loss like buy wing")
-MT_SLOTS = {"up": {"label": "Up market: sell the put 2% below (10:30 IST)", "legs": (("put", "P", -0.02),), "worst_bt": -2678.0},
-            "range": {"label": "Range market: sell the put 1% below (12:30 IST, Mon-Fri)", "legs": (("put", "P", -0.01),), "worst_bt": -2421.0},
-            "down": {"label": "Down market: sell the put 4% below and the call 4% above (23:30 IST the evening before)", "legs": (("put", "P", -0.04), ("call", "C", 0.04)), "worst_bt": -1888.0}}
+MT_SLOTS = {"up": {"label": "Up market: sell the put 2% below (10:30 IST)", "legs": (("put", "P", -0.02),), "worst_bt": -2021.0},
+            "range": {"label": "Range market: sell the put 1% below (12:30 IST, Mon-Fri)", "legs": (("put", "P", -0.01),), "worst_bt": -2262.0},
+            "down": {"label": "Down market: sell the put 4% below and the call 4% above (23:30 IST the evening before)", "legs": (("put", "P", -0.04), ("call", "C", 0.04)), "worst_bt": -1936.0}}
 MT_WING = 0.02                 # default wing: bought 2% of the BTC price beyond each sold strike
 MT_BT_SIZE = 160000.0          # the backtest's worst days are for $16,000 x 10x with the insurance wing (owner, 9 Dec 2026)
 
@@ -258,7 +301,7 @@ def _mtplan(inp, out, prem, usable, margin, fee1, warn):
     credit = q * g
 
     def value_at(s, wings=True):
-        """Cost to buy everything back per 1 BTC if BTC is at s at the 16:45 buy-back (the options are then close to their intrinsic value)."""
+        """What the trade pays out per 1 BTC if BTC settles at s at 17:30 (owner, 22 Dec 2026: no buy-back at 16:45)."""
         v = 0.0
         for _, typ, k, _, kw, _, sh in legs_in:
             v += max(k - s, 0.0) if typ == "P" else max(s - k, 0.0)
@@ -281,17 +324,17 @@ def _mtplan(inp, out, prem, usable, margin, fee1, warn):
                wing_strikes=[kw for *_, kw, _, _ in legs_in], wing_shares=[round(sh, 3) for *_, sh in legs_in], wing_full=full, capital_used=round(sum(l["capital"] for l in legs), 2), credit_per_btc=round(g, 2), credit=round(credit, 2), fees=round(2 * fees_in * q, 2),
                notional=round(nshort * q * price, 2), breakeven=breakeven, best=round(best, 2), max_profit=round(best, 2),
                max_loss=round(capped, 2) if full else round(zero, 2), max_loss_capped=full, worst=round(capped, 2) if full else round(pnl_at(price * 0.9), 2),
-               sl_note="No stop: the backtested rule takes profit as soon as the sold options cost 20% of the credit (80% kept, checked every 15 minutes), otherwise buys back at 16:45 IST.",
-               target_note="The target keeps about 80% of the credit; the most it can make is the whole credit less fees, when the sold options are worth about $0 at a check or at 16:45.",
+               sl_note="No stop: the backtested rule takes profit as soon as the sold options cost 20% of the credit (80% kept, checked every 15 minutes to 16:45 IST), otherwise it is left alone and settles at 17:30 IST.",
+               target_note="The target keeps about 80% of the credit; the most it can make is the whole credit less fees, when the sold options settle at $0.",
                target_pnl=round(MT_TAKE * credit - fees_in * q - sum(fee1((1 - MT_TAKE) * px) for *_, px, _, _, _ in legs_in) * q, 2), take=MT_TAKE)
     scale = q * price * nshort / MT_BT_SIZE if q else 0.0
     moves = [-0.03, -0.05, -0.10, -0.20] if nshort == 1 else [-0.10, -0.05, 0.05, 0.10]
     sc = [{"key": "take", "label": "Target hit: 80% of the credit kept", "note": "The sold option(s) cost 20% of the credit at a 15-minute check: bought back early", "pnl": out["target_pnl"], "tone": "good"},
-          {"key": "target", "label": "Options worth about $0 at 16:45", "note": "BTC stays above the put" + (" and below the call" if nshort == 2 else "") + ": the whole credit is kept", "pnl": round(best, 2), "tone": "good"}]
+          {"key": "target", "label": "Options settle at $0 at 17:30", "note": "BTC stays above the put" + (" and below the call" if nshort == 2 else "") + ": the whole credit is kept", "pnl": round(best, 2), "tone": "good"}]
     for m in moves:
-        sc.append({"key": f"m{int(m * 100)}", "label": f"BTC {'+' if m > 0 else '−'}{abs(m):.0%} by 16:45", "note": ("with the bought wing" if full else ("with the insurance wing (part of the lots)" if hedged else "no wing: the loss grows with the move")),
+        sc.append({"key": f"m{int(m * 100)}", "label": f"BTC {'+' if m > 0 else '−'}{abs(m):.0%} by 17:30", "note": ("with the bought wing" if full else ("with the insurance wing (part of the lots)" if hedged else "no wing: the loss grows with the move")),
                    "pnl": round(pnl_at(price * (1 + m)), 2), "tone": "bad" if pnl_at(price * (1 + m)) < 0 else "good"})
-    sc.append({"key": "bt_worst", "label": "Worst day in the backtest", "note": f"Delta India 2024-26 at this size (${spec['worst_bt']:,.0f} at $16,000 x 10x, with the insurance wing)", "pnl": round(spec["worst_bt"] * scale, 2), "tone": "bad"})
+    sc.append({"key": "bt_worst", "label": "Worst day in the backtest", "note": f"Delta India 2024-26 at this size ({money(spec['worst_bt'])} at $16,000 x 10x, with the insurance wing)", "pnl": round(spec["worst_bt"] * scale, 2), "tone": "bad"})
     sc.append({"key": "max", "label": "Largest possible loss" + (" (capped by the wing)" if full else (" (wing on part of the lots: BTC to $0)" if hedged else " (no wing: BTC to $0)")),
                "note": "beyond the wing every further fall is paid by the bought option" if full else ("the wing pays back part of every fall beyond its strike, the rest is not capped" if hedged else
                "theoretical: a naked sold option has no floor; a wing caps it"), "pnl": out["max_loss"], "tone": "bad"})
@@ -304,21 +347,22 @@ def _mtplan(inp, out, prem, usable, margin, fee1, warn):
         s = price * (1 + m)
         v = pnl_at(s)
         what = "Kept the credit: the options end at $0" if value_at(s) == 0 else (("Loss capped by the wing" if full else "The wing pays back part of the loss") if hedged and any((s <= kw if typ == "P" else s >= kw) for _, typ, _, _, kw, _, _ in legs_in) else
-                                                                            "Bought back with a profit" if v > 0 else "Bought back with a loss")
+                                                                            "Settled with a profit" if v > 0 else "Settled with a loss")
         pts.append({"move": round(s / k0 - 1, 6), "btc": round(s, 2), "pnl": round(v, 2), "what": what, "sl": False, **({"naked": round(pnl_at(s, False), 2)} if hedged else {})})
     out["curve"] = pts
-    out["now"] = {"move": round(price / k0 - 1, 6), "btc": price, "pnl": round(pnl_at(price), 2), "what": "Kept the credit" if value_at(price) == 0 else "Bought back at a loss", "sl": False}
+    out["now"] = {"move": round(price / k0 - 1, 6), "btc": price, "pnl": round(pnl_at(price), 2), "what": "Kept the credit" if value_at(price) == 0 else "Settled in the money", "sl": False}
     cap = out["capital"]
     if not hedged and cap > 0:
-        warn.append({"level": "amber", "text": f"No wing: a 10% fall by 16:45 would cost {signedpct(pnl_at(price * 0.9) / cap)} of the capital. Add a wing to cap the loss."})
+        warn.append({"level": "amber", "text": f"No wing: a 10% fall by 17:30 would cost {signedpct(pnl_at(price * 0.9) / cap)} of the capital. Add a wing to cap the loss."})
     out["suggestions"] = [
         {"title": "Buy a wing (turns it into a spread)", "text": (f"Buy the {'put' if nshort == 1 else 'put and call'} {wing_pct:.0%} beyond the sold strike. "
          + (f"With the wing premiums typed, the largest loss is {money(capped)} instead of no floor." if full else ("The insurance wing covers only part of the lots: it pays back part of a big fall, the rest is not capped." if hedged else "Type the wing premium below to see the capped loss."))
          + " In the backtests wings cut most of the profit, because they cost a large part of the credit: use them on risky days, not every day.")},
         {"title": "Trade smaller", "text": f"Half the leverage halves the worst day. At this size the backtest's worst day was {money(spec['worst_bt'] * scale)}."},
-        {"title": "Skip big-news days", "text": "Skip days with a US rate decision, CPI or a large scheduled event before 16:45 IST: most large falls come on such days. This was not part of the backtest."},
+        {"title": "Skip big-news days", "text": "Skip days with a US rate decision, CPI or a large scheduled event before 17:30 IST: most large falls come on such days. This was not part of the backtest."},
+        {"title": "Mind the margin at 17:10", "text": "A trade held to 17:30 keeps its margin blocked while Option Picks enters at 17:10. Keep free money for both, or skip Option Picks on that day."},
         {"title": "Keep money free", "text": "Keep at least the backtest's worst day free (about 20-25% of the capital) so one bad day never forces a smaller next trade."},
-        {"title": "Follow the exits exactly", "text": "Take the profit as soon as the sold options cost 20% of the credit (every slot), otherwise buy back at 16:45 IST. A stop on the option price lost money in the backtest (normal dips hit it, then the put recovered)."},
+        {"title": "Follow the exits exactly", "text": "Take the profit as soon as the sold options cost 20% of the credit (every slot). If that has not happened by 16:45 IST, do nothing: they settle at 17:30. A stop on the option price lost money in the backtest (normal dips hit it, then the put recovered)."},
         {"title": "BTC-price stop (optional)", "text": "Closing if BTC falls 2% below the entry price limited the worst day in the backtest of the 2% put, but cost about a third of the profit and needs a 1-5 minute watch."},
     ]
     _bid_check(inp, {"put": prem["put"], "call": prem.get("call")}, warn) if nshort == 2 else _bid_check(inp, {"put": prem["put"], "call": None}, warn)
@@ -431,7 +475,7 @@ async def _live_mtplan(slot, wing):
     price = fut or index
     chain = await op.chain(d)
     base = {"strategy": "mtplan", "slot": slot, "expiry": d.isoformat(), "expiry_label": d.strftime("%a %-d %b %Y") + " 17:30 IST", "fetched_ist": now.strftime("%H:%M:%S"), "index": index, "futures": fut,
-            "price": price, "entry_label": entry.strftime("%a %H:%M IST"), "hours_to_entry": round((entry - now).total_seconds() / 3600, 2), "wing_pct": wing, "close_ts": _texp(d) - 2700}
+            "price": price, "entry_label": entry.strftime("%a %H:%M IST"), "hours_to_entry": round((entry - now).total_seconds() / 3600, 2), "wing_pct": wing, "close_ts": _texp(d)}
     vals = {}
     for key, typ, off in MT_SLOTS[slot]["legs"]:
         leg = nearest(chain, typ, price * (1 + off)) if price else None
@@ -470,6 +514,9 @@ async def _live(strategy):
     chain = await op.chain(d)
     vals = pick_live(strategy, chain, index, fut)
     base = {"strategy": strategy, "expiry": d.isoformat(), "expiry_label": d.strftime("%a %-d %b %Y"), "fetched_ist": now.strftime("%H:%M:%S"), "index": index, "futures": fut, "strikes_listed": len(chain)}
+    if strategy == "saturday":                                                                # the size rule: half in a volatile week (known before Delta lists the options)
+        import satpaper
+        base["vol"] = await satpaper.vol_now()
     if not vals:
         return {**base, "ok": False, "price": index or fut, "note": f"Delta has not listed the options for {d.strftime('%a %-d %b')} yet. The BTC price is live; type the premiums."}
     entry = (datetime(d.year, d.month, d.day, 17, 0, tzinfo=IST) - timedelta(hours=19, minutes=30) if strategy == "saturday"
@@ -565,12 +612,18 @@ async def rule_trade(entry, expiry, base):
     final = et in idx                                                                 # the 21:30 candle is complete from 21:35
     spot = idx[et][3] if final else _num(((await op._json("/v2/tickers/BTCUSD")).get("result") or {}).get("spot_price"))
     chain = dict(await op.chain(d))
+    import satpaper
+    try:
+        rv = await satpaper.vol30(et)
+    except Exception:
+        rv = None
+    share = satpaper.share_of(rv)
     for _ in range(16):
         v = pick_live("saturday", chain, spot, spot) if spot else None
         if not v:
             return None
         legs = {"put_wing": [v["put_wing_strike"], v["put_wing"]], "put": [v["strike"], v["put"]], "call": [v["strike"], v["call"]], "call_wing": [v["call_wing_strike"], v["call_wing"]]}
-        trade = {"source": "rule", "capital": base["capital"], "leverage": base["leverage"], "lots": base["lots"], "entry_index": spot, "legs": legs, "_settled": final}
+        trade = {"source": "rule", "capital": base["capital"], "leverage": base["leverage"], "lots": max(1, _sized(base["lots"], share)), "share": share, "entry_index": spot, "legs": legs, "_settled": final}
         if not final:
             return trade                                                              # first five minutes: live marks, rebuilt on the next request
         late = None
@@ -596,7 +649,10 @@ async def _open_doc(entry, expiry):
         trade = dict(OPEN_SEED[key])
     else:
         last = await db[OPEN_COLL].find_one({}, sort=[("_id", -1)]) or {}
-        trade = await rule_trade(entry, expiry, {k: last.get(k, v) for k, v in OPEN_DEFAULTS.items()})
+        base = {k: last.get(k, v) for k, v in OPEN_DEFAULTS.items()}
+        if last.get("source") == "rule" and last.get("share") and last["share"] < 1:              # last week was half size: start again from the full size
+            base["lots"] = int(round(base["lots"] / last["share"]))
+        trade = await rule_trade(entry, expiry, base)
         if not trade:
             return None
     if trade.pop("_settled", True):                                                   # stored once the 21:30 candle is final, so the legs do not move afterwards
@@ -671,7 +727,7 @@ def _texp(d):
 def predict(body):
     """Predicted value of a position for every BTC price and a set of times, from Black-Scholes with the volatility implied by the marks given.
     body: strategy, price (BTC now), capital, leverage, expiry (YYYY-MM-DD), legs [{type P/C, strike, qty_sign -1 sold / +1 bought, mark, entry (the fill, per 1 BTC)}],
-          qty (BTC per leg), exit_ts (optional, default expiry 17:30 IST; the plan uses 16:45), stop_mult (2 for Option Picks, 0 for none: the Saturday Fly and the plan),
+          qty (BTC per leg), exit_ts (optional, default expiry 17:30 IST), stop_mult (2 for Option Picks, 0 for none: the Saturday Fly and the plan),
           take (0.5 for the plan's strangle, 0 none), credit (net credit per BTC after slippage), fees_in (per BTC), stop_scope 'leg' | 'all'.
     Returns rows per time (every 2 hours to the exit) with each leg's premium, cost to close and P&L; Greeks of the position now; stop and target lines."""
     import optmodel as om

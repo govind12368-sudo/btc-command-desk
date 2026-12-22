@@ -6,7 +6,7 @@ import { Btn, Input } from "@/components/desk/forms";
 import { n, signedUsd } from "@/lib/fmt";
 import { LineChart, VIZ } from "@/components/desk/charts";
 
-// Three strategies together (owner, 14 Dec 2026; admin only): Option Picks + Market-Type Plan + Saturday Fly on one account, in time
+// Three strategies together (owner, 14 Dec 2026; admin only): Option Picks + Market Plan + Saturday Fly on one account, in time
 // order, from the three strategies' own history files (server: combined3.py, per 1 BTC per leg, built once per process). Everything
 // in dollars is worked out here from the settings bar (capital, leverage per strategy, the Saturday money split, the compounding cap),
 // fixed and compounded, the same arithmetic as the owner's workbook of 14 Dec 2026. Read-only: nothing on this page places an order.
@@ -15,10 +15,10 @@ const pct = (v, d = 1) => (v == null || !Number.isFinite(v) ? "—" : `${(v * 10
 const usd0 = (v) => (v == null ? "—" : `${v < 0 ? "−" : ""}$${n(Math.abs(v), 0)}`);
 const usd2 = (v) => (v == null ? "—" : `${v < 0 ? "−" : ""}$${n(Math.abs(v), 2)}`);
 const dmy = (iso) => (iso ? new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : "—");
-const STRATS = ["Option Picks", "Market-Type Plan", "Saturday Fly"];
-const SCOL = { "Option Picks": "text-sky-300", "Market-Type Plan": "text-amber-300", "Saturday Fly": "text-violet-300" };
+const STRATS = ["Option Picks", "Market Plan", "Saturday Fly"];
+const SCOL = { "Option Picks": "text-sky-300", "Market Plan": "text-amber-300", "Saturday Fly": "text-violet-300" };
 const KEY = "viewsize:combined3";
-const FIELDS = [["capital", "Capital ($)", "w-28"], ["lev_op", "Option Picks (x)", "w-20"], ["lev_mtp", "Market-Type Plan (x)", "w-20"], ["lev_sat", "Saturday Fly (x)", "w-20"], ["comp_cap", "Compound on at most ($)", "w-28"]];
+const FIELDS = [["capital", "Capital ($)", "w-28"], ["lev_op", "Option Picks (x)", "w-20"], ["lev_mtp", "Market Plan (x)", "w-20"], ["lev_sat", "Saturday Fly (x)", "w-20"], ["comp_cap", "Compound on at most ($)", "w-28"]];
 
 function useSettings(defaults) {
   const [v, setV] = useState(null);
@@ -39,13 +39,14 @@ const qty = (cap, lev, div, price) => (cap > 0 && lev > 0 && price > 0 && div > 
 /** The workbook's arithmetic: fixed size from the capital, compounded from the balance after the previous trade (capped). */
 function combine(rows, s) {
   const cap = Number(s.capital) || 0, cc = Number(s.comp_cap) || cap;
-  const lev = { "Option Picks": Number(s.lev_op) || 0, "Market-Type Plan": Number(s.lev_mtp) || 0, "Saturday Fly": Number(s.lev_sat) || 0 };
+  const lev = { "Option Picks": Number(s.lev_op) || 0, "Market Plan": Number(s.lev_mtp) || 0, "Saturday Fly": Number(s.lev_sat) || 0 };
   const div = (r) => (r.s === "Saturday Fly" ? Number(s.sat_split) || 1 : r.div || 1);
   const run = (list, standalone) => {
     let bal = cap, peak = cap, dd = 0, ddp = 0, balC = cap, peakC = cap, ddC = 0, ddpC = 0, low = cap;
     const out = [];
     for (const r of list) {
-      const q = qty(cap, lev[r.s], div(r), r.price), qc = qty(Math.min(Math.max(balC, 0), cc), lev[r.s], div(r), r.price);
+      const k = r.share ?? 1;                       // Saturday Fly: half size in a volatile week
+      const q = qty(cap * k, lev[r.s], div(r), r.price), qc = qty(Math.min(Math.max(balC, 0), cc) * k, lev[r.s], div(r), r.price);
       const net = r.net_btc * q, netC = r.net_btc * qc;
       bal += net; peak = Math.max(peak, bal); dd = Math.max(dd, peak - bal); ddp = peak > 0 ? Math.max(ddp, (peak - bal) / peak) : ddp; low = Math.min(low, bal);
       balC += netC; peakC = Math.max(peakC, balC); ddC = Math.max(ddC, peakC - balC); ddpC = peakC > 0 ? Math.max(ddpC, (peakC - balC) / peakC) : ddpC;
@@ -215,17 +216,18 @@ function Journal({ R }) {
 
 function Suggestions({ R, d }) {
   const a = R.all, p = R.per;
-  const sat = p["Saturday Fly"], mtp = p["Market-Type Plan"], op = p["Option Picks"];
-  const reds = a.rows.filter((r) => r.s === "Market-Type Plan" && r.sign === "red");
-  const redLoss = reds.filter((r) => r.net < 0).length, mtpLoss = a.rows.filter((r) => r.s === "Market-Type Plan" && r.net < 0).length;
+  const sat = p["Saturday Fly"], mtp = p["Market Plan"], op = p["Option Picks"];
+  const reds = a.rows.filter((r) => r.s === "Market Plan" && r.sign === "red");
+  const redLoss = reds.filter((r) => r.net < 0).length, mtpLoss = a.rows.filter((r) => r.s === "Market Plan" && r.net < 0).length;
   const w0 = R.worst[0];
+  const ovl = a.rows.filter((r) => r.ovl);                     // Option Picks days with the plan's trade still open (held to 17:30)
   const items = [
     `Together: ${signedUsd(a.net, 0)} net at fixed size on ${usd0(R.cap)} (${pct(R.cap ? a.net / R.cap : null, 0)} over ${n(R.months, 0)} months, about ${signedUsd(a.net / R.months, 0)} a month); ${signedUsd(a.netC, 0)} compounded with the sizing cap. ${a.wins} of ${a.trades} trades won (${pct(a.win_rate)}).`,
-    `Who earns what: Option Picks ${signedUsd(op.net, 0)} on ${op.trades} trades (${pct(op.win_rate)} wins), Market-Type Plan ${signedUsd(mtp.net, 0)} on ${mtp.trades} (${pct(mtp.win_rate)}), Saturday Fly ${signedUsd(sat.net, 0)} on ${sat.trades} (${pct(sat.win_rate)}).`,
-    w0 ? `Risk: the worst single trade was ${signedUsd(w0.net, 0)} (${w0.s}, ${w0.day}), ${pct(R.cap ? -w0.net / R.cap : null)} of the capital; max drawdown ${usd0(a.dd)} (${pct(a.ddp)} of the peak). The eight worst days: ${R.worst.map((r) => `${r.day} ${r.s.replace("Market-Type Plan", "plan").replace("Option Picks", "picks").replace("Saturday Fly", "Saturday")} ${signedUsd(r.net, 0)}`).join("; ")}.` : "",
-    "The cycle works without overlap: plan day trades close at 16:45, Option Picks runs 17:10–17:30, the plan's Down strangle opens at 23:30, and the Saturday trade owns Friday 21:30 to Saturday 17:30. The whole balance is free for every trade and nothing is skipped for lack of margin.",
+    `Who earns what: Option Picks ${signedUsd(op.net, 0)} on ${op.trades} trades (${pct(op.win_rate)} wins), Market Plan ${signedUsd(mtp.net, 0)} on ${mtp.trades} (${pct(mtp.win_rate)}), Saturday Fly ${signedUsd(sat.net, 0)} on ${sat.trades} (${pct(sat.win_rate)}).`,
+    w0 ? `Risk: the worst single trade was ${signedUsd(w0.net, 0)} (${w0.s}, ${w0.day}), ${pct(R.cap ? -w0.net / R.cap : null)} of the capital; max drawdown ${usd0(a.dd)} (${pct(a.ddp)} of the peak). The eight worst days: ${R.worst.map((r) => `${r.day} ${r.s.replace("Market Plan", "plan").replace("Option Picks", "picks").replace("Saturday Fly", "Saturday")} ${signedUsd(r.net, 0)}`).join("; ")}.` : "",
+    ovl.length ? `One thing to plan for: a Market Plan trade that misses its target is held to 17:30, so on ${ovl.length} days of the backtest it was still open when Option Picks entered at 17:10. This page counts both at full size; one account may not have the margin for both. Option Picks made ${signedUsd(ovl.reduce((x, r) => x + r.net, 0), 0)} on those ${ovl.length} days, so skipping it then would change the total from ${signedUsd(a.net, 0)} to ${signedUsd(a.net - ovl.reduce((x, r) => x + r.net, 0), 0)}. On every other day only one trade is open at a time.` : "",
     reds.length ? `The plan's red premium sign still matters: ${redLoss} of its ${mtpLoss} losing days were red-sign days (red days net ${signedUsd(reds.reduce((x, r) => x + r.net, 0), 0)} in total). Half size on red-sign days is the cleanest risk cut if one big loss is what you cannot afford.` : "",
-    `Saturday Fly is the biggest earner and the biggest single risk here (worst day ${signedUsd(sat.worst, 0)}, ${pct(R.cap && sat.worst != null ? -sat.worst / R.cap : null)} of the capital), because the site's backtest rule sizes it on capital × leverage ÷ BTC index with no margin for the second sold leg. Set the Saturday money split to 2 to see it at about Delta's margin size (about half the profit and half the worst day). Decide its size by the worst day you can afford, not by the profit.`,
+    `Saturday Fly is the biggest earner and the biggest single risk here (worst day ${signedUsd(sat.worst, 0)}, ${pct(R.cap && sat.worst != null ? -sat.worst / R.cap : null)} of the capital), because the site's backtest rule sizes it on capital × leverage ÷ BTC index with no margin for the second sold leg. Set the Saturday money split to 2 to see it at about Delta's margin size (about half the profit and half the worst day). It is already cut to half size in the weeks BTC's 30-day volatility is above 55.2%. Decide its size by the worst day you can afford, not by the profit.`,
     "Leverage is the main risk dial: at half the leverage every strategy's worst day and drawdown roughly halve and so does the net. Compound only once a few months of paper results match the backtest, and keep the compounding cap at what you believe Delta's books can fill.",
     "Suggested running order: keep the three as they are on one account, full balance per trade; never size on more than the balance less the worst backtest day; keep Option Picks off on Saturday; review the plan's red-sign days monthly.",
   ].filter(Boolean);
@@ -243,7 +245,7 @@ export default function CombinedPlan() {
   if (error && !d) return <Empty>Could not load this page: {error}</Empty>;
   if (!d) return <Empty>Loading…</Empty>;
   if (!d.rows?.length) return <Empty>{d.error ? `The combined journal is not on this server: ${d.error}` : "No trades to show yet."}</Empty>;
-  const sub = `Option Picks (17:10, no Saturday) + Market-Type Plan (its slot each day) + Saturday Fly (Friday 21:30 → Saturday 17:30) · one account · ${dmy(d.from)} → ${dmy(d.to)} · backtest on Delta Exchange India history, paper only`;
+  const sub = `Option Picks (17:10, no Saturday) + Market Plan (its slot each day) + Saturday Fly (Friday 21:30 → Saturday 17:30) · one account · ${dmy(d.from)} → ${dmy(d.to)} · backtest on Delta Exchange India history, paper only`;
   return (
     <div className="space-y-3" data-testid="combined-plan">
       <PageHead title={d.name} sub={sub} />
@@ -265,7 +267,7 @@ export default function CombinedPlan() {
         <Journal R={R} />
       </>)}
       <RuleCard items={d.rules} testid="cmb3-rule" />
-      <Note tone="slate">Sources: each strategy's own history on this site (Option Picks to {dmy(d.to)}, the Market-Type Plan replayed with the bot's code, Saturday Fly's backtest). The earlier two-strategy page (Option Picks + Saturday at real traded prices, $10,000 × 25x) is still at <Link to="/combined-10k" className="text-amber-300 underline">Combined $10,000 25x</Link>.</Note>
+      <Note tone="slate">Sources: each strategy's own history on this site (Option Picks to {dmy(d.to)}, the Market Plan replayed with the bot's code, Saturday Fly's backtest). The earlier two-strategy page (Option Picks + Saturday at real traded prices, $10,000 × 25x) is still at <Link to="/combined-10k" className="text-amber-300 underline">Combined $10,000 25x</Link>.</Note>
     </div>
   );
 }

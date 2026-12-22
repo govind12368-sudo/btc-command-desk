@@ -1,4 +1,4 @@
-"""Market-type plan paper bot (secure version): the rule code is the backtest's. These tests pin its timing, strike choice,
+"""Market Plan paper bot (secure version): the rule code is the backtest's. These tests pin its timing, strike choice,
 fills, fees, take-profit, the 16:45 buy-back, sizing and the one-trade-at-a-time rule on small cases."""
 from datetime import date, datetime
 
@@ -176,9 +176,9 @@ def test_bands_table_for_the_page():
 def test_backtest_card_is_16000_at_10x_with_the_insurance_wing():
     b = mp.BACKTEST
     assert (b["capital"], b["leverage"]) == (16000, 10) and "insurance wing" in b["stop"]
-    assert (b["net_fixed"], b["net_comp"], b["worst"], b["max_dd_fixed"], b["max_dd_comp"]) == (26845, 63230, -2678, 0.167, 0.167) and b["trades"] == 774
-    assert sum(b["years"].values()) == 26845 and b["without_wing"]["net_fixed"] == 30516 and "80% profit target" in b["stop"]
-    assert sum(v[0] for v in mp.BAND_BT.values()) == 774 and abs(sum(v[2] for v in mp.BAND_BT.values()) - 26845) <= 5    # the band table sums to the card
+    assert (b["net_fixed"], b["net_comp"], b["worst"], b["max_dd_fixed"], b["max_dd_comp"]) == (30598, 84705, -2262, 0.146, 0.146) and b["trades"] == 774
+    assert abs(sum(b["years"].values()) - 30598) <= 1 and b["without_wing"]["net_fixed"] == 34609 and "80% profit target" in b["stop"] and "17:30 settlement" in b["stop"]
+    assert sum(v[0] for v in mp.BAND_BT.values()) == 774 and abs(sum(v[2] for v in mp.BAND_BT.values()) - 30598) <= 5    # the band table sums to the card
 
 
 def test_band_numbers_match_the_backtest_card():
@@ -266,3 +266,45 @@ def test_backtest_data_per_btc_and_view_per_btc_fields(tmp_path, monkeypatch):
                   "gross": 73.7, "costs": 11.3, "net": 62.4, "exit": "Take 50%", "exit_ts": 1765754100, "wing_cost": 0.0, "wing_value": 0.0}}
     v = mp._view(d)
     assert v["nlegs"] == 2 and v["net_btc"] == 158.7 and v["gross_btc"] == 187.6 and v["net"] == 62.4
+
+
+# ---------------------------------------------------------------- held to the 17:30 settlement (owner, 22 Dec 2026)
+def test_a_trade_not_at_its_target_is_held_to_the_1730_settlement():
+    te, tc, tx = mp.entry_ts(D, "up"), mp.close_ts(D), mp.expiry_ts(D)
+    legs, prods = [("P-98000", 98000, "P")], {"P-98000": {"taker": 0.0001, "cap": 0.035}}
+    series = {"P-98000": {te - 900: 200.0, tc - 900: 120.0, tc: 10.0}}                     # 120 at 16:45: no target; 10 at 17:00 is not checked any more
+    fee = lambda px: min(0.0001 * 100000, 0.035 * px) * 1.18
+    go = lambda now, settle=None: mp.run(D, "up", legs, 100000.0, series, prods, now, qty=0.4, hold=True, settle=settle)
+    assert mp.HOLD is True and tx - tc == 45 * 60
+    assert go(tc + 60)["status"] == "open" and go(tx - 1)["status"] == "open"                # no buy-back at 16:45, and no target after it
+    wait = go(tx + 60)
+    assert wait["status"] == "open" and wait["settling"] is True                             # Delta's settlement price is not there yet
+    win = go(tx + 60, 99000.0)
+    assert (win["status"], win["exit"], win["exit_ts"]) == ("closed", "Settle 17:30", tx)
+    assert abs(win["net_btc"] - (198.0 - fee(200))) < 1e-9                                   # worthless: no exit fee, no slippage
+    loss = go(tx + 60, 97500.0)
+    fee_x = min(0.0001 * 97500, 0.035 * 500) * 1.18
+    assert abs(loss["net_btc"] - (198.0 - 500 - fee(200) - fee_x)) < 1e-9
+    early = mp.run(D, "up", legs, 100000.0, {"P-98000": {te - 900: 200.0, te: 30.0}}, prods, tx, hold=True, settle=90000.0)
+    assert early["exit"] == "Take 80%"                                                       # the target still comes first
+
+
+def test_a_paper_trade_keeps_the_exit_it_opened_with():
+    assert mp.hold_of({"legs": [["P", 1, "P"]], "hold": True}) is True
+    assert mp.hold_of({"legs": [["P", 1, "P"]], "take": 0.8}) is False                       # opened before 22 Dec 2026: bought back at 16:45
+
+
+def test_the_wing_settles_too():
+    te, tx = mp.entry_ts(D, "up"), mp.expiry_ts(D)
+    wing = [{"sym": "P-97000", "k": 97000, "type": "P", "qty": 0.4, "taker": 0.0001, "cap": 0.035}]
+    series = {"P-98000": {te - 900: 200.0}, "P-97000": {te - 900: 20.0}}
+    r = mp.run(D, "up", [("P-98000", 98000, "P")], 100000.0, series, {"P-98000": {"taker": 0.0001, "cap": 0.035}}, tx + 60, qty=0.4, wings=wing, hold=True, settle=95000.0)
+    assert r["exit_marks"] == [3000.0] and r["wing_exit"] == [2000.0]
+    assert -1000 < r["net_btc"] < -800                                                       # the 1,000 between the strikes less the premium kept
+
+
+def test_stored_history_is_the_hold_rule():
+    import json
+    import os
+    h = json.load(open(os.path.join(os.path.dirname(mp.__file__), "mtplan_history.json")))["trades"]
+    assert len(h) == 774 and {t["exit"] for t in h} == {"Take 80%", "Settle 17:30"} and sum(t["exit"] == "Settle 17:30" for t in h) == 78

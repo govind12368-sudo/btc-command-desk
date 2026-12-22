@@ -7,6 +7,7 @@ import { Card, Chip, PageHead, Empty, Note } from "@/components/desk/ui";
 import { CandleChart } from "@/components/desk/CandleChart";
 import { n, ist, ago, signedUsd } from "@/lib/fmt";
 import { MtfStrip } from "@/components/desk/charts";
+import { StrategyBoard } from "@/components/desk/StrategyBoard";
 
 // BTC Dashboard (owner, 14 Dec 2026): BTC now and every strategy's status on one screen, from each strategy's own page data
 // (server: home.py). The old signal tiles (decision, readiness, pillars, six factor, flow, desk brief) are gone; the signal
@@ -155,6 +156,7 @@ export default function Dashboard() {
   return (
     <div className="space-y-4" data-testid="home">
       <PageHead title="BTC Dashboard" sub={`${h.ist} IST · paper trading and backtests on Delta Exchange India · no orders are placed from this site`} />
+      {isAdmin && <StrategyBoard />}
       <MarketNow m={h.market} s={s} />
       {s?.day_type && <DayTypeCard day={s.day_type} compact />}
       <Today t={h.today} />
