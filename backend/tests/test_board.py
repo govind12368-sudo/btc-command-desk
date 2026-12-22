@@ -87,3 +87,14 @@ def test_option_picks_legs_carry_the_stop_price_and_the_price_now():
     assert (p["sold"], p["stop"], p["now"], p["exit"]) == (60.0, 120.0, 74.5, None)                              # Delta's price now
     assert (c["status"], c["stop_ist"], c["exit"]) == ("STOPPED", "17:18", 101.0)
     assert board.picks_legs(t)[0]["now"] == 70.0                                                                  # no answer: the last 1-minute mark
+
+
+def test_tomorrows_option_picks_never_shows_todays_prices(monkeypatch):
+    import asyncio
+    import lotcalc
+
+    async def live(strategy, *a, **k):
+        return {"ok": True, "expiry": "2026-12-22", "put": 3.4, "call": 123.2, "price": 45508.0, "strike": 45400.0}
+    monkeypatch.setattr(lotcalc, "live", live)
+    f = asyncio.new_event_loop().run_until_complete(board._picks_figures({}, "2026-12-23"))
+    assert "lines" not in f and "after today's options settle" in f["note"]

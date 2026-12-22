@@ -119,10 +119,12 @@ async def _plan_figures(x, btc, cfg, night=False):
             "target": f"Buy back at ${(1 - take) * sum(l['premium'] for l in sold):,.1f} per BTC or less", "premium": {"level": sign["band"], "color": sign["color"]} if sign and sign.get("ok") else None}
 
 
-async def _picks_figures(op_dash):
+async def _picks_figures(op_dash, expiry):
     import lotcalc
     import optpicks as op
     q = await lotcalc.live("picks")
+    if q.get("expiry") != expiry:                                      # 17:10 to 17:30: the calculator still reads today's options
+        return {"note": "Tomorrow's prices show here after today's options settle at 17:30"}
     if not q.get("ok"):
         return {"note": q.get("note")}
     key = op.ENABLED[0]
@@ -286,7 +288,7 @@ async def _build():
     for x in up:
         if x["state"] == "run" and x["name"] not in seen and (x["name"] != FLY or x["ts"] - now_ts < 72 * 3600) and (x["name"] == FLY or x["ts"] - now_ts < 30 * 3600):
             seen.add(x["name"])
-            c = _plan_figures(x, btc, cfg if x["name"] == PLAN else ncfg, x["name"] == NIGHT) if x["name"] in (PLAN, NIGHT) else _picks_figures(opd) if x["name"] == PICKS else _fly_figures(vol)
+            c = _plan_figures(x, btc, cfg if x["name"] == PLAN else ncfg, x["name"] == NIGHT) if x["name"] in (PLAN, NIGHT) else _picks_figures(opd, x["expiry"]) if x["name"] == PICKS else _fly_figures(vol)
             jobs.append((x, asyncio.ensure_future(safe(c, x["name"] + " figures"))))
     for x, j in jobs:
         x["figures"] = await j
