@@ -578,7 +578,7 @@ export default function LotCalculator() {
   const { data: meta } = useFetch("/lot-calculator");
   const saved = useRef(load()).current;
   const [params] = useSearchParams();
-  const asked = ["picks", "saturday", "mtplan"].includes(params.get("s")) ? params.get("s") : null, askedSlot = ["up", "range", "down"].includes(params.get("slot")) ? params.get("slot") : null;   // a link from the dashboard's board
+  const asked = ["picks", "saturday", "mtplan"].includes(params.get("s")) ? params.get("s") : null, askedSlot = ["up", "range", "down"].includes(params.get("slot")) ? params.get("slot") : null;   // a link from the Strategy Board
   const [strategy, setStrategy] = useState(asked || (saved.strategy === "saturday" || saved.strategy === "mtplan" ? saved.strategy : "picks"));
   const [open, setOpen] = useState(null);                 // the owner's open trade, while one is on (temporary)
   const calcKey = strategy === "open" ? "saturday" : strategy;

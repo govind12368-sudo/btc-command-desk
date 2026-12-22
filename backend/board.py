@@ -1,4 +1,4 @@
-"""The strategy board at the top of the dashboard (owner, 22 Dec 2026): what is running now, what runs next and which rule applies, in IST.
+"""The Strategy Board page (owner, 22 Dec 2026): what is running now, what runs next and which rule applies, in IST.
 Admin only (it shows the rules) and read-only: it places nothing and changes no bot.
 
 The market type of each Market Plan check is worked out the way the bot does it: BTC against its price 30 days before that check. That older price is

@@ -12,6 +12,7 @@ const Register = lazy(() => import("@/pages/auth/Register"));
 const Account = lazy(() => import("@/pages/Account"));
 const AdminUsers = lazy(() => import("@/pages/AdminUsers"));
 const Dashboard = lazy(() => import("@/pages/Dashboard"));
+const StrategyBoardPage = lazy(() => import("@/pages/StrategyBoardPage"));
 const Market = lazy(() => import("@/pages/Market"));
 const StrategyPage = lazy(() => import("@/pages/StrategyPage"));
 const Pillars = lazy(() => import("@/pages/Pillars"));
@@ -77,6 +78,7 @@ function Gate() {
       <Route path="/reset-password" element={<Reset />} />
       <Route element={<Layout />}>
         <Route path="/" element={<Dashboard />} />
+        <Route path="/strategy-board" element={isAdmin ? <StrategyBoardPage /> : <Navigate to="/" replace />} />
         <Route path="/market" element={<Market />} />
         <Route path="/scalping" element={<StrategyPage strat="scalp" key="scalp" />} />
         <Route path="/swing" element={<StrategyPage strat="swing" key="swing" />} />

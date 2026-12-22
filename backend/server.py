@@ -1185,7 +1185,7 @@ async def home_get(u=Depends(current_user)):
 
 @api.get("/board")
 async def board_get(u=Depends(admin_user)):
-    """The dashboard's strategy board (owner, 22 Dec 2026): what runs now, what runs next and which rule applies. Admin only: it shows the rules."""
+    """The Strategy Board page (owner, 22 Dec 2026): what runs now, what runs next and which rule applies. Admin only: it shows the rules."""
     import board
     return await board.board()
 
