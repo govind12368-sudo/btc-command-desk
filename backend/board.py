@@ -198,7 +198,7 @@ def time_bar(now_ts, upcoming, running, done, back=4, ahead=24):
     return {"from": a, "to": b, "blocks": out}
 
 
-def advice(mn, vol, up, held, now):
+def advice(mn, vol, up, held, now, skipped=None):
     """The board's sentences: which rule applies in this market, the Saturday size, and the margin when two trades meet. Plain facts from the rules."""
     out, mt, chg = [], mn.get("market"), mn.get("chg30")
     if mt and chg is not None:
@@ -217,7 +217,9 @@ def advice(mn, vol, up, held, now):
     if rv is not None:
         half = (vol.get("share") or 1) < 1
         out.append({"tone": "warn" if half else "ok", "text": f"Saturday Fly: {'half' if half else 'full'} size. BTC's 30-day volatility is {rv:.0%}, {'above' if half else 'under'} the {vol['line']:.1%} line."})
-    if held and now.timestamp() < _at(now.astimezone(IST).date(), 17, 30):
+    if skipped:
+        out.append({"tone": "warn", "text": f"Option Picks did not trade today: {skipped}."})
+    elif held and now.timestamp() < _at(now.astimezone(IST).date(), 17, 30):
         out.append({"tone": "warn", "text": "The Market Plan trade keeps its margin until 17:30 unless its target comes first. Option Picks enters at 17:10: keep free money for both, or skip Option Picks today."})
     return out
 
@@ -289,8 +291,9 @@ async def _build():
     for x, j in jobs:
         x["figures"] = await j
     held = next((r for r in running if r["name"] == PLAN and r["expiry"] == d0.isoformat() and r["end_word"] == "settles"), None)
+    skipped = next((t.get("reason") or t["status"].lower() for t in opd.get("live") or [] if t.get("day") == d0.isoformat() and t.get("status") in ("SKIPPED", "MISSED")), None)
     return {"now_ts": round(now_ts, 1), "market": {"type": mn.get("market"), "chg30": mn.get("chg30"), "btc": btc}, "vol": vol, "running": running, "coming": up, "next": next((x for x in up if x["state"] == "run"), None),
-            "bar": time_bar(now_ts, up, running, done), "advice": advice(mn, vol, up, held, now), "paper_only": True}
+            "bar": time_bar(now_ts, up, running, done), "advice": advice(mn, vol, up, held, now, skipped), "paper_only": True}
 
 
 _LOCK = asyncio.Lock()

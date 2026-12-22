@@ -69,6 +69,8 @@ def test_advice_names_the_rule_that_applies():
     b = board.advice({"market": "Up", "chg30": 0.2, "btc": 120000.0}, {"rv30": 0.4, "line": 0.552, "share": 1.0}, rows(btc=120000.0), {"name": "Market Plan"}, at(2026, 12, 22, 12, 0))
     assert "10:30 slot" in b[0]["text"] and "full size" in b[1]["text"] and "17:10" in b[2]["text"] and len(b) == 3
     assert len(board.advice({"market": "Up", "chg30": 0.2, "btc": 120000.0}, {}, rows(btc=120000.0), {"name": "Market Plan"}, NOW)) == 1      # after 17:30: no margin note
+    c = board.advice({"market": "Up", "chg30": 0.2, "btc": 120000.0}, {}, rows(btc=120000.0), {"name": "Market Plan"}, at(2026, 12, 22, 17, 12), "put mark $3.44 below $16")
+    assert c[-1]["text"] == "Option Picks did not trade today: put mark $3.44 below $16." and len(c) == 2                                    # no trade: nothing to share the margin with
 
 
 def test_the_board_only_reads():
