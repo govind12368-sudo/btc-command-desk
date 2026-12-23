@@ -44,6 +44,7 @@ const StrategyResults = lazy(loadPage(() => import("@/pages/StrategyResults")));
 const LotCalculator = lazy(loadPage(() => import("@/pages/LotCalculator")));
 const FundManager = lazy(loadPage(() => import("@/pages/FundManager")));
 const RealAccount = lazy(loadPage(() => import("@/pages/RealAccount")));
+const OptionBot = lazy(loadPage(() => import("@/pages/OptionBot")));
 const StraddleBot = lazy(loadPage(() => import("@/pages/StraddleBot")));
 const StrategyObserver = lazy(loadPage(() => import("@/pages/StrategyObserver")));
 const AutoTrade = lazy(loadPage(() => import("@/pages/AutoTrade")));
@@ -111,6 +112,7 @@ function Gate() {
         <Route path="/observer" element={<StrategyObserver />} />
         <Route path="/auto-trade" element={isAdmin ? <AutoTrade /> : <Navigate to="/" replace />} />
         <Route path="/real-account" element={isAdmin ? <RealAccount /> : <Navigate to="/" replace />} />
+        <Route path="/option-bot" element={isAdmin ? <OptionBot /> : <Navigate to="/" replace />} />
         <Route path="/straddle-bot" element={isAdmin ? <StraddleBot /> : <Navigate to="/" replace />} />
         <Route path="/validation" element={<Validation />} />
         <Route path="/settings" element={isAdmin ? <SettingsPage /> : <Navigate to="/" replace />} />

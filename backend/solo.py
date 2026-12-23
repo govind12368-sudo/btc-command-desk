@@ -509,6 +509,12 @@ async def step(now=None):
 HEARTBEAT = {"computed_at": None, "error": None}  # for Data Health: when the bot last finished a pass (23 Dec 2026). No rule reads it. (STATE is the settings collection.)
 
 
+def pace(now_ts):
+    """Seconds to the next pass: every 5 seconds in the minutes when a price the rules wait for has just come in (after each quarter hour, when every check
+    and every buy-back is decided), else every 30. Only how soon the bot looks, never what it decides (23 Dec 2026, so the Option Bot is not kept waiting)."""
+    return 5 if 0 <= now_ts % 900 < 150 else TICK
+
+
 async def loop():
     await asyncio.sleep(70)
     while True:
@@ -518,7 +524,7 @@ async def loop():
         except Exception as e:
             HEARTBEAT["error"] = str(e)[:160]
             log.exception("solo step failed")
-        await asyncio.sleep(TICK)
+        await asyncio.sleep(pace(datetime.now(IST).timestamp()))
 
 
 # ---------------------------------------------------------------- what to trade right now (live chain), for the ticket, the board and the calculator

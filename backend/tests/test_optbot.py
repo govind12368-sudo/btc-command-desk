@@ -1,0 +1,250 @@
+"""Option Bot (owner, 23 Dec 2026): it copies the two paper bots' trades as orders. No real-money path; never a naked leg; never twice; never late."""
+import asyncio
+import inspect
+import re
+import time
+from datetime import date
+
+import pytest
+
+pytest.importorskip("mongomock_motor")
+from mongomock_motor import AsyncMongoMockClient  # noqa: E402
+
+import mtplan as mp  # noqa: E402
+import optbot as ob  # noqa: E402
+import satpaper as sp  # noqa: E402
+import solo  # noqa: E402
+
+DAY = "2026-12-24"
+TE = mp.entry_ts(date(2026, 12, 24), "down")                    # Wed 23 Dec 23:30 IST
+run = lambda c: asyncio.new_event_loop().run_until_complete(c)
+
+
+class Fake:
+    """An exchange in memory. fail: {sym: how}; how = "none" (no buyers), "half" (fills half), "refuse", "lost" (fills, then the answer is lost)."""
+    books = {}
+
+    def __init__(self, fail=None, avail=None, pos=None):
+        self.pos, self.fail, self.avail, self.orders, self.settle_px = dict(pos or {}), dict(fail or {}), avail, [], None
+
+    async def info(self, sym):
+        return {"symbol": sym, "product_id": len(sym), "tick": 0.1, "settle": self.settle_px}
+
+    async def book(self, sym):
+        if self.fail.get(sym) == "none":
+            return {"buy": [], "sell": []}
+        p = self.books.get(sym, 100.0)
+        return {"buy": [(p - 1, 10 ** 6)], "sell": [(p + 1, 10 ** 6)]}
+
+    async def balance(self):
+        return None if self.avail is None else {"equity": self.avail, "available": self.avail}
+
+    async def set_leverage(self, leg, lev):
+        return lev
+
+    async def place(self, leg, side, size, price=None, tif="ioc", reduce_only=False, coid=None):
+        how, sym = self.fail.get(leg["symbol"]), leg["symbol"]
+        if how == "refuse" and not reduce_only:
+            raise RuntimeError("Delta 400: insufficient_margin")
+        assert coid not in [o[3] for o in self.orders], "the same order id was sent twice"
+        got = size // 2 if how == "half" and not reduce_only and size > 1 else size
+        if how == "half" and not reduce_only:
+            self.fail[sym] = "none"
+        self.orders.append((side, sym, got, coid, reduce_only))
+        self.pos[sym] = self.pos.get(sym, 0) + (got if side == "buy" else -got)
+        if how == "lost":
+            self.fail.pop(sym)
+            raise TimeoutError("no answer")
+        b = await Fake.book(self, sym) if self.fail.get(sym) != "none" else {"buy": [(99.0, 1)], "sell": [(101.0, 1)]}
+        return {"filled": got, "avg": b["sell"][0][0] if side == "buy" else b["buy"][0][0], "latency_ms": 5, "open": False}
+
+    async def positions(self, legs):
+        return {x["symbol"]: self.pos.get(x["symbol"], 0) for x in legs}
+
+    async def cancel_all(self, legs):
+        return None
+
+    async def close(self):
+        return None
+
+
+@pytest.fixture()
+def env(monkeypatch):
+    base = AsyncMongoMockClient()["ci"]
+    for m in (ob, solo, sp):
+        monkeypatch.setattr(m, "db", base)
+
+    async def nowait(*a):
+        return None
+    monkeypatch.setattr(ob, "_WAIT", nowait)
+    monkeypatch.setattr(ob, "ENTRY_SEC", 0.2)
+    monkeypatch.setattr(ob, "_BROKERS", {})
+    monkeypatch.setattr(ob, "_LOCKS", {})
+
+    async def strikes(expiry):
+        return {"P": [44000.0, 44800.0, 45000.0, 45200.0], "C": [48400.0, 48600.0, 48800.0, 51000.0]}
+    monkeypatch.setattr(ob, "listed", strikes)
+    ex = Fake()
+    monkeypatch.setattr(ob, "broker_for", lambda t: ob._BROKERS.setdefault("x", ex))
+    Fake.books = {"P1": 110.0, "C1": 98.0, "PW": 12.0, "CW": 9.0}
+    return base, ex
+
+
+def paper(status="open", **rule):
+    return {"_id": f"{DAY}-night", "expiry": DAY, "check": "night", "slot": "down", "status": status, "kind": "down", "name": "Down Strangle", "spot": 46800.0, "btc_now": 46800.0, "btc_30d": 61000.0, "qty": 0.512, "hold": True,
+            "settings": {"capital": 4000.0, "leverage": 12.0}, "legs": [["P1", 45000.0, "P", None, None], ["C1", 48600.0, "C", None, None]],
+            "wings": [{"sym": "PW", "k": 44000.0, "type": "P", "qty": 0.4}, {"sym": "CW", "k": 51000.0, "type": "C", "qty": 0.512}],
+            "rule": {"status": status, "entry_ts": TE, "fills": [109.0, 97.0], "wing_marks": [12.0, 9.0], **rule}}
+
+
+def only(base, tid=f"solo:{DAY}-night:CHECK"):
+    return run(base[ob.COLL].find_one({"_id": tid}))
+
+
+def test_there_is_no_real_money_path():
+    src = inspect.getsource(ob)
+    assert ob.MODES == ("CHECK", "TESTNET") and not re.search(r'"LIVE"|api\.india\.delta', src)
+    assert ob.TestnetBroker().mode == "TESTNET" and "testnet" in ob.TestnetBroker()._client().base_url.host
+    assert "place" in ob.BookBroker.__dict__ and "_req" not in inspect.getsource(ob.BookBroker) and "post" not in inspect.getsource(ob.BookBroker).lower()
+    assert ob.DEFAULTS["testnet"] is False
+
+
+def test_it_copies_the_paper_trade_insurance_first_and_only_once(env):
+    base, ex = env
+    run(base[solo.COLL].insert_one(paper()))
+    run(ob.step(TE + 70))
+    t = only(base)
+    assert t["status"] == "OPEN" and [(s, y, n) for s, y, n, *_ in ex.orders] == [("buy", "PW", 400), ("buy", "CW", 512), ("sell", "P1", 512), ("sell", "C1", 512)]
+    n = len(ex.orders)
+    run(ob.step(TE + 80)); run(ob.step(TE + 90))
+    assert len(ex.orders) == n and run(base[ob.COLL].count_documents({})) == 1
+    checks = {c["name"]: c["ok"] for c in ob.verify(only(base), paper())}
+    assert checks["Right trade for the market"] and checks["Strikes are the rule's"] and checks["Every leg filled"] and checks["Insurance bought before selling"] and checks["Positions match"] and checks["One trade at a time"]
+
+
+def test_it_leaves_when_the_paper_trade_leaves(env):
+    base, ex = env
+    run(base[solo.COLL].insert_one(paper()))
+    run(ob.step(TE + 70))
+    run(base[solo.COLL].replace_one({"_id": f"{DAY}-night"}, paper("closed", exit="Take 80%", exit_ts=TE + 5000, net=60.0)))
+    Fake.books = {"P1": 20.0, "C1": 15.0, "PW": 3.0, "CW": 0.3}                 # the call wing is worth less than $0.50: left to expire
+    ex.orders.clear()
+    run(ob.step(TE + 5040))
+    t = only(base)
+    assert [(s, y, r) for s, y, _, _, r in ex.orders] == [("buy", "P1", True), ("buy", "C1", True), ("sell", "PW", True)]
+    assert t["status"] == "CLOSED" and t["exit"] == "Take 80%" and ex.pos == {"PW": 0, "CW": 512, "P1": 0, "C1": 0}
+    gross = (109 - 21) * .512 + (97 - 16) * .512 + (2 - 13) * .4 + (0 - 10) * .512
+    assert abs(t["gross"] - gross) < 0.01 and t["net"] < t["gross"]
+
+
+def test_settlement_pays_each_option_its_value(env):
+    base, ex = env
+    run(base[solo.COLL].insert_one(paper()))
+    run(ob.step(TE + 70))
+    tx = mp.expiry_ts(date(2026, 12, 24))
+    run(ob.step(tx + 10))
+    assert only(base)["status"] == "SETTLING"                                    # Delta has not published the price yet
+    ex.settle_px = 44500.0
+    run(ob.step(tx + 60))
+    t = only(base)
+    assert t["status"] == "CLOSED" and abs(t["gross"] - ((109 - 500) * .512 + 97 * .512 - 13 * .4 - 10 * .512)) < 0.01
+
+
+@pytest.mark.parametrize("sym,how", [("C1", "none"), ("C1", "half"), ("P1", "refuse"), ("CW", "none"), ("PW", "half")])
+def test_an_entry_that_cannot_be_filled_whole_is_closed_never_a_naked_leg(env, sym, how):
+    base, ex = env
+    ex.fail[sym] = how
+    run(base[solo.COLL].insert_one(paper()))
+    run(ob.step(TE + 70))
+    if sym in ("CW", "PW"):
+        assert not [o for o in ex.orders if o[0] == "sell" and not o[4]], "an option was sold without its insurance"
+    ex.fail.clear()
+    for k in range(3):
+        run(ob.step(TE + 80 + k))
+    t = only(base)
+    assert t["status"] == "FAILED" and t["failed"] and min(ex.pos.values()) == 0               # nothing sold is left open
+    assert not any(ex.pos.values()) or (sym, how) == ("PW", "half")                # a bought option nobody bids for can only expire: it cannot lose more
+
+
+def test_a_lost_answer_does_not_send_the_order_twice(env):
+    base, ex = env
+    ex.fail["P1"] = "lost"
+    run(base[solo.COLL].insert_one(paper()))
+    run(ob.step(TE + 70))
+    t = only(base)
+    assert t["status"] == "OPEN" and ex.pos["P1"] == -512 and len([o for o in ex.orders if o[1] == "P1"]) == 1 and next(x for x in t["legs"] if x["sym"] == "P1")["estimated"]
+
+
+def test_never_late_and_never_on_top_of_another_position(env):
+    base, ex = env
+    run(base[solo.COLL].insert_one(paper()))
+    run(ob.step(TE + 700))
+    assert only(base)["status"] == "MISSED" and ex.orders == []
+    run(base[ob.COLL].delete_many({}))
+    ex.pos["P1"] = -10                                                             # the owner's own trade
+    run(ob.step(TE + 70))
+    assert only(base)["status"] == "SKIPPED" and ex.orders == [] and ex.pos["P1"] == -10
+
+
+def test_a_restart_in_the_middle_of_the_entry_ends_flat(env):
+    base, ex = env
+    run(base[solo.COLL].insert_one(paper()))
+    run(ob.step(TE + 70))
+    ex.pos.update(P1=-512, C1=-100)                                                # the server died while the call was being sold
+    run(base[ob.COLL].update_one({}, {"$set": {"status": "ENTERING"}}))
+    run(ob.step(TE + 80))
+    assert only(base)["status"] == "FAILED" and not any(ex.pos.values())
+
+
+def test_the_safety_close_does_not_wait_for_a_silent_paper_bot(env):
+    base, ex = env
+    d = {**paper(), "kind": "night", "name": "Night Strangle", "hold": False}
+    run(base[solo.COLL].insert_one(d))
+    run(ob.step(TE + 70))
+    tc = mp.close_ts(date(2026, 12, 24))
+    run(ob.step(tc + 100)); assert only(base)["status"] == "OPEN"
+    run(ob.step(tc + 300)); assert only(base)["status"] == "CLOSED" and "safety" in only(base)["exit"]
+
+
+def test_size_is_cut_to_the_account_and_the_limit(env):
+    legs = ob.plan_of("solo", paper())["legs"]
+    assert ob.fit(legs, 46800.0, 12.0, None, 2000) == (1.0, None)
+    s, why = ob.fit(legs, 46800.0, 12.0, 1000.0, 2000)
+    assert 0.2 < s < 0.26 and "$1,000" in why and ob.fit(legs, 46800.0, 12.0, None, 256)[0] == 0.5
+
+
+def test_the_saturday_fly_becomes_four_orders():
+    d = {"_id": "2026-12-26", "expiry": "2026-12-26", "status": "open", "spot": 47000.0, "lots": 100, "settings": {"leverage": 10.0}, "rule": {"fills": [500.0, 480.0, 40.0, 30.0]},
+         "legs": [[-1, "SP", 47000.0, "P", None, None], [-1, "SC", 47000.0, "C", None, None], [1, "BP", 44600.0, "P", None, None], [1, "BC", 49400.0, "C", None, None]]}
+    p = ob.plan_of("fly", d)
+    assert [(x["side"], x["sym"], x["lots"], x["rule"]) for x in p["legs"]] == [("BUY", "BP", 100, 40.0), ("BUY", "BC", 100, 30.0), ("SELL", "SP", 100, 500.0), ("SELL", "SC", 100, 480.0)]
+    assert p["hold"] and p["entry_ts"] == sp.times(date(2026, 12, 26))[0] and ob.plan_of("fly", {**d, "lots": 0}) is None
+
+
+def test_the_second_opinion_on_the_strikes():
+    ks = [float(k) for k in range(44000, 50001, 200)]
+    L = {"P": ks, "C": ks}
+    assert ob.pick("down", 46846.0, L) == [("SELL", "P", 45000.0), ("SELL", "C", 48800.0)]
+    assert ob.pick("day_up", 46846.0, L) == [("SELL", "P", 46800.0), ("BUY", "P", 45400.0)]
+    assert ob.pick("day_range", 46846.0, L)[0] == ("SELL", "P", 46600.0)
+    assert ob.pick("fly", 46846.0, L) == [("SELL", "P", 46800.0), ("SELL", "C", 46800.0), ("BUY", "P", 44600.0), ("BUY", "C", 49200.0)]
+
+
+def test_order_ids_are_short_and_unique():
+    t = {"_id": "solo:2026-12-24-night:TESTNET"}
+    ids = {ob.coid(t, i, n, o) for i in range(4) for n in range(40) for o in (True, False)}
+    assert len(ids) == 320 and max(map(len, ids)) <= 32
+
+
+def test_the_paper_bots_only_look_sooner():
+    q = 1_800_000_000 // 900 * 900
+    assert solo.pace(q + 10) == 5 and solo.pace(q + 400) == solo.TICK
+    et, _ = sp.times(date(2026, 12, 26))
+    assert sp.pace(et + 300) == 5 and sp.pace(et + 900) == sp.TICK and sp.pace(et - 86400) == sp.TICK
+
+
+def test_testnet_needs_a_key(env, monkeypatch):
+    import delta_broker
+    monkeypatch.setattr(delta_broker, "keys", lambda m: None)
+    with pytest.raises(ValueError, match="No practice"):
+        run(ob.save_settings({"testnet": True}, "me"))

@@ -20,6 +20,7 @@ ENGINES = [  # module, label, cycle in seconds, key holding the last run
     ("optpicks", "Option Picks", 900, "computed_at"),
     ("satpaper", "Saturday Fly (paper bot)", 60, "computed_at"),
     ("solo", "One Trade Plan (paper bot)", 30, "computed_at"),
+    ("optbot", "Option Bot (One Trade Plan and Saturday Fly orders)", 30, "computed_at"),
     # "Strategy Observer" left this list on 23 Dec 2026: its loop has not run since 14 Dec (page retired), so it showed WAITING for ever and the page
     # could never read "all healthy". The Market Plan and Night Strangle bots are stopped (retired 23 Dec) and are not listed either.
     ("daytype", "Day-type switch", 60, "updated"),
