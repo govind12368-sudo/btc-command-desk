@@ -506,14 +506,17 @@ async def _work(t, b, i, slip, until, out=False):
 
 async def stand_in(t, b):
     """The practice exchange lists fewer strikes than the real one. A contract it does not have is replaced by the nearest it has: for insurance always one
-    further out than the sold option. Practice only, and written on the leg. A sold option without a near stand-in stops the entry."""
+    further out than the sold option. A sold option on the demo's last strike moves one strike in, so its insurance has a place. Practice only, and written on the leg. A sold option without a near stand-in stops the entry."""
     have = await b.listed(t["expiry"])
     names = set(have)
     sold = {x["type"]: x["k"] for x in t["legs"] if x["side"] == "SELL"}
+    cover = {x["type"] for x in t["legs"] if x["side"] == "BUY"}
+    beyond = lambda ty, k: any(ty == u and (j < k if ty == "P" else j > k) for u, j in have.values())      # is there a strike left for the insurance?
     for x in sorted(t["legs"], key=lambda x: x["side"] != "SELL"):      # the sold options first: the insurance is placed around them
-        if x["sym"] in names:
+        room = x["side"] == "BUY" or x["type"] not in cover or beyond(x["type"], x["k"])
+        if x["sym"] in names and room:
             continue
-        ks = [(k, s) for s, (ty, k) in have.items() if ty == x["type"]]
+        ks = [(k, s) for s, (ty, k) in have.items() if ty == x["type"] and (x["side"] == "BUY" or ty not in cover or beyond(ty, k))]
         if x["side"] == "BUY":
             ks = [(k, s) for k, s in ks if (k < sold[x["type"]] if x["type"] == "P" else k > sold[x["type"]])]
         best = min(ks, key=lambda c: abs(c[0] - x["k"])) if ks else None

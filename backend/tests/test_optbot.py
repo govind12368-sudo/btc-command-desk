@@ -466,3 +466,17 @@ def test_a_strike_the_demo_does_not_have_gets_a_marked_stand_in(env, monkeypatch
     t2 = {**t, "legs": [dict(x) for x in ob.plan_of("solo", paper())["legs"]]}
     with pytest.raises(RuntimeError, match="does not have"):
         run(ob.stand_in(t2, ex))
+
+
+def test_a_sold_option_on_the_demos_last_strike_makes_room_for_its_insurance():
+    """23 Dec 2026: the rule sold the 48,800 call, the highest strike the demo exchange lists, so there was nothing to insure it with."""
+    class B:
+        async def listed(self, expiry):
+            return {**{f"P{k}": ("P", float(k)) for k in range(42000, 49000, 200)}, **{f"C{k}": ("C", float(k)) for k in range(42000, 49000, 200)}}
+    L = lambda side, ty, k: {"side": side, "type": ty, "k": float(k), "sym": f"{ty}{k}"}
+    t = {"expiry": "2026-12-24", "spot": 46850.0, "legs": [L("BUY", "P", 42800), L("BUY", "C", 51200), L("SELL", "P", 45000), L("SELL", "C", 48800)]}
+    run(ob.stand_in(t, B()))
+    assert [(x["side"], x["sym"], x.get("instead_of")) for x in t["legs"]] == [("BUY", "P42800", None), ("BUY", "C48800", 51200.0), ("SELL", "P45000", None), ("SELL", "C48600", 48800.0)]
+    t["legs"] = [L("BUY", "C", 51600), L("SELL", "C", 49200)]                          # more than 1% away: still no trade
+    with pytest.raises(RuntimeError, match="does not have"):
+        run(ob.stand_in(t, B()))
