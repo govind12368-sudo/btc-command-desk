@@ -414,3 +414,19 @@ def test_one_fault_starts_the_practice_count_again(env, monkeypatch):
     assert run(ob.practice_run("solo")) == 2
     monkeypatch.setattr(ob, "verify", lambda *a: [{"ok": True}, {"ok": False}])
     assert run(ob.practice_run("solo")) == 0
+
+
+def test_practice_trades_use_the_practice_capital(env, monkeypatch):
+    base, ex = env
+    import delta_broker
+    monkeypatch.setattr(delta_broker, "keys", lambda m: ("k", "s"))
+    ex.avail = 5000.0
+    run(ob.save_settings({"testnet": True, "check": False}, "me"))
+    assert run(ob.settings())["practice_capital"] == 130.0
+    run(base[solo.COLL].insert_one(paper()))
+    run(ob.step(TE + 70))
+    t = only(base, f"solo:{DAY}-night:TESTNET")
+    assert t["status"] == "OPEN" and [x["filled"] for x in t["legs"]] == [13, 16, 16, 16] and "$130" in t["cut"]["why"]      # 130 / 4,000 of 400 and 512 lots
+    for bad in (50, 20000):
+        with pytest.raises(ValueError):
+            run(ob.save_settings({"practice_capital": bad}, "me"))

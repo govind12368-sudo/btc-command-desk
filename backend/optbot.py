@@ -39,7 +39,7 @@ MODE_NAME = {CHECK: "Real order book check", TESTNET: "Practice exchange", LIVE:
 STRATS = {"solo": solo.SOLO, "fly": "Saturday Fly"}
 COLL, EVENTS, STATE = "optbot_trades", "optbot_events", "optbot_state"
 ACTIVE = ("ENTERING", "OPEN", "CLOSING", "SETTLING")
-DEFAULTS = {"check": True, "testnet": False, "max_lots": 2000, "slip_pct": 5.0}
+DEFAULTS = {"check": True, "testnet": False, "max_lots": 2000, "slip_pct": 5.0, "practice_capital": 130.0}      # practice_capital: owner, 23 Dec 2026
 # Real money. capital: what the plan is sized on; keep_free: money of the account the bot never counts as its own (the owner's 5:10 pm straddle);
 # loss_pct: of the capital, open loss included: the trade is closed and the mode turns itself off. The worst trade of the backtest lost 14.5%.
 LIVE_DEFAULTS = {"capital": 500.0, "max_lots": 100, "keep_free": 8300.0, "loss_pct": 20.0}
@@ -214,12 +214,13 @@ def live_size(t, live, available):
     return share, note
 
 
-def fit(legs, spot, lev, available, max_lots):
-    """The share of the paper size the practice account can carry: (share, why). Every leg is cut by the same share, so the shape stays the rule's."""
+def fit(legs, spot, lev, available, max_lots, want=None):
+    """The share of the paper size the practice account can carry: (share, why). Every leg is cut by the same share, so the shape stays the rule's.
+    want: (share, reason) asked for by the practice capital."""
     top = max(x["lots"] for x in legs)
     need = sum(spot * CV * x["lots"] / lev for x in legs if x["side"] == "SELL") + sum((x["rule"] or 0) * CV * x["lots"] for x in legs if x["side"] == "BUY")
-    share, why = 1.0, None
-    if top > max_lots:
+    share, why = want or (1.0, None)
+    if top * share > max_lots:
         share, why = max_lots / top, f"the bot's limit is {max_lots:,.0f} lots a leg"
     if available is not None and need * 1.05 * share > available:
         share, why = available / (need * 1.05), f"the account has ${available:,.0f} free and the full size needs about ${need * 1.05:,.0f}"
@@ -242,6 +243,11 @@ async def save_settings(patch, by):
             if not 1 <= n <= 10000:
                 raise ValueError("Largest size per leg: between 1 and 10,000 lots")
             clean[k] = n
+        elif k == "practice_capital":
+            x = float(v)
+            if not (math.isfinite(x) and 100 <= x <= 10000):
+                raise ValueError("Practice capital: between $100 and $10,000")
+            clean[k] = x
         else:
             raise ValueError(f"Unknown setting: {k}")
     if clean.get("testnet"):
@@ -503,7 +509,8 @@ async def enter(t, b, cfg):
             await event(f"{t['name']} {t['expiry']}: skipped. {why}", "warn", True, LIVE)
             return
     else:
-        share, why = fit(t["legs"], t["spot"], t["lev"], bal["available"] if bal else None, cfg["max_lots"])
+        share, why = fit(t["legs"], t["spot"], t["lev"], bal["available"] if bal else None, cfg["max_lots"],
+                         (cfg["practice_capital"] / t["paper_capital"], f"${cfg['practice_capital']:,.0f} of practice capital") if t["mode"] == TESTNET and t.get("paper_capital") and not t.get("drill") else None)
     if share != 1:
         for x in t["legs"]:
             x["lots"] = max(1 if x["side"] == "BUY" else 0, int(math.floor(x["lots"] * share + 1e-9)))

@@ -1234,7 +1234,7 @@ async def home_get(u=Depends(current_user)):
 
 
 class OptBotIn(BaseModel):
-    action: Literal["check_on", "check_off", "testnet_on", "testnet_off", "stop_all", "rehearse", "max_lots", "live_on", "live_off", "live_stop", "live_test", "live_limits", "live_strat"]
+    action: Literal["check_on", "check_off", "testnet_on", "testnet_off", "stop_all", "rehearse", "max_lots", "practice_capital", "live_on", "live_off", "live_stop", "live_test", "live_limits", "live_strat"]
     mode: Literal["CHECK", "TESTNET"] = "CHECK"
     strat: Literal["solo", "fly"] = "solo"
     value: Optional[int] = None
@@ -1258,6 +1258,8 @@ async def optbot_control(body: OptBotIn, request: Request, u=Depends(admin_user)
             await optbot.save_settings({k: v == "on"}, u["email"])
         elif body.action == "max_lots":
             await optbot.save_settings({"max_lots": body.value or 0}, u["email"])
+        elif body.action == "practice_capital":
+            await optbot.save_settings({"practice_capital": body.value or 0}, u["email"])
         elif body.action == "live_on":
             me = await db.users.find_one({"email": u["email"]}) or {}
             ok = bool(me.get("totp_enabled") and me.get("totp_secret_enc")) and SEC.totp_ok(SEC.decrypt_secret(me["totp_secret_enc"]), body.code)
