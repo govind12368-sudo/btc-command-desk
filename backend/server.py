@@ -1232,6 +1232,13 @@ async def home_get(u=Depends(current_user)):
     return await home.summary(viewer.is_admin(u), hidden)
 
 
+@api.get("/home/charts")
+async def home_charts(u=Depends(admin_user)):
+    """The Dashboard's charts (owner, 23 Dec 2026): paper trades, open trades with their graph, the timeline. Admin only: entry times and strikes."""
+    import homeviz
+    return await homeviz.view()
+
+
 @api.get("/deskline")
 async def deskline_get(u=Depends(current_user)):
     """The status line under the top bar (owner, 23 Dec 2026): market type, the next entries, what is open, system health.
