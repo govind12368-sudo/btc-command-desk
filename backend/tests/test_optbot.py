@@ -21,7 +21,7 @@ run = lambda c: asyncio.new_event_loop().run_until_complete(c)
 
 class Fake:
     """An exchange in memory. fail: {sym: how}; how = "none" (no buyers), "half" (fills half), "refuse", "lost" (fills, then the answer is lost)."""
-    books = {}
+    books, menu = {}, None
 
     def __init__(self, fail=None, avail=None, pos=None):
         self.pos, self.fail, self.avail, self.orders, self.settle_px = dict(pos or {}), dict(fail or {}), avail, [], None
@@ -34,6 +34,9 @@ class Fake:
             return {"buy": [], "sell": []}
         p = self.books.get(sym, 100.0)
         return {"buy": [(p - 1, 10 ** 6)], "sell": [(p + 1, 10 ** 6)]}
+
+    async def listed(self, expiry):
+        return self.menu or {"P1": ("P", 45000.0), "C1": ("C", 48600.0), "PW": ("P", 44000.0), "CW": ("C", 51000.0), "SP": ("P", 47000.0), "SC": ("C", 47000.0), "BP": ("P", 44600.0), "BC": ("C", 49400.0)}
 
     async def balance(self):
         return None if self.avail is None else {"equity": self.avail, "available": self.avail}
@@ -103,7 +106,7 @@ def only(base, tid=f"solo:{DAY}-night:CHECK"):
 def test_check_and_practice_cannot_reach_the_real_exchange():
     assert ob.TestnetBroker().mode == "TESTNET" and "testnet" in ob.TestnetBroker()._client().base_url.host
     assert "place" in ob.BookBroker.__dict__ and "_req" not in inspect.getsource(ob.BookBroker) and "post" not in inspect.getsource(ob.BookBroker).lower()
-    assert ob.DEFAULTS["testnet"] is False
+    assert "demo" not in ob.DEFAULTS and "testnet" not in ob.DEFAULTS
 
 
 def test_it_copies_the_paper_trade_insurance_first_and_only_once(env):
@@ -244,7 +247,7 @@ def test_testnet_needs_a_key(env, monkeypatch):
     import delta_broker
     monkeypatch.setattr(delta_broker, "keys", lambda m: None)
     with pytest.raises(ValueError, match="No practice"):
-        run(ob.save_settings({"testnet": True}, "me"))
+        run(ob.demo_strat("solo", True, "me"))
 
 
 # ---------------------------------------------------------------- real money
@@ -421,7 +424,7 @@ def test_practice_trades_use_the_practice_capital(env, monkeypatch):
     import delta_broker
     monkeypatch.setattr(delta_broker, "keys", lambda m: ("k", "s"))
     ex.avail = 5000.0
-    run(ob.save_settings({"testnet": True, "check": False}, "me"))
+    run(ob.demo_strat("solo", True, "me")); run(ob.save_settings({"check": False}, "me"))
     assert run(ob.settings())["practice_capital"] == 130.0
     run(base[solo.COLL].insert_one(paper()))
     run(ob.step(TE + 70))
@@ -430,3 +433,36 @@ def test_practice_trades_use_the_practice_capital(env, monkeypatch):
     for bad in (50, 20000):
         with pytest.raises(ValueError):
             run(ob.save_settings({"practice_capital": bad}, "me"))
+
+
+def test_each_strategy_has_its_own_demo_switch(env, monkeypatch):
+    base, ex = env
+    import delta_broker
+    monkeypatch.setattr(delta_broker, "keys", lambda m: ("k", "s"))
+    ex.avail = 5000.0
+    run(ob.demo_strat("fly", True, "me")); run(ob.save_settings({"check": False}, "me"))
+    run(base[solo.COLL].insert_one(paper())); run(ob.step(TE + 70))
+    assert run(base[ob.COLL].count_documents({})) == 0                                 # the plan is off on the demo
+    run(base[sp.COLL].insert_one(dict(FLY))); run(ob.step(sp.times(date(2026, 12, 26))[0] + 330))
+    assert [(t["strat"], t["mode"], t["status"]) for t in run(base[ob.COLL].find({}).to_list(9))] == [("fly", "TESTNET", "OPEN")]
+    run(ob.close_all("me"))
+    assert run(ob.settings())["demo"] == {"solo": False, "fly": False}
+
+
+def test_a_strike_the_demo_does_not_have_gets_a_marked_stand_in(env, monkeypatch):
+    base, ex = env
+    import delta_broker
+    monkeypatch.setattr(delta_broker, "keys", lambda m: ("k", "s"))
+    ex.avail, ex.menu = 5000.0, {"P1": ("P", 45000.0), "C1": ("C", 48600.0), "PW": ("P", 44000.0), "C2": ("C", 48800.0), "C0": ("C", 47000.0)}      # no 51,000 call
+    run(ob.demo_strat("solo", True, "me"))
+    run(base[solo.COLL].insert_one(paper())); run(ob.step(TE + 70))
+    t = only(base, f"solo:{DAY}-night:TESTNET")
+    w = next(x for x in t["legs"] if x["side"] == "BUY" and x["type"] == "C")
+    assert t["status"] == "OPEN" and (w["sym"], w["k"], w["instead_of"]) == ("C2", 48800.0, 51000.0)
+    c = {x["name"]: x["ok"] for x in ob.verify(t, paper())}
+    assert c["Strikes are the rule's"] is True and c["Stand-in strikes"] is None
+    assert only(base)["legs"][1]["sym"] == "CW"                                        # the real order book check keeps the rule's own strike
+    ex.menu = {"P1": ("P", 45000.0), "PW": ("P", 44000.0)}                             # no calls at all: no trade, nothing sent
+    t2 = {**t, "legs": [dict(x) for x in ob.plan_of("solo", paper())["legs"]]}
+    with pytest.raises(RuntimeError, match="does not have"):
+        run(ob.stand_in(t2, ex))

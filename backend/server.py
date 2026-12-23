@@ -1234,7 +1234,7 @@ async def home_get(u=Depends(current_user)):
 
 
 class OptBotIn(BaseModel):
-    action: Literal["check_on", "check_off", "testnet_on", "testnet_off", "stop_all", "rehearse", "max_lots", "practice_capital", "live_on", "live_off", "live_stop", "live_test", "live_limits", "live_strat"]
+    action: Literal["check_on", "check_off", "demo_strat", "stop_all", "rehearse", "max_lots", "practice_capital", "live_on", "live_off", "live_stop", "live_test", "live_limits", "live_strat"]
     mode: Literal["CHECK", "TESTNET"] = "CHECK"
     strat: Literal["solo", "fly"] = "solo"
     value: Optional[int] = None
@@ -1253,7 +1253,7 @@ async def optbot_get(u=Depends(admin_user)):
 async def optbot_control(body: OptBotIn, request: Request, u=Depends(admin_user)):
     out = {}
     try:
-        if body.action in ("check_on", "check_off", "testnet_on", "testnet_off"):
+        if body.action in ("check_on", "check_off"):
             k, v = body.action.split("_")
             await optbot.save_settings({k: v == "on"}, u["email"])
         elif body.action == "max_lots":
@@ -1268,6 +1268,8 @@ async def optbot_control(body: OptBotIn, request: Request, u=Depends(admin_user)
             await optbot.live_off(f"turned off by {u['email']}")
         elif body.action == "live_test":
             out = {"test": await optbot.live_test(u["email"])}
+        elif body.action == "demo_strat":
+            await optbot.demo_strat(body.strat, bool(body.value), u["email"])
         elif body.action == "live_strat":
             await optbot.live_strat(body.strat, bool(body.value), u["email"])
         elif body.action == "live_limits":
