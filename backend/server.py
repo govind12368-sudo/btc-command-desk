@@ -1264,8 +1264,8 @@ async def research_get(u=Depends(viewer.page("/research"))):
     """Research & Edge: data loaded, how many strategy versions were tested, what was kept and its results (no strategy rules)."""
     hidden = None
     if not viewer.is_admin(u):         # users only see results of pages open to them (and a total of those only)
-        hidden = set(await viewer.hidden_for_users()) | {"/straddle-bot", "/real-account"}
-    return await research.overview(hidden)
+        hidden = set(await viewer.hidden_for_users()) | {"/straddle-bot", "/real-account", "/solo-plan"}      # admin-only pages
+    return await research.overview(hidden, admin=viewer.is_admin(u))
 
 
 @api.get("/candle-runs")

@@ -5,7 +5,8 @@ import { Card, PageHead, KpiStrip, Note, Empty } from "@/components/desk/ui";
 import { signedUsd, ist } from "@/lib/fmt";
 
 // Research & Edge (owner, 28 Nov 2026): the data loaded, every strategy search, what passed each check, and the results of the
-// strategies that were kept. No strategy rules are shown.
+// strategies that were kept. No strategy rules are shown. 23 Dec 2026 (owner): the Saturday Fly and the One Trade Plan joined; the
+// server leaves out the rows of pages this viewer cannot open, and sends what left the site to admins only.
 const pnlTone = (v) => (v > 0 ? "text-teal-300" : v < 0 ? "text-red-300" : "text-slate-300");
 const pctTxt = (v) => (v == null ? "—" : `${Math.round(v * 100)}%`);
 const retTxt = (v) => (v == null ? "—" : `${v >= 0 ? "+" : "−"}${Math.abs(v * 100).toFixed(1)}%`);
@@ -23,10 +24,10 @@ function DataTable({ rows }) {
         <thead><tr><th>Data</th><th>From</th><th>To</th><th className="num">Years</th><th>Used for</th></tr></thead>
         <tbody>{rows.map((d) => (
           <tr key={d.what}>
-            <td className="max-w-[420px] whitespace-normal">{d.what}</td>
+            <td className="min-w-[230px] max-w-[420px] whitespace-normal">{d.what}</td>
             <td className="font-mono">{day(d.from)}</td><td className="font-mono">{day(d.to)}</td>
             <td className="num">{d.years}</td>
-            <td className="max-w-[360px] whitespace-normal text-slate-400">{d.used}</td>
+            <td className="min-w-[220px] max-w-[360px] whitespace-normal text-slate-400">{d.used}</td>
           </tr>))}
         </tbody>
       </table>
@@ -42,12 +43,12 @@ function FunnelTable({ rows, totals }) {
         <tbody>
           {rows.map((f) => (
             <tr key={f.search}>
-              <td className="max-w-[260px] whitespace-normal">{f.search}</td>
-              <td className="max-w-[200px] whitespace-normal text-slate-400">{f.data}</td>
+              <td className="min-w-[200px] max-w-[260px] whitespace-normal">{f.search}</td>
+              <td className="min-w-[170px] max-w-[200px] whitespace-normal text-slate-400">{f.data}</td>
               <td className="num">{int(f.tested)}</td>
-              <td className="max-w-[360px] whitespace-normal text-slate-300">{f.passed}</td>
+              <td className="min-w-[300px] max-w-[360px] whitespace-normal text-slate-300">{f.passed}</td>
               <td className={`num font-semibold ${f.kept ? "text-teal-300" : "text-slate-500"}`}>{f.kept}</td>
-              <td className="max-w-[260px] whitespace-normal">{f.kept_as}</td>
+              <td className="min-w-[170px] max-w-[260px] whitespace-normal">{f.kept_as}</td>
             </tr>))}
           <tr className="border-t-2 border-line2 font-semibold">
             <td>Total</td><td /><td className="num">{int(totals.tested)}</td>
@@ -175,7 +176,7 @@ export default function Research() {
       <PageHead title="Research & Edge"
         sub="How the strategies on this site were found: the data we loaded, every search we ran, what passed each check, and what the strategies we kept have made after fees." />
       <KpiStrip testid="research-kpis" items={[
-        { label: "Price history loaded", value: `${t.years} years`, sub: "BTC since 1 Jan 2023" },
+        { label: "Price history loaded", value: `${t.years} years`, sub: t.since ? `longest series since ${day(t.since)}` : null },
         { label: "Versions backtested", value: int(t.tested), sub: `${t.searches} separate searches` },
         { label: "Strategies kept", value: int(t.kept), sub: "now in paper trading", cls: "text-teal-300" },
         kept.length ? { label: "Proven", value: `${proven} of ${profitable}`, sub: "profitable strategies meet every bar (no repeats)", cls: "text-teal-300" } : null,
@@ -183,8 +184,9 @@ export default function Research() {
         { label: "Kept share", value: `1 in ${int(Math.round((t.tested || 0) / Math.max(t.kept || 1, 1)))}`, sub: "of the versions tested" },
       ]} />
       <Card title="Data loaded" sub="Real exchange data, each value as it was known at the time" testid="research-data-card"><DataTable rows={d.data || []} /></Card>
-      <Card title="Every search, and what passed" sub="One version = one rule set on one timeframe, with one exit and one direction" testid="research-funnel-card">
+      <Card title="Every search, and what passed" sub="One version = one rule set on one timeframe, with one exit and one direction · searches that kept nothing are not listed" testid="research-funnel-card">
         <FunnelTable rows={d.funnel || []} totals={t} />
+        {(d.changes || []).map((c) => <Note key={c} tone="slate" className="mt-2">{c}</Note>)}
       </Card>
       <Card title="The strategies we kept: results after fees" sub={d.computed_at ? `read live from each strategy's page · ${ist(d.computed_at)}` : null} testid="research-kept-card">
         <KeptTable rows={d.kept || []} combined={d.combined} />

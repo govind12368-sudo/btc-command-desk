@@ -10,13 +10,14 @@ def test_overview_totals_add_up_and_show_no_rules(monkeypatch):
         return []
     monkeypatch.setattr(research, "kept", no_kept)
     out = asyncio.run(research.overview())
-    assert out["totals"]["tested"] == sum(f["tested"] for f in out["funnel"]) == 44332
-    assert out["totals"]["kept"] == sum(f["kept"] for f in out["funnel"]) == 8
-    assert out["totals"]["years"] >= 3.9 and all(d["years"] > 0 for d in out["data"])
-    text = json.dumps({k: out[k] for k in ("data", "funnel", "steps", "note")})
+    assert out["totals"]["tested"] == sum(f["tested"] for f in out["funnel"]) == 44332 + 179 + 19833      # docs/RESEARCH_EDGE_COUNTS.md
+    assert out["totals"]["kept"] == sum(f["kept"] for f in out["funnel"]) == 10 and out["totals"]["searches"] == 6
+    assert out["totals"]["years"] >= 6.2 and out["totals"]["since"] == "2020-09-01" and all(d["years"] > 0 for d in out["data"])
+    shown = {**{k: out[k] for k in ("data", "steps", "note")}, "funnel": [{k: v for k, v in f.items() if k != "page"} for f in out["funnel"]]}
+    text = json.dumps(shown)          # every text of the page; not "page" (an address, never shown) nor "changes" (admins only, names a retired page)
     for w in ("RSI", "ATR", "SMA"):
         assert w not in text, w
-    for w in ("straddle", "candles in a row", "17:00", "5%", "2x"):
+    for w in ("straddle", "strangle", "candles in a row", "17:00", "17:10", "23:30", "09:30", "12:30", "5%", "4%", "3%", "2x", "$16"):      # no rule: no structure, clock time, distance or stop
         assert w not in text.lower(), w
 
 
@@ -87,3 +88,69 @@ def test_merge_counts_elite_when_its_parts_are_not_shown():
     assert comb["net"] == 38000.0 and comb["ideas"] == 2
     out, _ = research.merge(rows + [R("Candle Runs", "s", "2023-01-02", "2026-11-28", 492, 256, 25900.0, 10000.0, "Paper trading", page="/candle-runs")])
     assert next(r for r in out if r["strategy"] == "Candle Runs")["counted"] is False
+
+
+def test_december_counts_are_the_sum_of_their_records():
+    """docs/RESEARCH_EDGE_COUNTS.md lists each count with its record: the rows on the page are those sums."""
+    f = {x["kept_as"]: x for x in research.FUNNEL}
+    assert f["Saturday Fly"]["tested"] == 10 + 14 + 12 + 27 + 5 + 111
+    assert f["One Trade Plan"]["tested"] == 4338 + 1632 + 264 + 3525 + 4725 + 4725 + 156 + 95 + 6 + 198 + 45 + 124
+    assert f["Saturday Fly"]["page"] == "/saturday-sl2x" and f["One Trade Plan"]["page"] == "/solo-plan"
+    assert all(x["kept"] >= 1 for x in research.FUNNEL)                      # owner, 28 Nov 2026: searches that kept nothing are not listed
+    assert not any("Market Plan" in x["kept_as"] or "Night Strangle" in x["kept_as"] for x in research.FUNNEL)
+
+
+def test_saturday_fly_and_one_trade_plan_rows_are_their_pages_numbers():
+    import satfly
+    import solo
+    out = asyncio.run(research.kept())
+    by = {r["strategy"]: r for r in out}
+    o = satfly.overview()
+    fly = by["Saturday Fly"]
+    assert (fly["trades"], fly["wins"], fly["net"], fly["capital"], fly["page"]) == (o["stats"]["trades"], o["stats"]["wins"], o["stats"]["net"], satfly.CAPITAL, "/saturday-sl2x")
+    assert fly["yearly"] == {y["year"]: y["net"] for y in o["yearly"] if y["year"] != "Total"} and "Total" not in fly["yearly"]
+    one = by[solo.SOLO]
+    s = solo.backtest_data()["summary"]
+    assert (one["trades"], one["wins"], one["net"], one["capital"], one["page"]) == (1012, 868, 11441.67, 4000.0, "/solo-plan")
+    assert abs(one["per_year"] - s["per_year"]) < 0.0006 and one["yearly"] == s["years"]          # the same yearly figure as its own page
+    assert one["status"] == fly["status"] == "Proven" and one["stage"] == fly["stage"] == "Paper trading"
+    assert "not a clean unseen year" in one["note"] and "few trades" in fly["note"]                # the limits are said on the row
+    for r in (one, fly):                                                                             # no rule in the row either
+        for w in ("strangle", "put", "call", "23:30", "09:30", "wing", "5x"):
+            assert w not in (r["note"] + r["source"]).lower(), w
+
+
+def test_one_trade_plan_row_follows_the_bots_own_sizes():
+    import solo
+    a = asyncio.run(research.one_trade(dict(solo.DEFAULTS)))
+    b = asyncio.run(research.one_trade({**solo.DEFAULTS, "capital": 8000.0}))
+    assert abs(b["net"] - 2 * a["net"]) < 0.01 * a["net"] and b["capital"] == 8000.0 and abs(b["return"] - a["return"]) < 0.02      # lots round down
+    assert a["trades"] == b["trades"] == 1012
+
+
+def test_two_new_ideas_are_counted_once_each():
+    R = research._row
+    rows = [R("Option Picks · fixed size", "s", "2024-01-01", "2026-12-18", 735, 553, 13000.0, 4000.0, "Paper trading", page="/option-picks"),
+            R("Saturday Fly", "s", "2024-01-06", "2026-12-19", 155, 112, 17484.43, 4000.0, "Paper trading", page="/saturday-sl2x"),
+            R("One Trade Plan", "s", "2024-02-02", "2026-12-18", 1012, 868, 11441.67, 4000.0, "Paper trading", page="/solo-plan", months=35)]
+    out, comb = research.merge(rows)
+    assert [(r["idea"], r["counted"]) for r in out] == [("straddle", True), ("fly", True), ("one", True)]
+    assert comb["ideas"] == 3 and comb["trades"] == 735 + 155 + 1012 and comb["capital"] == 12000.0
+    assert abs(out[2]["per_year"] - 11441.67 / 4000 / (35 / 12)) < 1e-9
+
+
+def test_a_user_gets_no_row_of_a_page_he_cannot_open(monkeypatch):
+    out = asyncio.run(research.overview({"/straddle-bot", "/real-account", "/solo-plan"}, admin=False))
+    assert out["changes"] == [] and not any(f.get("page") == "/solo-plan" for f in out["funnel"])
+    assert not any(r["strategy"] == "One Trade Plan" for r in out["kept"]) and any(r["strategy"] == "Saturday Fly" for r in out["kept"])
+    assert out["totals"]["tested"] == sum(f["tested"] for f in out["funnel"]) == 44332 + 179 and out["totals"]["kept"] == 9 and out["totals"]["searches"] == 5
+    assert "One Trade Plan" not in json.dumps({k: out[k] for k in ("data", "funnel", "kept", "combined", "changes", "steps", "note")})
+    full = asyncio.run(research.overview())
+    assert full["changes"] and any(f.get("page") == "/solo-plan" for f in full["funnel"]) and any(r["strategy"] == "One Trade Plan" for r in full["kept"])
+
+
+def test_the_research_endpoint_hides_the_admin_only_plan_from_users():
+    import inspect
+    import server
+    src = inspect.getsource(server.research_get)
+    assert '"/solo-plan"' in src and "admin=viewer.is_admin(u)" in src
