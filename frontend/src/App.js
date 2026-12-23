@@ -135,7 +135,7 @@ export default function App() {
   return (
     <DeskProvider>
       <PageError full><BrowserRouter><Gate /></BrowserRouter></PageError>
-      <Toaster theme="dark" position="bottom-right" toastOptions={{ style: { background: "#11151b", border: "1px solid #313945", color: "#e8ebef", borderRadius: 4, fontFamily: "IBM Plex Sans" } }} />
+      <Toaster theme="dark" position="bottom-right" mobileOffset={{ bottom: 64 }} toastOptions={{ style: { background: "#11151b", border: "1px solid #313945", color: "#e8ebef", borderRadius: 4, fontFamily: "IBM Plex Sans" } }} />
     </DeskProvider>
   );
 }

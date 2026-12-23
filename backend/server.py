@@ -1232,6 +1232,15 @@ async def home_get(u=Depends(current_user)):
     return await home.summary(viewer.is_admin(u), hidden)
 
 
+@api.get("/deskline")
+async def deskline_get(u=Depends(current_user)):
+    """The status line under the top bar (owner, 23 Dec 2026): market type, the next entries, what is open, system health.
+    Users get the market type only."""
+    import deskline
+    hidden = frozenset() if viewer.is_admin(u) else await viewer.hidden_for_users()
+    return await deskline.line(viewer.is_admin(u), hidden)
+
+
 @api.get("/board")
 async def board_get(u=Depends(admin_user)):
     """The Strategy Board page (owner, 22 Dec 2026): what runs now, what runs next and which rule applies. Admin only: it shows the rules."""
