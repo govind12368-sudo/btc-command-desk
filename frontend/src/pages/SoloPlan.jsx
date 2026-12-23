@@ -81,6 +81,7 @@ function SizeBar({ vs, bot, stress }) {
 }
 
 // ---------------------------------------------------------------- the four trades, in plain words (a table; cards on a phone)
+// A table needs about 1,050px: on a narrower screen (a phone, a tablet, a side pane) the same four rules are cards, so nothing scrolls sideways.
 function TradesTable({ trades, size, next, openKind }) {
   const chip = "ml-1.5 rounded-sm border px-1 py-px text-[10.5px] font-semibold";
   const mark = (t) => (openKind === t.kind ? <span className={`${chip} border-amber-400/60 bg-amber-500/10 text-amber-200`}>open now</span>
@@ -89,7 +90,7 @@ function TradesTable({ trades, size, next, openKind }) {
   const sizeTxt = (t) => <b className="font-mono text-slate-100">{n(levOf(t.kind, size), 0)}x</b>;
   return (
     <Card title="The four trades" sub="what each one sells, its wing and its exit · full text in tab C" pad={false} testid="solo-trades">
-      <div className="hidden overflow-x-auto scroll-thin md:block"><table className="desk-table">
+      <div className="hidden overflow-x-auto scroll-thin xl:block"><table className="desk-table">
         <thead><tr><th>Trade</th><th>When</th><th>Sell</th><th>Wing (bought at the same time)</th><th>Exit</th><th className="num">Size</th><th className="num">Backtest</th></tr></thead>
         <tbody>{trades.map((t) => (
           <tr key={t.kind} className={row(t)} data-testid={`solo-trade-${t.kind}`}>
@@ -101,8 +102,8 @@ function TradesTable({ trades, size, next, openKind }) {
             <td className="num whitespace-nowrap align-top text-[12px] text-slate-300">{n(t.bt.trades, 0)} trades · {n(t.bt.win * 100, 1)}% won</td>
           </tr>))}</tbody>
       </table></div>
-      <div className="divide-y divide-line md:hidden">{trades.map((t) => (
-        <div key={t.kind} className={`px-3 py-2 ${row(t)}`}>
+      <div className="grid md:grid-cols-2 xl:hidden">{trades.map((t) => (
+        <div key={t.kind} className={`border-b border-line px-3 py-2 md:odd:border-r ${row(t)}`}>
           <div className="flex flex-wrap items-baseline justify-between gap-x-2"><span className="text-[13.5px] font-semibold text-slate-50">{t.name}{mark(t)}</span><span className="text-[12px]"><span className="font-mono text-slate-100">{t.time}</span> <span className={MKT[t.market]}>{t.market}</span></span></div>
           <dl className="mt-1 space-y-0.5 text-[12px] leading-snug">
             {[["Sell", t.short.sell, "text-amber-300"], ["Wing", t.short.wing, "text-teal-300"], ["Exit", t.short.exit, "text-sky-300"]].map(([k, v, c]) => (
