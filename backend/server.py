@@ -54,6 +54,8 @@ import straddle
 import satpaper
 import mtplan
 import nightrange
+import solo
+import solocalc
 import lotcalc
 import research
 import results
@@ -1144,6 +1146,53 @@ async def nightrange_settings(body: dict, request: Request, u=Depends(admin_user
     return await nightrange.dashboard()
 
 
+@api.get("/solo")
+async def solo_get(u=Depends(admin_user)):
+    """Solo Plan: one trade at a time, chosen by the clock and the market type (admin only, paper only: no keys, no orders). Owner, 23 Dec 2026."""
+    return await solo.dashboard()
+
+
+@api.get("/solo/backtest")
+async def solo_backtest(u=Depends(admin_user)):
+    """The Solo Plan backtest, per 1 BTC per sold leg: the page sizes it at any capital and leverages."""
+    bt = solo.backtest_data()
+    if not bt:
+        raise HTTPException(404, "The backtest is not on this server yet")
+    return bt
+
+
+@api.post("/solo/settings")
+async def solo_settings(body: dict, request: Request, u=Depends(admin_user)):
+    try:
+        await solo.save_settings(body, u["email"])
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    await SEC.log_event("solo_settings", request, u["email"], detail=", ".join(sorted(body))[:200])
+    return await solo.dashboard()
+
+
+@api.post("/solo/calc")
+async def solo_calc(body: dict, u=Depends(admin_user)):
+    """Lot Calculator, Solo Plan tab: lots, credit and the largest loss of one of its four trades. Pure maths; nothing here places an order."""
+    return solocalc.calc(body or {})
+
+
+@api.get("/solo/calc/live")
+async def solo_calc_live(trade: str = "day_up", u=Depends(admin_user)):
+    """BTC price, the rule's strikes and their prices from Delta's public API (no keys, read-only), with the Solo Plan's next decision."""
+    try:
+        out = await solocalc.live(trade)
+    except Exception as e:
+        logging.getLogger("solocalc").warning("solo calculator live fetch: %s", e)
+        out = {"ok": False, "strategy": "solo", "trade": trade, "note": "Delta did not answer just now. Type the prices in, or try again."}
+    try:                                                 # which trade the next checks are expected to take, so the calculator opens on it
+        dec = await solo.decision()
+        out = {**out, "decision": {"market": dec["market"], "seat": dec["seat"], "checks": [{k: x.get(k) for k in ("check", "time", "day", "pick", "trade", "state", "why", "market")} for x in dec["checks"]]}}
+    except Exception as e:
+        logging.getLogger("solocalc").warning("solo decision for the calculator: %s", e)
+    return out
+
+
 @api.get("/lot-calculator/open-trade")
 async def lot_calculator_open_trade(u=Depends(admin_user)):
     """The open Saturday Fly trade on the calculator's chart, every week from Friday 21:30 IST to Saturday 17:30 IST. The legs come from the
@@ -1993,7 +2042,7 @@ async def startup():
     except Exception:
         logging.getLogger("alerts").exception("could not load alert channel settings")
     for coro in (workbook_archive.ensure_loaded(), recovery.scheduler_loop(), engine.compute_loop(), engine.slow_loop(), recovery.recovery_loop(), delta_loop(),
-                 daily_summary.scheduler_loop(), maintenance_loop(), plan_a.loop(), regime.loop(), flush.loop(), runs.loop(), trio.loop(), elite.loop(), sysmon.loop(), optpicks.loop(), satpaper.loop(), mtplan.loop(), nightrange.loop(), stream.pulse_loop(), broker_keys.loop(), fundmgr.loop(), straddle.watchdog(), autotrade.loop(), daytype.loop(), scanner.loop(lambda: engine.STATE)):
+                 daily_summary.scheduler_loop(), maintenance_loop(), plan_a.loop(), regime.loop(), flush.loop(), runs.loop(), trio.loop(), elite.loop(), sysmon.loop(), optpicks.loop(), satpaper.loop(), mtplan.loop(), nightrange.loop(), solo.loop(), stream.pulse_loop(), broker_keys.loop(), fundmgr.loop(), straddle.watchdog(), autotrade.loop(), daytype.loop(), scanner.loop(lambda: engine.STATE)):
         # regime.loop() stays: it writes the per-signal features (regime_feat) that Flush Short v3 needs for every new scalp signal.
         # observer.loop() no longer runs (owner, 14 Dec 2026): its page is retired; the route computes on demand.
         # intel.start() no longer runs (owner, 14 Dec 2026, server load): Market Intelligence is retired; ~19 workers and 2 websockets off.

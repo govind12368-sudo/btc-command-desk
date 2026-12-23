@@ -6,7 +6,7 @@ import { Card, PageHead, Note, Empty, Expand } from "@/components/desk/ui";
 import { Field, Input, Select, Btn } from "@/components/desk/forms";
 import { n, signedUsd } from "@/lib/fmt";
 import { PremiumSign } from "@/components/desk/PremiumSign";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 
 // Lot Calculator (admin only), rebuilt 4 Dec 2026 from the owner's workbook sheet "Lot calculator".
 // The owner changes capital, capital to keep free, leverage and the premium of each leg; BTC price, strikes and premiums are filled
@@ -21,7 +21,7 @@ const KEEP_PCT = 0.10;                       // the workbook's default: keep 10%
 const POLL_MS = 20000;                       // live prices from Delta while the page is open and in front
 const STORE = "lotcalc.v2";
 const BLANK = { capital: "4000", keep_free: "", leverage: "25", price: "", put: "", call: "", put_wing: "", call_wing: "" };
-const LEGS = { picks: [["put", "ATM put (sell)"], ["call", "ATM call (sell)"]], saturday: [["put", "ATM put (sell)"], ["call", "ATM call (sell)"], ["call_wing", "Call wing +5% (buy)"], ["put_wing", "Put wing −5% (buy)"]], mtplan: [] };   // the Market Plan tab has its own form (MtPlanCalc)
+const LEGS = { picks: [["put", "ATM put (sell)"], ["call", "ATM call (sell)"]], saturday: [["put", "ATM put (sell)"], ["call", "ATM call (sell)"], ["call_wing", "Call wing +5% (buy)"], ["put_wing", "Put wing −5% (buy)"]], mtplan: [], solo: [] };   // the Market Plan and Solo Plan tabs have their own forms (MtPlanCalc, SoloCalc)
 const TABLE = { cheap: "100", medium: "100", high: "100" };   // Option Picks: share of the lots by premium level; 100% every day is the rule
 const TEAL = "#5eead4", RED = "#fca5a5", AMBER = "#fbbf24", GRID = "#273042", INK = "#94a3b8";
 
@@ -253,7 +253,7 @@ function LegsTable({ res }) {
             <td className={`num font-semibold ${tone(l.target_profit)}`}>{signedUsd(l.target_profit)}</td>
           </tr>))}
         <tr className="border-t-2 border-line2 font-semibold">
-          <td>{res.strategy === "mtplan" ? "All legs" : sat ? "All four legs" : "Both legs"}</td><td /><td className="num">{usd(res.credit_per_btc)}</td><td /><td className="num">{usd(res.capital_used)}</td>
+          <td>{res.strategy === "mtplan" || res.strategy === "solo" ? "All legs" : sat ? "All four legs" : "Both legs"}</td><td /><td className="num">{usd(res.credit_per_btc)}</td><td /><td className="num">{usd(res.capital_used)}</td>
           <td className={`num ${tone(res.credit)}`}>{signedUsd(res.credit)}</td><td className="num">{usd(res.fees)}</td>
           {!sat && <td />}{!sat && <td className="num text-red-300">{signedUsd(res.worst)}</td>}
           <td className={`num ${tone(res.best)}`}>{signedUsd(res.best)}</td>
@@ -463,6 +463,143 @@ function MtPlanCalc({ v, setV, levs }) {
   );
 }
 
+// ---------------------------------------------------------------- Solo Plan (owner, 23 Dec 2026): one of its four trades at a time
+const SOLO_TRADES = [["night", "Night Strangle"], ["down", "Down Strangle"], ["day_up", "Day Put: Up"], ["day_range", "Day Put: Range"]];
+const SOLO_WHEN = { night: "23:30 the evening before, in a Range market", down: "23:30 the evening before, in a Down market", day_up: "09:30, in an Up market", day_range: "12:30, in a Range market" };
+const SOLO_LEV = { night: "15", down: "12", day_up: "5", day_range: "5" };      // the sizes the paper bot opens on
+
+/** Solo Plan: the rule of the chosen trade, its lots by Delta's margin rule, the credit and the largest loss. Server: backend/solocalc.py. */
+function SoloCalc({ v, setV, asked }) {
+  const [live, setLive] = useState(true);
+  const [q, setQ] = useState(null);
+  const [res, setRes] = useState(null);
+  const [err, setErr] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const trade = v.trade, two = trade === "night" || trade === "down";
+  const lev = v.levs?.[trade] ?? SOLO_LEV[trade];
+  const set = (k, manual = false) => (e) => { const x = e.target.value; setV((s) => ({ ...s, [k]: x })); if (manual) setLive(false); };
+  const seq = useRef(0), chosen = useRef(!!asked);
+  const fetchLive = async () => {
+    const id = ++seq.current; setBusy(true);
+    try {
+      const r = (await api.get("/solo/calc/live", { params: { trade } })).data;
+      if (id !== seq.current) return;
+      setQ(r);
+      setV((s) => ({ ...s, ...(r.price ? { price: r2(r.price) } : {}), ...(r.ok ? { put: r2(r.put), call: r2(r.call), put_wing: r2(r.put_wing), call_wing: r2(r.call_wing) } : {}) }));
+      const nx = (r.decision?.checks || []).find((c) => c.state === "run");
+      if (!chosen.current && nx?.pick && nx.pick !== trade) setV((s) => ({ ...s, trade: nx.pick }));      // on arrival: open on the trade the next check is expected to take
+      chosen.current = true;
+    } catch (e) { if (id === seq.current) setQ({ ok: false, note: `Delta did not answer: ${errText(e)}` }); }
+    if (id === seq.current) setBusy(false);
+  };
+  useEffect(() => {
+    if (!live) return undefined;
+    fetchLive();
+    const t = setInterval(() => { if (document.visibilityState === "visible") fetchLive(); }, POLL_MS);
+    return () => { clearInterval(t); seq.current += 1; };
+  }, [live, trade]); // eslint-disable-line react-hooks/exhaustive-deps
+  const same = q?.trade === trade;
+  const nearLive = !!(same && q?.ok && q.price && num(v.price) && Math.abs(num(v.price) / q.price - 1) < 0.005);
+  const cseq = useRef(0);
+  useEffect(() => {
+    const id = ++cseq.current;
+    const body = { trade, capital: num(v.capital), keep_free: num(v.keep_free) || 0, leverage: num(lev), price: num(v.price), put: num(v.put), call: two ? num(v.call) : null, put_wing: num(v.put_wing), call_wing: two ? num(v.call_wing) : null,
+      ...(same && q?.ok ? { put_wing_share: q.put_wing_share, call_wing_share: two ? q.call_wing_share : null } : {}),
+      ...(nearLive ? { put_strike: q.put_strike, call_strike: q.call_strike, put_wing_strike: q.put_wing_strike, call_wing_strike: q.call_wing_strike } : {}) };
+    const t = setTimeout(async () => {
+      try { const r = (await api.post("/solo/calc", body)).data; if (id === cseq.current) { setRes(r); setErr(null); } } catch (e) { if (id === cseq.current) setErr(errText(e)); }
+    }, 180);
+    return () => clearTimeout(t);
+  }, [v, lev, live, q, nearLive, two, trade, same]);
+  const ok = res?.ok && res.trade === trade;
+  const pick = (k) => { chosen.current = true; if (k === trade) { if (live) fetchLive(); else setLive(true); return; } setQ(null); setRes(null); setV((s) => ({ ...s, trade: k })); setLive(true); };
+  const legsIn = [["put", "Put (sell)", q?.put_strike, q?.put_bid], ...(two ? [["call", "Call (sell)", q?.call_strike, q?.call_bid]] : [])];
+  const wingsIn = [["put_wing", "Put wing (buy)", q?.put_wing_strike], ...(two ? [["call_wing", "Call wing (buy)", q?.call_wing_strike]] : [])];
+  const sc = (k) => res?.scenarios?.find((x) => x.key === k);
+  const big = two ? [sc("m-10"), sc("m10")].filter(Boolean).sort((a, b) => a.pnl - b.pnl)[0] : sc("m-5");
+  const dec = q?.decision, nx = (dec?.checks || [])[0], rule = res?.rule;
+  return (
+    <div className="space-y-3" data-testid="calc-solo">
+      <div className="rounded-lg border border-pink-400/40 bg-pink-500/[0.03] px-3 py-2.5 sm:px-4" data-testid="solo-calc-pick">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-[13px] font-semibold text-slate-50"><span className="text-pink-300">Solo Plan</span> · one trade at a time: pick the trade</span>
+          <Seg testid="solo-trade" value={trade} onChange={pick} options={SOLO_TRADES} />
+        </div>
+        <p className="mt-1.5 text-[12px] leading-snug text-slate-300"><b className="text-slate-100">{SOLO_TRADES.find(([k]) => k === trade)[1]}</b> is sold at {SOLO_WHEN[trade]}, only when no other Solo trade is open.
+          {nx ? <> The next check is <span className="font-mono text-slate-100">{nx.time}</span> {nx.day}: <b className={nx.state === "run" ? "text-teal-300" : "text-slate-200"}>{nx.state === "run" ? nx.trade : "no trade"}</b> ({nx.why}). </> : " "}
+          {dec?.seat?.taken ? <span className="text-amber-200">Seat taken now: {dec.seat.name} since {dec.seat.since}. </span> : null}
+          <Link to="/strategy-board" className="text-amber-400">See which trade takes the seat</Link></p>
+      </div>
+      <div className="grid gap-3 xl:grid-cols-[330px_minmax(0,1fr)]">
+        <div className="space-y-3">
+          <Card title="Your numbers" testid="solo-inputs">
+            <div className="grid grid-cols-2 gap-x-3 gap-y-2.5">
+              <Field label="Capital ($)"><NumIn data-testid="solo-capital" value={v.capital} onChange={set("capital")} /></Field>
+              <Field label="Keep free ($)"><NumIn data-testid="solo-keep" value={v.keep_free} onChange={set("keep_free")} /></Field>
+              <Field label="Leverage (x)" hint={`the paper bot uses ${SOLO_LEV[trade]}x for this trade`}><NumIn data-testid="solo-leverage" value={lev} onChange={(e) => { const x = e.target.value; setV((s) => ({ ...s, levs: { ...(s.levs || {}), [trade]: x } })); }} /></Field>
+              <Field label="BTC price ($)" hint={live ? "live from Delta" : "typed by you"}><NumIn data-testid="solo-price" value={v.price} onChange={set("price", true)} /></Field>
+            </div>
+          </Card>
+          <Card title="Premiums" sub="$ per 1 BTC" testid="solo-premiums" right={<span className={`font-mono text-[10.5px] ${live ? "text-teal-300" : "text-amber-300"}`}>{live ? `LIVE${q?.fetched_ist ? ` ${q.fetched_ist}` : ""}` : "MANUAL"}</span>}>
+            <div className="grid grid-cols-2 gap-x-3 gap-y-2.5">
+              {legsIn.map(([k, label, strike, bid]) => (
+                <Field key={k} label={label} hint={[strike && nearLive ? `strike ${n(strike, 0)}` : null, bid != null && live ? `bid $${n(bid, 1)}` : null].filter(Boolean).join(" · ") || undefined}>
+                  <NumIn data-testid={`solo-${k}`} value={v[k]} onChange={set(k, true)} /></Field>))}
+              {wingsIn.map(([k, label, strike]) => (
+                <Field key={k} label={label} hint={[strike && nearLive ? `strike ${n(strike, 0)}` : null, same && q?.[`${k}_share`] != null ? `${n(q[`${k}_share`] * 100, 0)}% of the lots` : null].filter(Boolean).join(" · ") || undefined}>
+                  <NumIn data-testid={`solo-${k}`} value={v[k]} onChange={set(k, true)} /></Field>))}
+            </div>
+            {live && same && q?.ok && (q.put_wing_note || q.call_wing_note) && (
+              <div className="mt-2 rounded-md border border-teal-400/40 bg-teal-500/5 px-2 py-1.5 text-[11.5px] leading-snug text-teal-100" data-testid="solo-wing-rule">
+                {[q.put_wing_note, two ? q.call_wing_note : null].filter(Boolean).map((t) => <div key={t}>{t}</div>)}</div>)}
+            <div className="mt-3 flex items-center justify-between gap-2">
+              <span className="min-w-0 text-[11px] leading-snug text-slate-500">{live ? (same && q?.expiry_label ? `Expiry ${q.expiry_label} · ${untilEntry(q.hours_to_entry, q.entry_label) || ""}` : "Fetching from Delta…") : "You typed a price: live update is paused."}</span>
+              {live ? <Btn tone="ghost" disabled={busy} onClick={fetchLive}>Refresh</Btn> : <Btn onClick={() => setLive(true)}>Back to live</Btn>}
+            </div>
+            {live && same && q && !q.ok && q.note && <Note tone="amber" className="mt-2">{q.note}</Note>}
+            {live && same && q?.ok && q.hours_to_entry >= 1 && <p className="mt-2 text-[11px] leading-snug text-amber-200/80">Premiums now are higher than they will be at the entry time. Check again then.</p>}
+          </Card>
+          {rule && (
+            <Card title={`The rule: ${res.name}`} sub="admin only" testid="solo-calc-rule">
+              <dl className="space-y-1.5 text-[12px] leading-snug">
+                {[["When", SOLO_WHEN[trade].replace(/^./, (c) => c.toUpperCase()), "text-slate-200"], ["Sell", rule.sell, "text-amber-300"], ["Wing", rule.wing, "text-teal-300"], ["Exit", rule.exit, "text-sky-300"], ["Stop", rule.stop, "text-red-300"]].map(([k, t, c]) => (
+                  <div key={k} className="grid grid-cols-[42px_minmax(0,1fr)] gap-x-2"><dt className={`font-semibold ${c}`}>{k}</dt><dd className="text-slate-300">{t}</dd></div>))}
+              </dl>
+            </Card>)}
+        </div>
+        <div className="min-w-0 space-y-3">
+          {err && <Note tone="red">Could not calculate: {err}</Note>}
+          {res?.trade === trade && res?.warnings?.map((w) => <Note key={w.text} tone={w.level === "red" ? "red" : "amber"}>{w.text}</Note>)}
+          {!ok ? <Card><Empty>{res?.trade === trade && res?.missing?.length ? `Still needed: ${res.missing.join(", ")}.` : res?.trade === trade && res && !res.ok ? "This capital does not buy 1 lot at this leverage." : "Calculating…"}</Empty></Card> : (
+            <>
+              <div className="grid grid-cols-2 gap-2 md:grid-cols-3 2xl:grid-cols-6" data-testid="solo-summary">
+                <Tile testid="solo-lots" label="Lots per sold leg" value={n(res.lots, 0)} sub={`${res.btc.toFixed(3)} BTC${two ? " on each of the two" : ""} · paper bot's rule: ${n(res.paper_lots, 0)}`} cls="text-amber-300" />
+                <Tile label={res.hedged ? "Net credit (after the wing)" : "Credit received"} value={usd(res.credit)} sub={`${pct(res.credit / res.capital, 2)} of the capital`} cls="text-teal-300" />
+                <Tile testid="solo-max-profit" label="Most it can make" value={signedUsd(res.max_profit)} sub={`${pct(res.max_profit / res.capital)} · sold option${two ? "s" : ""} worth $0 at ${res.end}`} cls="text-teal-300" />
+                <Tile testid="solo-max-loss" label={res.max_loss_capped ? "Most it can lose (the wing caps it)" : "Loss if BTC moves 20%"} value={signedUsd(res.max_loss)} cls="text-red-300" sub={`${pct(res.max_loss / res.capital)} of the capital${res.max_loss_capped ? "" : " · not capped"}`} />
+                <Tile label={two ? "Loss if BTC moves 10%" : "Loss if BTC falls 5%"} value={big ? signedUsd(big.pnl) : "—"} sub={big ? `${pct(big.pnl / res.capital)} of the capital · by ${res.end}` : ""} cls={big && big.pnl < 0 ? "text-red-300" : "text-slate-50"} />
+                <Tile label="Worst trade in the backtest" value={signedUsd(res.bt.worst)} sub={`${n(res.bt.trades, 0)} trades, ${n(res.bt.win * 100, 1)}% won · at this size`} cls="text-red-300" />
+              </div>
+              <Card title={`Profit or loss by where BTC is at ${res.end}`} sub="Move the pointer over the chart"><Payoff res={res} /></Card>
+              <Card title="The legs" pad={false} sub={`${res.leverage}x · Delta blocks $${n(res.margin_per_btc, 0)} per 1 BTC sold${res.hedged ? " · the wing is paid in full" : ""}`}><LegsTable res={res} /></Card>
+              <Card title="What can happen" pad={false}><Scenarios res={res} /></Card>
+              <Expand label="How it is calculated">
+                <ul className="list-disc space-y-1 pl-5 text-[12px] leading-relaxed text-slate-400">
+                  <li>Lots by Delta's margin rule: each sold leg needs BTC price ÷ leverage per 1 BTC plus the fee to open and close; a bought wing is paid in full. A strangle splits the money over its two sold legs. Lots are rounded down (1 lot = 0.001 BTC).</li>
+                  <li>The paper bot and the backtest size a trade as capital × leverage ÷ sold legs ÷ BTC price ({n(res.paper_lots, 0)} lots here): a few lots more, because they do not set the wing and the fees aside first.</li>
+                  <li>The chart and the losses use what the options are worth at expiry for each BTC price. {res.hold ? "This trade settles at 17:30 unless its target comes first." : "This trade is bought back at 16:45, 45 minutes before expiry, so near the sold strike the real result is a little worse."}</li>
+                  <li>{res.target_note} {res.sl_note}</li>
+                  <li>Fees: {pct(res.fee_rate, 2)} of position value per side, capped at {pct(res.fee_cap)} of the premium, plus {pct(res.gst, 0)} GST.</li>
+                </ul>
+              </Expand>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /** Type the real fills over the rule's legs (the site reads no account). Saved for this Saturday only. */
 function FillsForm({ t, onSaved }) {
   const blank = () => ({ lots: String(t.lots), capital: String(t.capital), legs: Object.fromEntries(t.legs.map((l) => [l.key, { strike: String(l.strike), entry: String(l.entry) }])) });
@@ -578,11 +715,13 @@ export default function LotCalculator() {
   const { data: meta } = useFetch("/lot-calculator");
   const saved = useRef(load()).current;
   const [params] = useSearchParams();
-  const asked = ["picks", "saturday", "mtplan"].includes(params.get("s")) ? params.get("s") : null, askedSlot = ["up", "range", "down"].includes(params.get("slot")) ? params.get("slot") : null;   // a link from the Strategy Board
-  const [strategy, setStrategy] = useState(asked || (saved.strategy === "saturday" || saved.strategy === "mtplan" ? saved.strategy : "picks"));
+  const asked = ["picks", "saturday", "mtplan", "solo"].includes(params.get("s")) ? params.get("s") : null, askedSlot = ["up", "range", "down"].includes(params.get("slot")) ? params.get("slot") : null;   // a link from the Strategy Board
+  const askedTrade = SOLO_TRADES.some(([k]) => k === params.get("trade")) ? params.get("trade") : null;
+  const [strategy, setStrategy] = useState(asked || (saved.strategy === "saturday" || saved.strategy === "mtplan" || saved.strategy === "solo" ? saved.strategy : "picks"));
   const [open, setOpen] = useState(null);                 // the owner's open trade, while one is on (temporary)
   const calcKey = strategy === "open" ? "saturday" : strategy;
-  const [forms, setForms] = useState(() => ({ picks: { ...BLANK, table: TABLE, ...saved.picks }, saturday: { ...BLANK, size_mode: "auto", ...saved.saturday }, mtplan: { ...BLANK, leverage: "10", keep_free: "0", slot: "up", wing: true, wing_pct: "rule", ...saved.mtplan, ...(saved.mtplan?.wing_rule_v1 ? {} : { wing: true, wing_pct: "rule" }), wing_rule_v1: true, ...(asked === "mtplan" && askedSlot ? { slot: askedSlot } : {}) } }));
+  const [forms, setForms] = useState(() => ({ picks: { ...BLANK, table: TABLE, ...saved.picks }, saturday: { ...BLANK, size_mode: "auto", ...saved.saturday }, mtplan: { ...BLANK, leverage: "10", keep_free: "0", slot: "up", wing: true, wing_pct: "rule", ...saved.mtplan, ...(saved.mtplan?.wing_rule_v1 ? {} : { wing: true, wing_pct: "rule" }), wing_rule_v1: true, ...(asked === "mtplan" && askedSlot ? { slot: askedSlot } : {}) },
+    solo: { ...BLANK, keep_free: "0", trade: "day_up", levs: { ...SOLO_LEV }, ...saved.solo, ...(askedTrade ? { trade: askedTrade } : {}) } }));
   const [live, setLive] = useState(true);
   const [quote, setQuote] = useState({});                 // the last answer from Delta, per strategy
   const [res, setRes] = useState(null);
@@ -598,7 +737,8 @@ export default function LotCalculator() {
   // remember only the owner's own choices; prices always come fresh
   useEffect(() => {
     const own = (x) => ({ capital: x.capital, keep_free: x.keep_free, leverage: x.leverage });
-    save({ strategy: calcKey, picks: { ...own(forms.picks), table: forms.picks.table }, saturday: { ...own(forms.saturday), size_mode: forms.saturday.size_mode }, mtplan: { ...own(forms.mtplan), slot: forms.mtplan.slot, wing: forms.mtplan.wing, wing_pct: forms.mtplan.wing_pct, wing_rule_v1: true } });
+    save({ strategy: calcKey, picks: { ...own(forms.picks), table: forms.picks.table }, saturday: { ...own(forms.saturday), size_mode: forms.saturday.size_mode }, mtplan: { ...own(forms.mtplan), slot: forms.mtplan.slot, wing: forms.mtplan.wing, wing_pct: forms.mtplan.wing_pct, wing_rule_v1: true },
+      solo: { capital: forms.solo.capital, keep_free: forms.solo.keep_free, trade: forms.solo.trade, levs: forms.solo.levs } });
   }, [calcKey, forms]);
 
   // the open trade: asked once on arrival (it opens on that tab), then refreshed while that tab is in front
@@ -634,7 +774,7 @@ export default function LotCalculator() {
     if (id === liveSeq.current) setBusy(false);
   };
   useEffect(() => {
-    if (!live || strategy === "open" || strategy === "mtplan") return undefined;
+    if (!live || strategy === "open" || strategy === "mtplan" || strategy === "solo") return undefined;
     fetchLive(strategy);
     const t = setInterval(() => { if (document.visibilityState === "visible") fetchLive(strategy); }, POLL_MS);
     return () => { clearInterval(t); liveSeq.current += 1; };
@@ -648,7 +788,7 @@ export default function LotCalculator() {
   // the arithmetic is the server's (one tested implementation); typing is debounced
   const calcSeq = useRef(0);
   useEffect(() => {
-    if (strategy === "open" || strategy === "mtplan") return undefined;
+    if (strategy === "open" || strategy === "mtplan" || strategy === "solo") return undefined;
     const id = ++calcSeq.current;
     const body = { strategy, capital: num(f.capital), keep_free: keep, leverage: num(f.leverage), price: num(f.price), put: num(f.put), call: num(f.call), put_wing: num(f.put_wing), call_wing: num(f.call_wing), ...sizeBody,
       ...(nearLive ? { strike: q.strike, put_wing_strike: q.put_wing_strike, call_wing_strike: q.call_wing_strike } : {}), ...(live && q?.ok ? { put_bid: q.put_bid, call_bid: q.call_bid } : {}) };
@@ -667,10 +807,11 @@ export default function LotCalculator() {
   return (
     <div className="space-y-3" data-testid="lot-calculator">
       <PageHead title="Lot Calculator" sub="Lots, capital, SL and target for one trade, by Delta's margin rule. It only calculates: no order is placed."
-        right={<Seg testid="calc-strategy" value={strategy} onChange={setStrategy} options={[...(open?.active ? [["open", "My open trade"]] : []), ["picks", "Option Picks"], ["saturday", "Saturday Fly"], ["mtplan", "Market Plan"]]} />} />
+        right={<Seg testid="calc-strategy" value={strategy} onChange={setStrategy} options={[...(open?.active ? [["open", "My open trade"]] : []), ["picks", "Option Picks"], ["saturday", "Saturday Fly"], ["mtplan", "Market Plan"], ["solo", "Solo Plan"]]} />} />
       {strategy === "open" && open?.active && <OpenTrade t={open} onSaved={setOpen} />}
       {strategy === "mtplan" && <MtPlanCalc v={forms.mtplan} setV={(fn) => setForms((s) => ({ ...s, mtplan: fn(s.mtplan) }))} levs={levs} />}
-      <div className={`grid gap-3 xl:grid-cols-[330px_minmax(0,1fr)] ${strategy === "open" || strategy === "mtplan" ? "hidden" : ""}`}>
+      {strategy === "solo" && <SoloCalc v={forms.solo} setV={(fn) => setForms((s) => ({ ...s, solo: fn(s.solo) }))} asked={askedTrade} />}
+      <div className={`grid gap-3 xl:grid-cols-[330px_minmax(0,1fr)] ${strategy === "open" || strategy === "mtplan" || strategy === "solo" ? "hidden" : ""}`}>
         {/* ---------------- left: the few numbers the owner changes */}
         <div className="space-y-3">
           <Card title="Your numbers" testid="calc-inputs">

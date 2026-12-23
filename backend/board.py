@@ -1,5 +1,6 @@
 """The Strategy Board page (owner, 22 Dec 2026): what is running now, what runs next and which rule applies, in IST.
 Admin only (it shows the rules) and read-only: it places nothing and changes no bot.
+The Solo Plan (owner, 23 Dec 2026) adds its own block: which of its trades takes the one seat at the next checks, and why (solo.decision).
 
 The market type of each Market Plan check is worked out the way the bot does it: BTC against its price 30 days before that check. That older price is
 already known, so the board can say the exact BTC levels at which the check would read Up, Range or Down. Everything about a coming check is
@@ -16,8 +17,8 @@ IST = mp.IST
 TTL, TTL_PICKS = 15, 6               # seconds; faster while Option Picks is open (17:10 to 17:30)
 _CACHE = {"at": 0.0, "v": None}
 _P0 = {}
-PLAN, NIGHT, PICKS, FLY = "Market Plan", "Night Strangle", "Option Picks", "Saturday Fly"
-LINK = {PLAN: "/market-plan", NIGHT: "/night-range", PICKS: "/option-picks", FLY: "/saturday-sl2x?tab=paper"}
+PLAN, NIGHT, PICKS, FLY, SOLO = "Market Plan", "Night Strangle", "Option Picks", "Saturday Fly", "Solo Plan"
+LINK = {PLAN: "/market-plan", NIGHT: "/night-range", PICKS: "/option-picks", FLY: "/saturday-sl2x?tab=paper", SOLO: "/solo-plan"}
 WHAT = {"up": "Sell the put 2% below BTC", "range": "Sell the put 1% below BTC", "down": "Sell the put 4% below and the call 4% above"}
 PLAN_STEPS = ["Buy the insurance wing right after selling", "Buy back when the sold side costs 20% of the credit (checked every 15 minutes to 16:45)", "Not reached by 16:45: do nothing, it settles at 17:30"]
 NIGHT_STEPS = ["Buy the insurance wing right after selling", "Buy back when the sold side costs 50% of the credit", "Not reached: buy back at 16:45 the next day"]
@@ -230,6 +231,7 @@ async def _build():
     import nightrange as nr
     import optpicks as op
     import satpaper as sp
+    import solo
     from core import db
     now = datetime.now(IST)
     now_ts = now.timestamp()
@@ -240,15 +242,18 @@ async def _build():
         except Exception as e:
             log.warning("board: %s: %s", what, e)
             return None
-    mn, cfg, ncfg, scfg, vol, opd = await asyncio.gather(safe(mp.market_now(), "market"), safe(mp.settings(), "plan settings"), safe(nr.settings(), "night settings"), safe(sp.settings(), "fly settings"),
-                                                         safe(sp.vol_now(), "volatility"), safe(op.dashboard(), "option picks"))
-    mn, vol, opd = mn or {}, vol or {}, opd or {}
+    mn, cfg, ncfg, scfg, vol, opd, socfg = await asyncio.gather(safe(mp.market_now(), "market"), safe(mp.settings(), "plan settings"), safe(nr.settings(), "night settings"), safe(sp.settings(), "fly settings"),
+                                                                safe(sp.vol_now(), "volatility"), safe(op.dashboard(), "option picks"), safe(solo.settings(), "solo settings"))
+    mn, vol, opd, socfg = mn or {}, vol or {}, opd or {}, socfg or dict(solo.DEFAULTS)
     btc = mn.get("btc")
     d0 = now.date()
     checks = sorted({mp.entry_ts(d0 + timedelta(days=k), s) for k in range(0, 4) for s in mp.ORDER if mp.trades_on(d0 + timedelta(days=k), s) and now_ts < mp.entry_ts(d0 + timedelta(days=k), s) <= now_ts + 48 * 3600})
     p0s = dict(zip(checks, await asyncio.gather(*(safe(_p0(t), "price 30 days ago") for t in checks))))
     up = coming(now, p0s, btc)
-    on = {PLAN: (cfg or {}).get("enabled", True), NIGHT: (ncfg or {}).get("enabled", True), PICKS: True, FLY: (scfg or {}).get("enabled", True)}
+    sdec = await safe(solo.decision(now, None, socfg, mn), "solo decision")          # the Solo Plan's own checks: which trade takes the seat
+    if sdec:
+        up = sorted(up + sdec["rows"], key=lambda x: (x["ts"], x["state"] != "run"))
+    on = {PLAN: (cfg or {}).get("enabled", True), NIGHT: (ncfg or {}).get("enabled", True), PICKS: True, FLY: (scfg or {}).get("enabled", True), SOLO: True}      # a paused Solo Plan says so itself
     for x in up:
         if not on[x["name"]]:
             x.update(state="paused", why="The paper bot is paused")
@@ -263,6 +268,11 @@ async def _build():
                 running.append(_run_plan(d, name, now_ts))
             elif d["rule"].get("exit_ts"):
                 done.append({"name": name, "since_ts": d["rule"]["entry_ts"], "end_ts": d["rule"]["exit_ts"], "net": d["rule"].get("net")})
+    for d in [x async for x in db[solo.COLL].find({"expiry": {"$gte": since}, "status": {"$in": ["open", "closed"]}})]:
+        if d.get("status") == "open" and d.get("legs"):
+            running.append(solo.running_view(d, now_ts))
+        elif (d.get("rule") or {}).get("exit_ts"):
+            done.append({"name": SOLO, "since_ts": d["rule"]["entry_ts"], "end_ts": d["rule"]["exit_ts"], "net": d["rule"].get("net")})
     for t in opd.get("live") or []:
         if t.get("day") != d0.isoformat() or not t.get("legs") or t["status"] not in ("OPEN", "CLOSED"):
             continue
@@ -288,14 +298,16 @@ async def _build():
     for x in up:
         if x["state"] == "run" and x["name"] not in seen and (x["name"] != FLY or x["ts"] - now_ts < 72 * 3600) and (x["name"] == FLY or x["ts"] - now_ts < 30 * 3600):
             seen.add(x["name"])
-            c = _plan_figures(x, btc, cfg if x["name"] == PLAN else ncfg, x["name"] == NIGHT) if x["name"] in (PLAN, NIGHT) else _picks_figures(opd, x["expiry"]) if x["name"] == PICKS else _fly_figures(vol)
+            c = (_plan_figures(x, btc, cfg if x["name"] == PLAN else ncfg, x["name"] == NIGHT) if x["name"] in (PLAN, NIGHT) else _picks_figures(opd, x["expiry"]) if x["name"] == PICKS else
+                 solo.figures(x, btc, socfg) if x["name"] == SOLO else _fly_figures(vol))
             jobs.append((x, asyncio.ensure_future(safe(c, x["name"] + " figures"))))
     for x, j in jobs:
         x["figures"] = await j
     held = next((r for r in running if r["name"] == PLAN and r["expiry"] == d0.isoformat() and r["end_word"] == "settles"), None)
     skipped = next((t.get("reason") or t["status"].lower() for t in opd.get("live") or [] if t.get("day") == d0.isoformat() and t.get("status") in ("SKIPPED", "MISSED")), None)
     return {"now_ts": round(now_ts, 1), "market": {"type": mn.get("market"), "chg30": mn.get("chg30"), "btc": btc}, "vol": vol, "running": running, "coming": up, "next": next((x for x in up if x["state"] == "run"), None),
-            "bar": time_bar(now_ts, up, running, done), "advice": advice(mn, vol, up, held, now, skipped), "paper_only": True}
+            "bar": time_bar(now_ts, up, running, done), "advice": advice(mn, vol, up, held, now, skipped), "paper_only": True,
+            "solo": {k: v for k, v in sdec.items() if k != "rows"} if sdec else None}
 
 
 _LOCK = asyncio.Lock()

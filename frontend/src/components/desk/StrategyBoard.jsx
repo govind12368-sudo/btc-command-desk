@@ -3,12 +3,14 @@ import { Link } from "react-router-dom";
 import { useFetch } from "@/hooks/useFetch";
 import { n, signedUsd } from "@/lib/fmt";
 import { StopPrices } from "@/components/desk/StopPrices";
+import { SoloDecision } from "@/components/desk/SoloDecision";
 
 // The strategy board (owner, 22 Dec 2026; admin only): the time now, what is running, what comes next and which rule applies in today's market.
 // Server: backend/board.py, from the strategies' own rules and paper trades. It reads only: nothing here places an order.
 const STRATS = {
   "Market Plan": { text: "text-amber-300", bar: "bg-amber-400", line: "border-amber-400", calc: "mtplan" },
   "Night Strangle": { text: "text-lime-300", bar: "bg-lime-400", line: "border-lime-400" },
+  "Solo Plan": { text: "text-pink-300", bar: "bg-pink-400", line: "border-pink-400", calc: "solo" },      // one trade at a time (owner, 23 Dec 2026): its own block below says which
   "Option Picks": { text: "text-sky-300", bar: "bg-sky-400", line: "border-sky-400", calc: "picks" },
   "Saturday Fly": { text: "text-violet-300", bar: "bg-violet-400", line: "border-violet-400", calc: "saturday" },
 };
@@ -103,9 +105,10 @@ function Next({ x, now }) {
       {g.credit != null && <div className="mt-1 text-[12px] text-slate-300">Credit about <span className="font-mono text-teal-300">{money(g.credit, 2)}</span>{g.premium ? <>, premium is <span className={g.premium.color === "green" ? "text-teal-300" : g.premium.color === "red" ? "text-red-300" : "text-slate-100"}>{g.premium.level.toLowerCase()}</span></> : null}. {g.target}.</div>}
       {g.warn && <div className="mt-1 text-[12px] text-red-300">{g.warn}.</div>}
       {x.cond && <div className="mt-1 text-[12px] text-slate-400">Trades only with {x.cond} at {hm(x.ts - 60)}.</div>}
+      {x.seat_note && <div className="mt-1 text-[12px] text-amber-200/90">{x.seat_note}.</div>}
       {g.note && <div className="mt-1 text-[11.5px] text-slate-500">{g.note}.</div>}
       <ol className="mt-1.5 list-decimal space-y-0.5 pl-4 text-[12px] leading-snug text-slate-400">{x.steps.map((t) => <li key={t}>{t}</li>)}</ol>
-      {g.size && <div className="mt-1.5 text-[11.5px] text-slate-500">Paper bot size {g.size}.{s.calc ? <> <Link to={`/lot-calculator?s=${s.calc}${x.slot ? `&slot=${x.slot}` : ""}`} className="text-amber-400">Work out your own lots</Link></> : null}</div>}
+      {g.size && <div className="mt-1.5 text-[11.5px] text-slate-500">Paper bot size {g.size}.{s.calc ? <> <Link to={`/lot-calculator?s=${s.calc}${x.name === "Solo Plan" ? `&trade=${x.pick}` : x.slot ? `&slot=${x.slot}` : ""}`} className="text-amber-400">Work out your own lots</Link></> : null}</div>}
     </div>
   );
 }
@@ -115,11 +118,11 @@ const STATE = { run: ["Will trade", "text-teal-300"], no: ["Waits", "text-slate-
 /** One line per rule: its next entry, and whether today's market lets it trade. */
 function Rules({ rows, now }) {
   return (
-    <ul className="divide-y divide-line/70 border-y border-line/70" data-testid="board-rules">{rows.map((x) => { const [w, c] = STATE[x.state] || STATE.unknown; return (
+    <ul className="divide-y divide-line/70 border-y border-line/70" data-testid="board-rules">{rows.map((x) => { const [w0, c] = STATE[x.state] || STATE.unknown, w = x.name === "Solo Plan" && x.state === "no" ? "No trade" : w0; return (
       <li key={x.name + x.ts + (x.slot || "")} className={`grid grid-cols-[76px_minmax(0,1fr)_auto] gap-x-3 py-1.5 ${x.state === "run" ? "" : "opacity-75"}`}>
         <div><div className="font-mono text-[13px] text-slate-100">{x.time}</div><div className="text-[11px] text-slate-500">{x.day}</div></div>
         <div className="min-w-0">
-          <div className="text-[13px]"><Link to={x.to} className={`font-semibold ${STRATS[x.name].text}`}>{x.name}</Link>{x.slot && x.name === "Market Plan" ? <span className="ml-1.5 text-[11.5px] text-slate-400">{SLOT[x.slot]}</span> : null}</div>
+          <div className="text-[13px]"><Link to={x.to} className={`font-semibold ${STRATS[x.name].text}`}>{x.name}</Link>{x.slot && x.name === "Market Plan" ? <span className="ml-1.5 text-[11.5px] text-slate-400">{SLOT[x.slot]}</span> : x.name === "Solo Plan" ? <span className="ml-1.5 text-[11.5px] text-slate-400">{x.label}</span> : null}</div>
           <div className="text-[11.5px] leading-snug text-slate-400">{x.why}</div>
         </div>
         <div className="text-right"><div className={`whitespace-nowrap text-[12.5px] font-semibold ${c}`}>{w}</div><div className="font-mono text-[11px] text-slate-500">{left(x.ts - now)}</div></div>
@@ -135,7 +138,7 @@ export function StrategyBoard() {
   const { up, rules } = useMemo(() => {
     const coming = (d?.coming || []);
     const pick = {};                                         // per rule: its next entry that trades, else its next entry
-    coming.forEach((x) => { const k = `${x.name}-${x.slot || ""}`; if (!pick[k] || (pick[k].state !== "run" && x.state === "run" && x.name !== "Market Plan" && x.name !== "Night Strangle")) pick[k] = x; });
+    coming.forEach((x) => { const k = `${x.name}-${x.slot || ""}`; if (!pick[k] || (pick[k].state !== "run" && x.state === "run" && x.name !== "Market Plan" && x.name !== "Night Strangle" && x.name !== "Solo Plan")) pick[k] = x; });
     const seen = new Set();
     return { up: coming.filter((x) => x.state === "run" && x.figures && !seen.has(x.name) && seen.add(x.name)), rules: Object.values(pick).sort((a, b) => a.ts - b.ts) };
   }, [d]);
@@ -167,6 +170,7 @@ export function StrategyBoard() {
         <ul className="mt-3 space-y-1 border-t border-line pt-2.5" data-testid="board-advice">{d.advice.map((a) => (
           <li key={a.text} className="flex gap-2 text-[12.5px] leading-snug text-slate-200"><span className={`mt-[6px] h-1.5 w-1.5 shrink-0 rounded-full ${TONE[a.tone] || "bg-slate-400"}`} /><span className="max-w-[110ch]">{a.text}</span></li>))}</ul>)}
       {d.bar && <TimeBar bar={d.bar} now={now} />}
+      {d.solo && <div className="mt-4"><SoloDecision s={d.solo} links testid="board-solo" /></div>}
       <div className="mt-4 grid gap-x-8 gap-y-4 lg:grid-cols-2 lg:grid-rows-[auto_1fr]">
         <div>
           <h3 className="mb-2 text-[13px] font-semibold text-slate-100">Running now</h3>
@@ -174,7 +178,7 @@ export function StrategyBoard() {
         </div>
         <div className="lg:col-start-2 lg:row-span-2 lg:row-start-1">
           <h3 className="mb-2 text-[13px] font-semibold text-slate-100">Coming next</h3>
-          <div className="space-y-4">{up.length ? up.slice(0, 3).map((x) => <Next key={x.name + x.ts} x={x} now={now} />) : <p className="text-[12.5px] text-slate-400">No entry applies in the next hours at today's market type.</p>}</div>
+          <div className="space-y-4">{up.length ? up.slice(0, 4).map((x) => <Next key={x.name + x.ts} x={x} now={now} />) : <p className="text-[12.5px] text-slate-400">No entry applies in the next hours at today's market type.</p>}</div>
         </div>
         <div>
           <h3 className="mb-2 text-[13px] font-semibold text-slate-100">Which rule applies</h3>
