@@ -11,7 +11,7 @@ import { ist, n, signedUsd } from "@/lib/fmt";
 import { ONE } from "@/lib/names";
 
 // Option Bot (owner, 23 Dec 2026; admin only). Server: backend/optbot.py. It copies the One Trade Plan's and the Saturday Fly's paper trades as orders:
-// always against Delta's real order book (nothing is sent), once started on the practice exchange, and, for the One Trade Plan only, with real money
+// always against Delta's real order book (nothing is sent), once started on the practice exchange, and, for the strategies switched on, with real money
 // behind a switch that is off and locked until every condition of the server is met (optbot.live_gates).
 const tone = (v) => (v > 0 ? "text-teal-300" : v < 0 ? "text-red-300" : "text-slate-200");
 const errText = (e) => e?.response?.data?.detail || e?.message || "Something went wrong";
@@ -53,17 +53,27 @@ function Trade({ t, start }) {
   );
 }
 
-const LIMITS = [["capital", "Real capital for the plan", "$"], ["max_lots", "Most lots on one option", ""], ["keep_free", "Kept free for your other trades", "$"], ["loss_pct", "Close and switch off at a loss of", "%"]];
+const LIMITS = [["capital", "Real capital", "$"], ["max_lots", "Most lots on one option", ""], ["keep_free", "Kept free for your other trades", "$"], ["loss_pct", "Close and switch off at a loss of", "%"]];
 
-/** Real money, the One Trade Plan only. Everything here is checked again by the server. */
+/** Real money, strategy by strategy. Everything here is checked again by the server. */
 function RealMoney({ d, act, busy }) {
   const L = d.live, open = L.gates.filter((g) => !g.ok).length, ready = open === 0;
   const [form, setForm] = useState(null), [confirm, setConfirm] = useState(""), [code, setCode] = useState(""), [sure, setSure] = useState(false);
   const v = form || L.limits, field = "h-8 w-full rounded-sm border border-line bg-base/60 px-2 font-mono text-[13px] text-slate-100 disabled:opacity-50";
   const s = d.summary.LIVE;
   return (
-    <Card title={`3. Real money: ${ONE}`} testid="optbot-live" className={L.on ? "!border-red-500/60" : ""}
+    <Card title="3. Real money" testid="optbot-live" className={L.on ? "!border-red-500/60" : ""}
       right={<span className={`rounded-sm border px-2 py-0.5 text-[12px] font-bold ${L.on ? "border-red-500/60 bg-red-500/15 text-red-200" : "border-line text-slate-300"}`} data-testid="live-state">{L.on ? "REAL MONEY ON" : "OFF"}</span>}>
+      <h4 className="text-[13px] font-semibold text-slate-100">Strategies on real money</h4>
+      <div className="mb-5 mt-2 grid gap-2 sm:grid-cols-2">{Object.entries(L.practice).map(([k, p]) => {
+        const on = L.strats[k], can = on || (p.done >= p.need && !L.on);
+        return (
+          <div key={k} className="flex items-center justify-between gap-3 rounded-sm border border-line px-3 py-2.5" data-testid={`live-strat-${k}`}>
+            <span className="text-[13px] font-semibold text-slate-100">{p.name}<span className="block text-[11.5px] font-normal text-slate-500">{on ? "Uses real money when the main switch is on" : p.done >= p.need ? (L.on ? "Turn the main switch off to add it" : "Practice done, ready to switch on") : `Practice trades: ${p.done} of ${p.need} perfect`}</span></span>
+            <button type="button" role="switch" aria-checked={on} aria-label={`${p.name} on real money`} disabled={!!busy || !can} onClick={() => act(`ls${k}`, { action: "live_strat", strat: k, value: on ? 0 : 1 }, `${p.name}: ${on ? "off" : "on"}`)}
+              className={`relative h-6 w-11 shrink-0 rounded-full border transition-colors disabled:opacity-40 ${on ? "border-teal-400 bg-teal-500/40" : "border-line2 bg-base"}`}><span className={`absolute top-[3px] h-4 w-4 rounded-full transition-all ${on ? "left-[22px] bg-teal-200" : "left-[3px] bg-slate-400"}`} /></button>
+          </div>);
+      })}</div>
       <div className="grid gap-5 lg:grid-cols-3">
         <div>
           <h4 className="text-[13px] font-semibold text-slate-100">Conditions{ready ? "" : `, ${open} left`}</h4>
@@ -80,7 +90,7 @@ function RealMoney({ d, act, busy }) {
           <h4 className="text-[13px] font-semibold text-slate-100">Switch</h4>
           {L.on ? (
             <div className="mt-2 space-y-2">
-              <p className="text-[12.5px] leading-snug text-slate-300">Turned on by {L.by}, {ist(L.at)}. The bot sends real orders at the plan's next trade.</p>
+              <p className="text-[12.5px] leading-snug text-slate-300">Turned on by {L.by}, {ist(L.at)}. The bot sends real orders at the next trade of the strategies switched on.</p>
               <button type="button" disabled={!!busy} onClick={() => act("loff", { action: "live_off" }, "Real money is off. An open trade still follows its rule")} className={`${btn} w-full border-line text-slate-100`}>Turn off (an open trade follows its rule)</button>
               <button type="button" disabled={!!busy} onClick={() => (sure ? act("lstop", { action: "live_stop" }, "Off, and open real trades closed").then(() => setSure(false)) : setSure(true))} className={`${btn} w-full border-red-500/60 text-red-200`}>{busy === "lstop" ? "Closing…" : sure ? "Press again: close real trades now" : "Turn off and close everything now"}</button>
             </div>

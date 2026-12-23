@@ -7,8 +7,8 @@ Three modes, the same code for all:
   CHECK     no order is sent. Every order is filled against Delta's REAL order book of that second, level by level, at the full size: what the trade
             would really have paid. Always on by default.
   TESTNET   real orders on Delta's practice exchange with practice money. Off until an admin starts it; needs a testnet API key (Auto-Trade page).
-  LIVE      real orders with real money, the One Trade Plan only (owner's request, 23 Dec 2026). OFF by default and locked: see live_gates(). Only an admin
-            can turn it on, with the word LIVE and a two-factor code; any trouble turns it off by itself; nothing in this file can turn it on.
+  LIVE      real orders with real money (owner's request, 23 Dec 2026), only for the strategies he has switched on. OFF by default and locked: see
+            live_gates(). Only an admin can turn it on, with the word LIVE and a two-factor code; any trouble turns it off by itself; nothing in this file can turn it on.
 
 Safety, in order of importance
   - an option is never sold before its insurance is filled, and a trade that cannot be filled whole is closed again at once (never a naked leg);
@@ -44,7 +44,8 @@ DEFAULTS = {"check": True, "testnet": False, "max_lots": 2000, "slip_pct": 5.0}
 # loss_pct: of the capital, open loss included: the trade is closed and the mode turns itself off. The worst trade of the backtest lost 14.5%.
 LIVE_DEFAULTS = {"capital": 500.0, "max_lots": 100, "keep_free": 8300.0, "loss_pct": 20.0}
 LIVE_BOUNDS = {"capital": (100, 10000), "max_lots": (1, 1000), "keep_free": (0, 1000000), "loss_pct": (5, 50)}
-PRACTICE_NEEDED, TEST_HOURS = 10, 24
+PRACTICE = {"solo": 10, "fly": 3}               # perfect practice trades in a row before a strategy may use real money (the Fly trades once a week)
+TEST_HOURS = 24
 WINDOW = {"solo": 600, "fly": 1200}            # seconds after the rule's entry time in which the bot may still enter (the Fly's 5-minute price is known at 21:35)
 ENTRY_SEC, EXIT_SLIP = 45.0, 10.0              # how long one group of legs may take to fill; worst price accepted on the way out (%), then market orders
 WING_SLIP = 15.0                               # % above the best offer the bot may pay for insurance: these options cost a few dollars and their book is thin
@@ -255,13 +256,13 @@ async def save_settings(patch, by):
 # ---------------------------------------------------------------- the real-money switch
 async def live_state():
     s = await db[STATE].find_one({"_id": "live"}) or {}
-    return {"on": False, "by": None, "at": None, "off_why": None, "test_at": None, "test": None, **s, "limits": {k: s.get(k, v) for k, v in LIVE_DEFAULTS.items()}}
+    return {"on": False, "by": None, "at": None, "off_why": None, "test_at": None, "test": None, **s, "strats": {k: bool((s.get("strats") or {}).get(k)) for k in STRATS}, "limits": {k: s.get(k, v) for k, v in LIVE_DEFAULTS.items()}}
 
 
-async def practice_run():
-    """The latest practice trades of the plan in a row that were perfect: closed, and every judged check passed. One fault starts the count again."""
+async def practice_run(strat):
+    """The latest practice trades of a strategy in a row that were perfect: closed, and every judged check passed. One fault starts the count again."""
     n = 0
-    docs = [t async for t in db[COLL].find({"mode": TESTNET, "strat": "solo"}).sort("entry_ts", -1).limit(200)]
+    docs = [t async for t in db[COLL].find({"mode": TESTNET, "strat": strat}).sort("entry_ts", -1).limit(200)]
     for t in docs:
         if t.get("drill") or t["status"] in ("NEW", *ACTIVE):
             continue
@@ -269,7 +270,7 @@ async def practice_run():
         if t["status"] != "CLOSED" or not ch or any(c["ok"] is False for c in ch):
             break
         n += 1
-        if n >= PRACTICE_NEEDED:
+        if n >= PRACTICE[strat]:
             break
     return n
 
@@ -287,17 +288,37 @@ async def others_live():
 async def live_gates(user):
     """Everything that must be true before the switch can be turned on. Read again at the moment it is turned on."""
     import delta_broker
-    s, n = await live_state(), await practice_run()
+    s = await live_state()
+    on = [k for k, v in s["strats"].items() if v]
     try:
         busy = await others_live()
     except Exception as e:
         busy = [f"could not be read ({str(e)[:60]})"]
     fresh = bool(s["test"] and s["test"].get("ok") and s["test_at"] and time.time() - s["test_at"] < TEST_HOURS * 3600)
-    return [{"key": "practice", "name": f"{PRACTICE_NEEDED} perfect practice trades in a row", "ok": n >= PRACTICE_NEEDED, "detail": f"{min(n, PRACTICE_NEEDED)} of {PRACTICE_NEEDED}. One failed check starts the count again"},
+    short = [STRATS[k] for k in on if await practice_run(k) < PRACTICE[k]]
+    return [{"key": "strats", "name": "At least one strategy switched on, with its practice done", "ok": bool(on) and not short,
+             "detail": ("Practice not finished: " + ", ".join(short)) if short else ", ".join(STRATS[k] for k in on) or "Switch a strategy on once its practice trades are done"},
             {"key": "2fa", "name": "Two-factor sign-in on your account", "ok": bool((user or {}).get("totp_enabled")), "detail": "Turn it on in System Audit, Security"},
             {"key": "key", "name": "Your real Delta key saved", "ok": bool(delta_broker.keys("LIVE")), "detail": "Auto-Trade page, Live box. Trading on, withdrawal off, best from a sub-account"},
             {"key": "test", "name": "Connection test passed in the last 24 hours", "ok": fresh, "detail": (s["test"] or {}).get("text") or "Reads your account and prices, sends no order"},
             {"key": "alone", "name": "No other bot of this site on real money", "ok": not busy, "detail": ", ".join(busy) if busy else "Checked now"}]
+
+
+async def live_strat(strat, on, by):
+    """Switch one strategy of the real-money mode. Off is always allowed; on needs its practice trades, and the main switch off."""
+    if strat not in STRATS:
+        raise ValueError("Unknown strategy")
+    if on:
+        if (await live_state())["on"]:
+            raise ValueError("Turn real money off before adding a strategy")
+        n = await practice_run(strat)
+        if n < PRACTICE[strat]:
+            raise ValueError(f"{STRATS[strat]}: {n} of {PRACTICE[strat]} perfect practice trades so far. It can be switched on after that")
+    await db[STATE].update_one({"_id": "live"}, {"$set": {f"strats.{strat}": bool(on)}}, upsert=True)
+    await event(f"Real money, {STRATS[strat]}: switched {'on' if on else 'off'} by {by}", "warn", False, LIVE)
+    s = await live_state()
+    if s["on"] and not any(s["strats"].values()):
+        await live_off("no strategy is switched on")
 
 
 async def live_on(user, confirm, code_ok, by):
@@ -309,8 +330,9 @@ async def live_on(user, confirm, code_ok, by):
     if not code_ok:
         raise ValueError("The two-factor code is not right. Enter the newest one")
     await db[STATE].update_one({"_id": "live"}, {"$set": {"on": True, "by": by, "at": iso(now_utc()), "off_why": None}}, upsert=True)
-    L = (await live_state())["limits"]
-    await event(f"REAL MONEY ON, turned on by {by}: {solo.SOLO}, ${L['capital']:,.0f} capital, at most {L['max_lots']} lots a leg, closes and turns off at a loss of ${L['capital'] * L['loss_pct'] / 100:,.0f}", "warn", True, LIVE)
+    s = await live_state()
+    L = s["limits"]
+    await event(f"REAL MONEY ON, turned on by {by}: {' and '.join(STRATS[k] for k, v in s['strats'].items() if v)}, ${L['capital']:,.0f} capital, at most {L['max_lots']} lots a leg, closes and turns off at a loss of ${L['capital'] * L['loss_pct'] / 100:,.0f}", "warn", True, LIVE)
 
 
 async def live_off(why):
@@ -804,7 +826,7 @@ async def step(now_ts=None, wait=True):
             plan = plan_of(strat, d) if d.get("legs") and (d.get("rule") or {}).get("fills") else None
             if not plan:
                 continue
-            for m in modes + ([LIVE] if live["on"] and strat == "solo" else []):
+            for m in modes + ([LIVE] if live["on"] and live["strats"][strat] else []):
                 tid = f"{strat}:{d['_id']}:{m}"
                 if not await db[COLL].find_one({"_id": tid}, {"_id": 1}):
                     jobs.append(_one(tid, lambda plan=plan, m=m: start_trade(plan, m, cfg, now_ts)))
@@ -937,6 +959,7 @@ async def dashboard(user=None):
         ch = [c for r in rows if r["mode"] == m and not r["drill"] for c in r["checks"]]
         summ[m] = {"trades": len(done), "net": round(sum(r["net"] or 0 for r in done), 2), "wins": sum(1 for r in done if (r["net"] or 0) > 0), "missed": sum(1 for r in rows if r["mode"] == m and not r["drill"] and r["status"] in ("MISSED", "FAILED", "SKIPPED")),
                    "checks_ok": sum(1 for c in ch if c["ok"]), "checks": sum(1 for c in ch if c["ok"] is not None)}
-    return {"name": NAME, "settings": cfg, "live": {**{k: v for k, v in (await live_state()).items() if k != "_id" and k not in LIVE_DEFAULTS}, "gates": await live_gates(user), "bounds": LIVE_BOUNDS}, "testnet_key": bool(delta_broker.keys("TESTNET")), "server_ts": round(time.time(), 1), "alive": HEARTBEAT, "next": sorted(nxt, key=lambda x: x["ts"]),
+    return {"name": NAME, "settings": cfg, "live": {**{k: v for k, v in (await live_state()).items() if k != "_id" and k not in LIVE_DEFAULTS}, "gates": await live_gates(user), "bounds": LIVE_BOUNDS,
+                                      "practice": {k: {"name": STRATS[k], "done": await practice_run(k), "need": PRACTICE[k]} for k in STRATS}}, "testnet_key": bool(delta_broker.keys("TESTNET")), "server_ts": round(time.time(), 1), "alive": HEARTBEAT, "next": sorted(nxt, key=lambda x: x["ts"]),
             "open": [r for r in rows if r["status"] in ("NEW", *ACTIVE)], "trades": [r for r in rows if r["status"] not in ("NEW", *ACTIVE)], "summary": summ,
             "events": [{k: e.get(k) for k in ("at", "text", "level", "mode")} async for e in db[EVENTS].find({}).sort("at", -1).limit(30)]}

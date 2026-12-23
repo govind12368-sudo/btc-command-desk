@@ -251,18 +251,18 @@ def test_testnet_needs_a_key(env, monkeypatch):
 USER = {"totp_enabled": True}
 
 
-def unlock(base, monkeypatch, n=10):
+def unlock(base, monkeypatch, n=10, strats=None):
     import delta_broker
     monkeypatch.setattr(delta_broker, "keys", lambda m: ("k", "s"))
 
     async def go():
-        await base[ob.STATE].update_one({"_id": "live"}, {"$set": {"test": {"ok": True}, "test_at": time.time(), "keep_free": 1000.0}}, upsert=True)
+        await base[ob.STATE].update_one({"_id": "live"}, {"$set": {"test": {"ok": True}, "test_at": time.time(), "keep_free": 1000.0, "strats": strats if strats is not None else {"solo": True}}}, upsert=True)
     run(go())
 
     async def none():
         return []
 
-    async def perfect():
+    async def perfect(strat):
         return n
     monkeypatch.setattr(ob, "others_live", none)
     monkeypatch.setattr(ob, "practice_run", perfect)
@@ -278,7 +278,7 @@ def test_real_money_is_off_and_locked_by_default(env, monkeypatch):
     run(ob.step(TE + 70))
     assert only(base, f"solo:{DAY}-night:LIVE") is None                             # nothing real happens while it is off
     unlock(base, monkeypatch, n=9)
-    for args, why in (((USER, "LIVE", True), "perfect practice"), ((USER, "live", True), "Type LIVE")):
+    for args, why in (((USER, "LIVE", True), "practice done"), ((USER, "live", True), "Type LIVE")):
         with pytest.raises(ValueError, match=why):
             run(ob.live_on(*args, "me"))
     unlock(base, monkeypatch)
@@ -361,15 +361,39 @@ def test_the_real_broker_reads_the_switch_before_every_opening_order(env):
         run(b.place({"symbol": "P1", "product_id": 1}, "sell", 1, 1.0))
 
 
-def test_the_saturday_fly_is_never_real(env, monkeypatch):
+FLY = {"_id": "2026-12-26", "expiry": "2026-12-26", "status": "open", "spot": 47000.0, "lots": 48, "settings": {"leverage": 10.0, "capital": 1000.0}, "rule": {"fills": [500.0, 480.0, 40.0, 30.0]},
+       "legs": [[-1, "SP", 47000.0, "P", None, None], [-1, "SC", 47000.0, "C", None, None], [1, "BP", 44600.0, "P", None, None], [1, "BC", 49400.0, "C", None, None]]}
+
+
+@pytest.mark.parametrize("strats", [{"solo": True}, {"fly": True}, {"solo": True, "fly": True}])
+def test_only_the_strategies_switched_on_use_real_money(env, monkeypatch, strats):
     base, ex = env
-    unlock(base, monkeypatch)
+    unlock(base, monkeypatch, strats=strats)
+    ex.avail = 9000.0
     run(ob.live_on(USER, "LIVE", True, "me"))
-    et = sp.times(date(2026, 12, 26))[0]
-    run(base[sp.COLL].insert_one({"_id": "2026-12-26", "expiry": "2026-12-26", "status": "open", "spot": 47000.0, "lots": 100, "settings": {"leverage": 10.0, "capital": 1000}, "rule": {"fills": [500.0, 480.0, 40.0, 30.0]},
-                                  "legs": [[-1, "SP", 47000.0, "P", None, None], [-1, "SC", 47000.0, "C", None, None], [1, "BP", 44600.0, "P", None, None], [1, "BC", 49400.0, "C", None, None]]}))
-    run(ob.step(et + 330))
-    assert {t["mode"] for t in run(base[ob.COLL].find({}).to_list(9))} == {"CHECK"}
+    run(base[solo.COLL].insert_one(paper()))
+    run(ob.step(TE + 70))
+    run(base[sp.COLL].insert_one(dict(FLY)))
+    run(ob.step(sp.times(date(2026, 12, 26))[0] + 330))
+    real = {t["strat"]: t for t in run(base[ob.COLL].find({"mode": "LIVE"}).to_list(9))}
+    assert set(real) == set(strats)
+    if "fly" in strats:
+        assert [(x["side"], x["filled"]) for x in real["fly"]["legs"]] == [("BUY", 24), ("BUY", 24), ("SELL", 24), ("SELL", 24)]           # $500 of the paper $1,000
+
+
+def test_a_strategy_needs_its_own_practice_and_off_is_always_allowed(env, monkeypatch):
+    base, ex = env
+    unlock(base, monkeypatch, n=3, strats={})
+    with pytest.raises(ValueError, match="Still locked"):
+        run(ob.live_on(USER, "LIVE", True, "me"))
+    with pytest.raises(ValueError, match="3 of 10"):
+        run(ob.live_strat("solo", True, "me"))
+    run(ob.live_strat("fly", True, "me"))
+    run(ob.live_on(USER, "LIVE", True, "me"))
+    with pytest.raises(ValueError, match="Turn real money off"):
+        run(ob.live_strat("solo", True, "me"))
+    run(ob.live_strat("fly", False, "me"))
+    assert run(ob.live_state())["on"] is False                                       # nothing left switched on: the main switch goes off too
 
 
 def test_limits_cannot_change_while_it_is_on(env, monkeypatch):
@@ -387,6 +411,6 @@ def test_one_fault_starts_the_practice_count_again(env, monkeypatch):
     for i, st in enumerate(["CLOSED", "CLOSED", "FAILED", "CLOSED"]):
         run(base[ob.COLL].insert_one({"_id": str(i), "mode": "TESTNET", "strat": "solo", "paper_id": "x", "status": st, "entry_ts": 1000 - i, "legs": []}))
     monkeypatch.setattr(ob, "verify", lambda *a: [{"ok": True}])
-    assert run(ob.practice_run()) == 2
+    assert run(ob.practice_run("solo")) == 2
     monkeypatch.setattr(ob, "verify", lambda *a: [{"ok": True}, {"ok": False}])
-    assert run(ob.practice_run()) == 0
+    assert run(ob.practice_run("solo")) == 0

@@ -1234,7 +1234,7 @@ async def home_get(u=Depends(current_user)):
 
 
 class OptBotIn(BaseModel):
-    action: Literal["check_on", "check_off", "testnet_on", "testnet_off", "stop_all", "rehearse", "max_lots", "live_on", "live_off", "live_stop", "live_test", "live_limits"]
+    action: Literal["check_on", "check_off", "testnet_on", "testnet_off", "stop_all", "rehearse", "max_lots", "live_on", "live_off", "live_stop", "live_test", "live_limits", "live_strat"]
     mode: Literal["CHECK", "TESTNET"] = "CHECK"
     strat: Literal["solo", "fly"] = "solo"
     value: Optional[int] = None
@@ -1266,6 +1266,8 @@ async def optbot_control(body: OptBotIn, request: Request, u=Depends(admin_user)
             await optbot.live_off(f"turned off by {u['email']}")
         elif body.action == "live_test":
             out = {"test": await optbot.live_test(u["email"])}
+        elif body.action == "live_strat":
+            await optbot.live_strat(body.strat, bool(body.value), u["email"])
         elif body.action == "live_limits":
             await optbot.live_limits(body.limits, u["email"])
         elif body.action in ("stop_all", "live_stop"):
