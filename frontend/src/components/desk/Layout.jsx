@@ -11,6 +11,7 @@ import Logo from "@/components/brand/Logo";
 import { APP_NAME, APP_SHORT } from "@/config/brand";
 import { useDesk } from "@/context/DeskContext";
 import { usePulse } from "@/lib/live";
+import PageError from "./PageError";
 import { Chip } from "./ui";
 import { ago } from "@/lib/fmt";
 import { toast } from "sonner";
@@ -229,6 +230,12 @@ export default function Layout() {
   const [editing, setEditing] = useState(false);
   const loc = useLocation();
   useEffect(() => setOpen(false), [loc.pathname]);
+  // Browser tab: "Option Picks · My BTC Partner". (Two pages used to set their own title and never put it back, so the tab kept saying "Option Picks" on every page opened after it.)
+  useEffect(() => {
+    const hit = NAV_GROUPS_ALL.flatMap(([, items]) => items).find(([to]) => to === loc.pathname);
+    document.title = hit && loc.pathname !== "/" ? `${navLabel(hit[0], hit[1], isAdmin)} · ${APP_NAME}` : APP_NAME;
+    return () => { document.title = APP_NAME; };
+  }, [loc.pathname, isAdmin]);
   const ws = state?.ws?.status;
   // "partial" = working with incomplete coverage; news headlines come from several redundant feeds, so news counts only when every feed is down.
   const srcs = state?.sources || [];
@@ -302,7 +309,7 @@ export default function Layout() {
             <WifiOff size={14} /> {online ? "Server unreachable." : "You are offline."} Values on screen are the last received and are NOT live. Do not trade from them.
           </div>
         )}
-        <div key={loc.pathname} className="page-enter mx-auto max-w-[1720px] p-3 sm:p-4"><SecurityBanner />{hiddenForUsers ? <Navigate to="/" replace /> : <Suspense fallback={<div className="grid min-h-[40vh] place-items-center font-mono text-[12px] text-slate-500">Loading…</div>}><Outlet /></Suspense>}</div>
+        <div key={loc.pathname} className="page-enter mx-auto max-w-[1720px] p-3 sm:p-4"><SecurityBanner />{hiddenForUsers ? <Navigate to="/" replace /> : <PageError detail={isAdmin}><Suspense fallback={<div className="grid min-h-[40vh] place-items-center font-mono text-[12px] text-slate-500">Loading…</div>}><Outlet /></Suspense></PageError>}</div>
         <SiteFooter />
       </main>
       {editing && <MenuEditor onClose={() => setEditing(false)} />}

@@ -506,12 +506,17 @@ async def step(now=None):
     return out
 
 
+HEARTBEAT = {"computed_at": None, "error": None}  # for Data Health: when the bot last finished a pass (23 Dec 2026). No rule reads it. (STATE is the settings collection.)
+
+
 async def loop():
     await asyncio.sleep(70)
     while True:
         try:
             await step()
-        except Exception:
+            HEARTBEAT.update(computed_at=iso(now_utc()), error=None)
+        except Exception as e:
+            HEARTBEAT["error"] = str(e)[:160]
             log.exception("solo step failed")
         await asyncio.sleep(TICK)
 

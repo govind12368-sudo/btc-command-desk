@@ -66,7 +66,7 @@ export default function StrategyResults() {
         </Card>
       )}
       <Note>{d.note} Max drawdown %: fixed size = drawdown ÷ the capital; compounded = drawdown ÷ the peak balance.</Note>
-      {notes.map((r) => <Note key={r.strategy + r.basis}><b className="text-slate-200">{r.strategy}, {r.basis.charAt(0).toLowerCase() + r.basis.slice(1)}:</b> {r.note}</Note>)}
+      {notes.map((r) => <Note key={r.strategy + r.basis}><b className="text-slate-200">{r.strategy} ({r.basis}):</b> {r.note}</Note>)}
     </div>
   );
 }

@@ -185,6 +185,93 @@ def test_paper_fund_sync_controls_and_checks(fm):
     run(go())
 
 
+def test_a_page_size_change_does_not_multiply_the_funds_past(fm):
+    """23 Dec 2026: the owner re-sized the Option Picks page ($4,000 -> $7,000 -> $35,000) and each time every past Option Picks trade of the fund grew with it,
+    up to 8.75 times: a -$298 day became -$2,608, more than the fund stop."""
+    cfg = fm.clean_settings({})
+    frozen = {"optpicks:1": {"decision": "TAKEN", "reason": None, "k": 1.0, "margin": 4000.0}}                     # taken when one page-size trade needed $4,000
+    then = fm.replay([tr(1, "optpicks", ts(2026, 12, 5, 17), ts(2026, 12, 5, 17, 30), -298.10)], cfg, UNIT, frozen=frozen)
+    big = {**UNIT, "optpicks": {"capital": 35000.0, "margin": 35000.0, "position": 875000.0}}                        # the page re-sized: the same trade is re-priced 8.75 times larger
+    now = fm.replay([tr(1, "optpicks", ts(2026, 12, 5, 17), ts(2026, 12, 5, 17, 30), -2608.39)], cfg, big, frozen=frozen)
+    a, b = then["rows"][0], now["rows"][0]
+    assert a["net"] == -298.10 and abs(b["net"] - a["net"]) < 0.01 and abs(now["state"]["closed"] - then["state"]["closed"]) < 0.01
+    assert b["margin"] == 4000.0 and b["position"] == 100000.0 and b["k"] == round(4000 / 35000, 4)                 # the fund's own money, unchanged
+    assert now["state"]["stop_all"] is None and now["state"]["strategies"]["optpicks"]["paused"] is None             # -$298 trips nothing
+    # what the old arithmetic did: the stored multiple times today's page-size result
+    bad = fm.replay([tr(1, "optpicks", ts(2026, 12, 5, 17), ts(2026, 12, 5, 17, 30), -2608.39)], cfg, big, frozen={"optpicks:1": {"decision": "TAKEN", "reason": None, "k": 1.0}})
+    assert bad["rows"][0]["net"] == -2608.39 and bad["state"]["stop_all"] and bad["state"]["strategies"]["optpicks"]["paused"]
+    # a change of leverage alone (same capital): the position the fund opened is what is kept
+    lev = {**UNIT, "optpicks": {"capital": 4000.0, "margin": 4000.0, "position": 40000.0}}                           # 25x -> 10x: one page-size trade is 2.5 times smaller
+    fz = {"optpicks:1": {"decision": "TAKEN", "reason": None, "k": 1.0, "margin": 4000.0, "position": 100000.0}}
+    r = fm.replay([tr(1, "optpicks", ts(2026, 12, 5, 17), ts(2026, 12, 5, 17, 30), -298.10 / 2.5)], cfg, lev, frozen=fz)["rows"][0]
+    assert abs(r["net"] - (-298.10)) < 0.01 and r["position"] == 100000.0
+    assert fm.frozen_k({"k": 0.5}, UNIT["elite"], 1.0) == 0.5 and fm.frozen_k({}, UNIT["elite"], 0.7) == 0.7           # an old record with no money figures keeps its multiple
+    # Elite 4 Edge and Flush Short store each trade's result once: for them the stored multiple is the size, whatever the page's unit becomes later
+    assert fm.REPRICED == {"optpicks"} and fm.frozen_k({"k": 1.0, "margin": 1000.0, "position": 10000.0}, {"margin": 2000.0, "position": 20000.0}, 1.0, False) == 1.0
+    twice = {**UNIT, "elite": {"capital": 10000.0, "margin": 2000.0, "position": 20000.0}}
+    e = fm.replay([tr(1, "elite", ts(2026, 12, 5, 9), ts(2026, 12, 5, 11), -200.0)], cfg, twice, frozen={"elite:1": {"decision": "TAKEN", "reason": None, "k": 1.0, "margin": 1000.0, "position": 10000.0}})
+    assert e["rows"][0]["net"] == -200.0
+    # a skipped trade stays skipped whatever the sizes say
+    sk = fm.replay([tr(1, "optpicks", ts(2026, 12, 5, 17), ts(2026, 12, 5, 17, 30), 500.0)], cfg, big, frozen={"optpicks:1": {"decision": "SKIPPED", "reason": "strategy paused (paused by an admin)", "k": 1.0, "margin": 0.0}})
+    assert sk["rows"][0]["decision"] == "SKIPPED" and sk["rows"][0]["net"] is None and sk["state"]["closed"] == 0.0
+
+
+def test_the_book_survives_a_page_resize_and_the_repair_of_23_dec_runs_once(fm, monkeypatch):
+    """The live case end to end: the fund takes an Option Picks trade at the $4,000 page size, the owner re-sizes the page to $35,000, and the fund's
+    result must stay what it was. Then the repair: a book left by the old arithmetic (a false stop, two false skips, multiplied log lines) is put right once."""
+    async def go():
+        from core import db
+        await fm.sync()
+        t = int(datetime.now(timezone.utc).timestamp())
+        picks = [("optpicks:SSTR-A", t + 5, t + 50, -298.10)]
+
+        async def live(start_t, sizing=None):                               # Option Picks prices its past trades at the page size of the moment
+            f = (sizing["put_capital"] + sizing["call_capital"]) / 4000.0
+            return [{"id": i, "strat": "optpicks", "entry_t": a, "exit_t": b, "status": "CLOSED", "net": round(n * f, 2), "label": "Short straddle"} for i, a, b, n in picks]
+        monkeypatch.setattr(fm, "live_trades", live)
+        d = await fm.sync()
+        doc = await db.fund_trades.find_one({"_id": "optpicks:SSTR-A"})
+        assert (doc["decision"], doc["k"], doc["margin"], doc["position"]) == ("TAKEN", 1.0, 4000.0, 100000.0) and d["fund"]["closed"] == -298.10
+        await db.opt_settings.update_one({"_id": "sizing"}, {"$set": {"put_capital": 17500.0, "call_capital": 17500.0}}, upsert=True)      # the owner re-sizes the page
+        d = await fm.sync()
+        row = d["ledger"][0]
+        assert abs(d["fund"]["closed"] - (-298.10)) < 0.01 and d["fund"]["stop_all"] is None and not d["strategies"][1]["paused"]     # the old arithmetic: -$2,608.39 and a fund stop
+        assert (row["margin"], row["position"], row["k"], row["unit_net"]) == (4000.0, 100000.0, round(4000 / 35000, 4), -2608.38) and d["strategies"][1]["unit_capital"] == 35000.0
+        assert await db.fund_events.count_documents({"_id": fm.REPAIR}) == 1 and await fm.repair(fm.units()) is None       # the repair ran on the first pass; never again
+
+        # ---- the book as the old arithmetic left it on 23 Dec 2026
+        picks.append(("optpicks:SSTR-B", t + 100, t + 150, -67.63))        # the trade of 22 Dec: skipped for a fund stop that never happened
+        await db.fund_events.delete_one({"_id": fm.REPAIR})
+        await db.fund_trades.update_one({"_id": "optpicks:SSTR-A"}, {"$unset": {"position": ""}})                         # records of that time hold the margin only
+        await db.fund_trades.insert_many([
+            {"_id": "optpicks:SSTR-B", "strat": "optpicks", "decision": "SKIPPED", "reason": "fund stopped (fund down $2,608 from its peak, limit $2,500)", "k": 0.1143, "margin": 0.0, "entry_t": t + 100},
+            {"_id": "elite:x", "strat": "elite", "decision": "SKIPPED", "reason": "strategy paused (down $1,682 from its peak, limit $880)", "k": 1.0, "margin": 0.0, "entry_t": t + 60},
+            {"_id": "elite:z", "strat": "elite", "decision": "SKIPPED", "reason": "strategy paused (paused by an admin)", "k": 1.0, "margin": 0.0, "entry_t": t + 80}])
+        await db.fund_events.delete_many({"_id": {"$regex": "^(closed|taken|skipped):"}})
+        await db.fund_events.insert_many([{"_id": "fund_stop:fund:1", "kind": "fund_stop", "text": "Fund stopped: fund down $2,608 from its peak, limit $2,500."},
+                                          {"_id": "pause:optpicks:1", "kind": "pause", "text": "Option Picks · pick 5 paused: down $1,682 from its peak, limit $880."},
+                                          {"_id": "target:fund:1", "kind": "target", "text": "Monthly target reached: 2026-12 is up $4,891 (48.9%)."},
+                                          {"_id": "skipped:optpicks:SSTR-B", "kind": "skipped", "text": "Option Picks · pick 5 · Short straddle: not taken by the fund (fund stopped (fund down $2,608 from its peak, limit $2,500))."},
+                                          {"_id": "closed:optpicks:SSTR-A", "kind": "closed", "text": "Option Picks · pick 5 · Short straddle: closed −$2,608.39 for the fund."},
+                                          {"_id": "closed:elite:pl1-0", "kind": "closed", "text": "Elite 4 Edge · P&L #1 LONG: closed +$351.27 for the fund."},
+                                          {"_id": "control:1", "kind": "control", "text": "Elite 4 Edge paused by me."}])
+        d = await fm.sync()
+        led = {x["_id"]: x async for x in db.fund_trades.find({})}
+        assert set(led) == {"optpicks:SSTR-A", "optpicks:SSTR-B", "elite:z"}                        # a skip the owner's own pause caused is the owner's decision: kept
+        assert led["optpicks:SSTR-A"]["position"] == 100000.0 and "repair" in led["optpicks:SSTR-A"]["position_from"]      # margin x the page's 25x, written down
+        assert (led["optpicks:SSTR-B"]["decision"], led["optpicks:SSTR-B"]["margin"], led["optpicks:SSTR-B"]["position"]) == ("TAKEN", 4000.0, 100000.0)   # decided again by the rules
+        assert abs(d["fund"]["closed"] - (-298.10 - 67.63)) < 0.02 and d["fund"]["stop_all"] is None
+        ev = {x["_id"]: x async for x in db.fund_events.find({})}
+        assert not {"fund_stop:fund:1", "pause:optpicks:1", "target:fund:1", "skipped:optpicks:SSTR-B"} & set(ev)
+        assert "closed −$298.10 for the fund" in ev["closed:optpicks:SSTR-A"]["text"]                 # the multiplied line is written again at the true amount
+        assert ev["taken:optpicks:SSTR-B"]["text"].endswith("$4,000 margin (decided again after the correction of 23 Dec 2026).")
+        assert {"closed:elite:pl1-0", "control:1"} <= set(ev) and ev[fm.REPAIR]["kind"] == "correction" and "2 trades skipped because of them are decided again" in ev[fm.REPAIR]["text"]
+        n = len(ev)
+        await fm.sync()
+        assert await fm.repair(fm.units()) is None and await db.fund_events.count_documents({}) == n and await db.fund_trades.count_documents({}) == 3     # once only
+    run(go())
+
+
 def test_only_an_admin_can_change_the_plan_or_press_a_control():
     from test_access_control import load_server
     server = load_server()

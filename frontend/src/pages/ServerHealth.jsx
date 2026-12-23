@@ -6,7 +6,9 @@ import { LineChart, VIZ } from "@/components/desk/charts";
 
 const GB = 1024 ** 3;
 const MBy = 1024 ** 2;
-const size = (b) => (b == null ? "—" : b >= GB ? `${(b / GB).toFixed(2)} GB` : b >= MBy ? `${(b / MBy).toFixed(0)} MB` : `${(b / 1024).toFixed(0)} KB`);
+// A shrinking disk (after a clean-up) is negative: the size is read from the amount, the sign is written in front ("−193 MB", not "-197960 KB").
+const size = (b) => (b == null ? "—" : b < 0 ? `−${size(-b)}` : b >= GB ? `${(b / GB).toFixed(2)} GB` : b >= MBy ? `${(b / MBy).toFixed(0)} MB` : `${(b / 1024).toFixed(0)} KB`);
+const change = (b) => (b > 0 ? `+${size(b)}` : size(b));
 const pct = (v, d = 0) => (v == null ? "—" : `${Number(v).toFixed(d)}%`);
 const up = (s) => { const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600); return d ? `${d} d ${h} h` : `${h} h ${Math.floor((s % 3600) / 60)} min`; };
 const tone = (p, warn, bad) => (p >= bad ? "bg-red-500" : p >= warn ? "bg-amber-400" : "bg-teal-400");
@@ -76,7 +78,7 @@ export default function ServerHealth() {
           lines={[`Available now: ${size(s.mem_available)}`, `${range} peak used: ${size(sm.mem_used.max)}`, `Swap used: ${size(s.swap_used)} of ${size(s.swap_total)}`]} />
         <Meter testid="meter-disk" title="Disk" p={diskP} warn={70} bad={85} used={size(s.disk_used)} total={size(s.disk_total)}
           lines={[`Free: ${size(s.disk_free)}`, `Database on disk: ${size((mg.storage_size || 0) + (mg.index_size || 0))}`,
-            d.disk_growth_per_day ? `Growth: disk ${size(d.disk_growth_per_day.disk)} a day, database ${size(d.disk_growth_per_day.database)} a day (over ${d.disk_growth_per_day.days} days)` : "Growth a day: shown after one day of samples"]} />
+            d.disk_growth_per_day ? `Change a day: disk ${change(d.disk_growth_per_day.disk)}, database ${change(d.disk_growth_per_day.database)} (average over ${d.disk_growth_per_day.days} days)` : "Change a day: shown after one day of samples"]} />
         <Meter testid="meter-app" title="App responsiveness" p={Math.min(100, (be.loop_delay_ms || 0) / 5)} warn={20} bad={60} used={`${be.loop_delay_ms} ms delay`} total="500 ms"
           lines={[`${range} average delay ${sm.lag.avg ?? "—"} ms, worst ${sm.lag.max ?? "—"} ms`, `${be.tasks} background tasks · ${be.threads} threads · ${be.open_files} open files`, `MongoDB ${mg.version || "—"}: ${mg.connections ?? "—"} connections`]} />
       </div>

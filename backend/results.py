@@ -93,6 +93,36 @@ def saturday_rows():
                 s["gross"], s["fees"], s["net"], s["worst"], s["max_dd"])]
 
 
+async def one_trade_rows():
+    """The One Trade Plan (it joined this table on 23 Dec 2026): its backtest file sized by the site's lot rule at the paper bot's own capital and leverages,
+    the figures of its page. One trade is open at a time, so the drawdown is the plain running one."""
+    import math
+
+    import solo
+    bt = solo.backtest_data()
+    trades = (bt or {}).get("trades") or []
+    if not trades:
+        return []
+    try:
+        cfg = await solo.settings()
+    except Exception:
+        cfg = dict(solo.DEFAULTS)
+    cap = cfg["capital"]
+    lev = {"day_up": cfg["lev_day"], "day_range": cfg["lev_day"], "night": cfg["lev_night"], "down": cfg["lev_down"]}
+    gross = fees = net = peak = dd = 0.0
+    wins, worst = 0, 0.0
+    for t in trades:
+        q = math.floor(cap * lev[t["kind"]] / (t.get("nlegs") or 1) / t["spot"] / 0.001 + 1e-6) * 0.001
+        v = t["net_btc"] * q
+        gross += t["gross_btc"] * q; fees += t["costs_btc"] * q; net += v
+        wins += v > 0; worst = min(worst, v)
+        peak = max(peak, net); dd = max(dd, peak - net)
+    return [row(solo.SOLO, solo.LINK, "Delta Exchange India mark prices, official settlement and fee record",
+                f"${cap:,.0f} at {cfg['lev_day']:g}x / {cfg['lev_night']:g}x / {cfg['lev_down']:g}x by trade, fixed size, one trade at a time", trades[0]["day"], trades[-1]["day"],
+                cap, len(trades), wins, len(trades) - wins, gross, fees, net, worst, dd,
+                note="The amount shown under Gross P&L is fees and GST plus the net cost of the insurance wings (what they cost less what they paid back).")]
+
+
 async def straddle_rows():
     import straddle
     bt = await straddle.backtest("sb")
@@ -117,6 +147,11 @@ async def overview():
             rows += fn()
         except Exception as e:
             log.warning("results %s: %s", name, e)
+    try:
+        sat = next((i for i, r in enumerate(rows) if r["page"] == "/saturday-sl2x"), len(rows) - 1)
+        rows[sat + 1:sat + 1] = await one_trade_rows()             # next to the other option strategies
+    except Exception as e:
+        log.warning("results one trade plan: %s", e)
     try:
         rows += await straddle_rows()
     except Exception as e:

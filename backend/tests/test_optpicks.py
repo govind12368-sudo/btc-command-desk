@@ -90,6 +90,14 @@ def test_the_plus_2pct_rule_is_gone_everywhere_and_the_history_holds_those_days(
     assert all(op.skip_rule(t) == t.get("skip") for t in sstr)                                  # the file follows today's rule
 
 
+def test_the_not_checked_note_follows_the_size_on_the_page(op):
+    """23 Dec 2026: the page said "$100,000 of short options on $4,000" while it was sized at $17,500 a leg."""
+    assert op.not_checked(op.SIZING_DEFAULT) == "Not checked: Delta's margin for $100,000 of short options on $4,000, and whether the order book has that size at the entry minute"
+    big = {**op.SIZING_DEFAULT, "put_capital": 17500.0, "call_capital": 17500.0}
+    assert "$875,000 of short options on $35,000" in op.not_checked(big)
+    assert "$31,000 of short options on $3,000" in op.not_checked({"put_capital": 1000.0, "put_leverage": 25.0, "call_capital": 2000.0, "call_leverage": 3.0})
+
+
 def test_price_at_size(op):
     t, _ = op.build_trade("SSTR", straddle_day(op, call_high=160.0))
     p = op.price(t, SZ)

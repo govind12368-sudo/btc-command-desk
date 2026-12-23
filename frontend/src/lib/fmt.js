@@ -31,4 +31,8 @@ export const ago = (v) => {
   return `${Math.round(s / 86400)}d ago`;
 };
 
+// "2024-01-01" -> "1 Jan 2024". Anything that is not a plain date is shown as it came.
+export const dmy = (v) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v)
+  ? new Date(`${v}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : v || "—");
+
 export const tone = (v) => (v > 0 ? "text-teal-400" : v < 0 ? "text-red-400" : "text-slate-300");

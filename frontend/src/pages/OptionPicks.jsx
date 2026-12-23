@@ -284,7 +284,6 @@ export default function OptionPicks() {
   const want = useDebounced(vs.ready && vs.size.cap > 0 && vs.size.lev > 0 ? `?cap=${vs.size.cap}&lev=${vs.size.lev}` : "", 400);
   const { data: d, error, reload } = useFetch(`/option-picks${want}`, 30000);
   const [tab, setTab] = useState("A");   // A · 1 Jan 2024 → today first (owner, 28 Nov 2026)
-  useEffect(() => { document.title = "Option Picks"; }, []);
   useEffect(() => { if (d?.sizing && d.is_admin) setSite((x) => (x && x.cap === d.sizing.put_capital && x.lev === d.sizing.put_leverage ? x : { cap: d.sizing.put_capital, lev: d.sizing.put_leverage })); }, [d]);
   if (error && !d) return <Note tone="red">Could not load Option Picks: {String(error)}</Note>;
   if (!d) return <div className="text-sm text-slate-400">Loading Option Picks…</div>;

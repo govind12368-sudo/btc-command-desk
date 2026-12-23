@@ -4,49 +4,50 @@ import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-route
 import { Toaster } from "sonner";
 import { DeskProvider, useDesk } from "@/context/DeskContext";
 import Layout from "@/components/desk/Layout";
+import PageError, { loadPage } from "@/components/desk/PageError";
 import Login from "@/pages/Login";
 import Disclaimer from "@/pages/Disclaimer";
 import { Forgot, Reset, VerifyEmail } from "@/pages/auth/Recovery";
 // Every page is loaded only when it is opened (smaller first download, faster start).
-const Register = lazy(() => import("@/pages/auth/Register"));
-const Account = lazy(() => import("@/pages/Account"));
-const AdminUsers = lazy(() => import("@/pages/AdminUsers"));
-const Dashboard = lazy(() => import("@/pages/Dashboard"));
-const StrategyBoardPage = lazy(() => import("@/pages/StrategyBoardPage"));
-const Market = lazy(() => import("@/pages/Market"));
-const StrategyPage = lazy(() => import("@/pages/StrategyPage"));
-const Pillars = lazy(() => import("@/pages/Pillars"));
-const Scanner = lazy(() => import("@/pages/Scanner"));
-const Intel = lazy(() => import("@/pages/Intel"));
-const News = lazy(() => import("@/pages/News"));
-const Journal = lazy(() => import("@/pages/Journal"));
-const Validation = lazy(() => import("@/pages/Validation"));
-const SettingsPage = lazy(() => import("@/pages/SettingsPage"));
-const Audit = lazy(() => import("@/pages/Audit"));
-const Upgrades = lazy(() => import("@/pages/Upgrades"));
-const PlanA = lazy(() => import("@/pages/PlanA"));
-const RegimeJournal = lazy(() => import("@/pages/RegimeJournal"));
-const FlushShort = lazy(() => import("@/pages/FlushShort"));
-const CandleRuns = lazy(() => import("@/pages/CandleRuns"));
-const DeltaTop3 = lazy(() => import("@/pages/DeltaTop3"));
-const EliteEdge = lazy(() => import("@/pages/EliteEdge"));
-const ServerHealth = lazy(() => import("@/pages/ServerHealth"));
-const OptionPicks = lazy(() => import("@/pages/OptionPicks"));
-const Research = lazy(() => import("@/pages/Research"));
-const SaturdaySL2x = lazy(() => import("@/pages/SaturdaySL2x"));
-const MarketPlan = lazy(() => import("@/pages/MarketPlan"));
-const NightRange = lazy(() => import("@/pages/NightRange"));
-const SoloPlan = lazy(() => import("@/pages/SoloPlan"));
-const Combined10k = lazy(() => import("@/pages/Combined10k"));
-const CombinedPlan = lazy(() => import("@/pages/CombinedPlan"));
-const StrategyResults = lazy(() => import("@/pages/StrategyResults"));
-const LotCalculator = lazy(() => import("@/pages/LotCalculator"));
-const FundManager = lazy(() => import("@/pages/FundManager"));
-const RealAccount = lazy(() => import("@/pages/RealAccount"));
-const StraddleBot = lazy(() => import("@/pages/StraddleBot"));
-const StrategyObserver = lazy(() => import("@/pages/StrategyObserver"));
-const AutoTrade = lazy(() => import("@/pages/AutoTrade"));
-const DataHealth = lazy(() => import("@/pages/DataHealth"));
+const Register = lazy(loadPage(() => import("@/pages/auth/Register")));
+const Account = lazy(loadPage(() => import("@/pages/Account")));
+const AdminUsers = lazy(loadPage(() => import("@/pages/AdminUsers")));
+const Dashboard = lazy(loadPage(() => import("@/pages/Dashboard")));
+const StrategyBoardPage = lazy(loadPage(() => import("@/pages/StrategyBoardPage")));
+const Market = lazy(loadPage(() => import("@/pages/Market")));
+const StrategyPage = lazy(loadPage(() => import("@/pages/StrategyPage")));
+const Pillars = lazy(loadPage(() => import("@/pages/Pillars")));
+const Scanner = lazy(loadPage(() => import("@/pages/Scanner")));
+const Intel = lazy(loadPage(() => import("@/pages/Intel")));
+const News = lazy(loadPage(() => import("@/pages/News")));
+const Journal = lazy(loadPage(() => import("@/pages/Journal")));
+const Validation = lazy(loadPage(() => import("@/pages/Validation")));
+const SettingsPage = lazy(loadPage(() => import("@/pages/SettingsPage")));
+const Audit = lazy(loadPage(() => import("@/pages/Audit")));
+const Upgrades = lazy(loadPage(() => import("@/pages/Upgrades")));
+const PlanA = lazy(loadPage(() => import("@/pages/PlanA")));
+const RegimeJournal = lazy(loadPage(() => import("@/pages/RegimeJournal")));
+const FlushShort = lazy(loadPage(() => import("@/pages/FlushShort")));
+const CandleRuns = lazy(loadPage(() => import("@/pages/CandleRuns")));
+const DeltaTop3 = lazy(loadPage(() => import("@/pages/DeltaTop3")));
+const EliteEdge = lazy(loadPage(() => import("@/pages/EliteEdge")));
+const ServerHealth = lazy(loadPage(() => import("@/pages/ServerHealth")));
+const OptionPicks = lazy(loadPage(() => import("@/pages/OptionPicks")));
+const Research = lazy(loadPage(() => import("@/pages/Research")));
+const SaturdaySL2x = lazy(loadPage(() => import("@/pages/SaturdaySL2x")));
+const MarketPlan = lazy(loadPage(() => import("@/pages/MarketPlan")));
+const NightRange = lazy(loadPage(() => import("@/pages/NightRange")));
+const SoloPlan = lazy(loadPage(() => import("@/pages/SoloPlan")));
+const Combined10k = lazy(loadPage(() => import("@/pages/Combined10k")));
+const CombinedPlan = lazy(loadPage(() => import("@/pages/CombinedPlan")));
+const StrategyResults = lazy(loadPage(() => import("@/pages/StrategyResults")));
+const LotCalculator = lazy(loadPage(() => import("@/pages/LotCalculator")));
+const FundManager = lazy(loadPage(() => import("@/pages/FundManager")));
+const RealAccount = lazy(loadPage(() => import("@/pages/RealAccount")));
+const StraddleBot = lazy(loadPage(() => import("@/pages/StraddleBot")));
+const StrategyObserver = lazy(loadPage(() => import("@/pages/StrategyObserver")));
+const AutoTrade = lazy(loadPage(() => import("@/pages/AutoTrade")));
+const DataHealth = lazy(loadPage(() => import("@/pages/DataHealth")));
 
 function Public() {
   const loc = useLocation();
@@ -133,7 +134,7 @@ export default function App() {
   }, []);
   return (
     <DeskProvider>
-      <BrowserRouter><Gate /></BrowserRouter>
+      <PageError full><BrowserRouter><Gate /></BrowserRouter></PageError>
       <Toaster theme="dark" position="bottom-right" toastOptions={{ style: { background: "#11151b", border: "1px solid #313945", color: "#e8ebef", borderRadius: 4, fontFamily: "IBM Plex Sans" } }} />
     </DeskProvider>
   );

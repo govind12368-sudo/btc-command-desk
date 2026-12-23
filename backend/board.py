@@ -40,7 +40,8 @@ def _day_word(ts, now_ts):
 def coming(now, hours=48):
     """Option Picks' entries of the next `hours` and the next Saturday Fly, in time order. Pure, for the tests.
     The One Trade Plan's checks are not made here: they come from solo.decision (the plan's own table, seat and fall rule).
-    state: "run" (it trades) or "skip" (the rule never trades then)."""
+    state: "run" (it trades). Option Picks trades every day, Saturday too: its paper bot has one skip rule, the put's price. (Until 23 Dec 2026 this board
+    said it skipped Saturday for the Saturday Fly; that was the rule of the retired one-account page, never the bot's.)"""
     now_ts, out = now.timestamp(), []
     d0 = now.astimezone(IST).date()
     for k in range(0, 9):
@@ -49,7 +50,7 @@ def coming(now, hours=48):
         if now_ts < tp <= now_ts + hours * 3600:
             sat = day.weekday() == 5
             out.append({"ts": tp, "end_ts": _at(day, 17, 30), "expiry": day.isoformat(), "name": PICKS, "needs": None, "title": "Sell the put and the call at BTC's price", "steps": PICKS_STEPS,
-                        "state": "skip" if sat else "run", "why": "Saturday: the Saturday Fly holds this expiry" if sat else "Every day except Saturday, in any market"})
+                        "state": "run", "why": "Every day, in any market" + (". The Saturday Fly is still open until 17:30" if sat else "")})
         tf = _at(day, 21, 30)
         if day.weekday() == 4 and tf > now_ts and not any(x["name"] == FLY for x in out):
             sat = day + timedelta(days=1)
@@ -150,6 +151,9 @@ def advice(mn, vol, up, held, now, skipped=None):
     if rv is not None:
         half = (vol.get("share") or 1) < 1
         out.append({"tone": "warn" if half else "ok", "text": f"Saturday Fly: {'half' if half else 'full'} size. BTC's 30-day volatility is {rv:.0%}, {'above' if half else 'under'} the {vol['line']:.1%} line."})
+    today = now.astimezone(IST).date()
+    if today.weekday() == 5 and now.timestamp() < _at(today, 17, 30) and not skipped:
+        out.append({"tone": "warn", "text": "Saturday: Option Picks enters at 17:10 while the Saturday Fly is open until 17:30. On one real account both need margin for those 20 minutes."})
     if skipped:
         out.append({"tone": "warn", "text": f"Option Picks did not trade today: {skipped}."})
     elif held and now.timestamp() < _at(now.astimezone(IST).date(), 17, 30):

@@ -45,14 +45,23 @@ def test_the_plans_rows_sit_in_time_order_with_the_others():
     assert key(merged(btc=106000.0))[0] == ("One Trade Plan", "09:30", "tomorrow")              # an Up market: no night trade, the Day Put in the morning
 
 
-def test_saturday_belongs_to_the_fly():
+def test_on_saturday_option_picks_trades_too_while_the_fly_is_open():
     r = board.coming(at(2026, 12, 25, 12, 45), hours=48)                                           # Friday
     fly = [x for x in r if x["name"] == "Saturday Fly"]
     assert len(fly) == 1 and fly[0]["time"] == "21:30" and fly[0]["day"] == "today" and fly[0]["end_ts"] == mp.expiry_ts(at(2026, 12, 26, 0, 0).date())
     sat = next(x for x in r if x["name"] == "Option Picks" and x["expiry"] == "2026-12-26")
-    assert sat["state"] == "skip" and "Saturday Fly holds this expiry" in sat["why"]
+    assert sat["state"] == "run" and sat["why"] == "Every day, in any market. The Saturday Fly is still open until 17:30"      # the paper bot trades Saturday too
+    assert all(x["state"] == "run" and x["why"].startswith("Every day, in any market") for x in r if x["name"] == "Option Picks")
     assert [x for x in board.coming(NOW) if x["name"] == "Saturday Fly"]                           # shown days ahead too
     assert not [x for x in plan_rows(now=at(2026, 12, 25, 12, 45)) if x["expiry"] == "2026-12-26"]  # the One Trade Plan never takes a Saturday expiry
+    import optpicks as op
+    import inspect
+    assert "weekday" not in inspect.getsource(op.Engine.tick) + inspect.getsource(op.Engine.open_trade) + inspect.getsource(op.skip_rule)   # the bot has no weekday rule: the board must not claim one
+    sat_noon, mn = at(2026, 12, 26, 12, 0), {"market": "Down", "chg30": -0.2, "btc": 47000.0}
+    texts = [x["text"] for x in board.advice(mn, {}, [], None, sat_noon)]
+    assert any("Saturday: Option Picks enters at 17:10 while the Saturday Fly is open until 17:30" in t for t in texts)
+    assert not any("Saturday:" in x["text"] for x in board.advice(mn, {}, [], None, at(2026, 12, 26, 17, 31)))         # the Fly has settled
+    assert not any("Saturday:" in x["text"] for x in board.advice(mn, {}, [], None, at(2026, 12, 25, 12, 0)))
 
 
 def test_end_times():

@@ -18,7 +18,10 @@ ENGINES = [  # module, label, cycle in seconds, key holding the last run
     ("trio", "Delta Top 3", 120, "computed_at"),
     ("elite", "Elite 4 Edge", 120, "computed_at"),
     ("optpicks", "Option Picks", 900, "computed_at"),
-    ("observer", "Strategy Observer", 600, "computed_at"),   # recomputes every 10th minute
+    ("satpaper", "Saturday Fly (paper bot)", 60, "computed_at"),
+    ("solo", "One Trade Plan (paper bot)", 30, "computed_at"),
+    # "Strategy Observer" left this list on 23 Dec 2026: its loop has not run since 14 Dec (page retired), so it showed WAITING for ever and the page
+    # could never read "all healthy". The Market Plan and Night Strangle bots are stopped (retired 23 Dec) and are not listed either.
     ("daytype", "Day-type switch", 60, "updated"),
     ("fundmgr", "Fund Manager (paper fund, signal checks)", 60, "computed_at"),
 ]
@@ -67,13 +70,23 @@ def engines():
     out = []
     for mod, label, every, key in ENGINES:
         try:
-            st = __import__(mod).STATE
+            m = __import__(mod)
+            st = getattr(m, "HEARTBEAT", None)          # the paper bots: their STATE is the name of a settings collection, so the heartbeat has its own name
+            st = st if isinstance(st, dict) else m.STATE
         except Exception:
             continue
         ts = st.get(key)
         err = st.get("error") or st.get("compute_error")
         age = _age(ts)
         out.append({"key": mod, "name": label, "every_sec": every, "last_run": ts, "age_sec": age, "error": err, "status": _grade(age, every, err is None, err)})
+    try:                                                # the two straddle bots run in their own thread: their heartbeat is the time of the last finished pass
+        import straddle
+        for b, e in straddle.ENGINES.items():
+            age = max(0.0, time.time() - e.ok_at) if e.ok_at else None
+            out.append({"key": f"straddle_{b}", "name": f"{straddle.BOTS[b]['name']} (own thread)", "every_sec": 30, "last_run": None, "age_sec": age, "error": None,
+                        "status": "WAITING" if age is None else "OK" if age < 120 else "STALE"})       # the same two-minute rule as /api/health (straddle.alive)
+    except Exception:
+        pass
     return out
 
 

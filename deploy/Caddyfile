@@ -31,14 +31,34 @@ www.mybtcpartner.in {
 		}
 	}
 
+	# The app's script, style and media files. Their names change with every version, so a file that exists can be kept for a year.
+	# A file that is not there is "not found", never the app page: until 23 Dec 2026 a tab left open across an update asked for a
+	# script of the previous version, got the HTML page back (marked cacheable for a year) and the page it opened stayed blank.
+	handle /static/* {
+		root * /srv
+		@folder path */
+		@gone not file
+		handle @folder {
+			header Cache-Control "no-store"
+			respond "Not found" 404
+		}
+		handle @gone {
+			header Cache-Control "no-store"
+			respond "Not found" 404
+		}
+		handle {
+			header Cache-Control "public, max-age=31536000, immutable"
+			file_server
+		}
+	}
+
 	handle {
 		root * /srv
-		@static path /static/*
-		header @static Cache-Control "public, max-age=31536000, immutable"
+		# Some programs ask for /favicon.ico whatever the page says: they get the site's icon, not the app page.
+		rewrite /favicon.ico /favicon.svg
 		# Everything else is the app shell (every page address returns index.html): always re-check it,
 		# so a new version shows on the next page load instead of hours later.
-		@shell not path /static/*
-		header @shell Cache-Control "no-cache"
+		header Cache-Control "no-cache"
 		try_files {path} /index.html
 		file_server
 	}

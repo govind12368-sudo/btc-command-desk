@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import { toast } from "sonner";
 import { useFetch } from "@/hooks/useFetch";
 import { api, errText } from "@/lib/api";
@@ -315,7 +315,6 @@ function Live({ lv, isAdmin, reload }) {
 
 export default function EliteEdge() {
   const { data: d } = useFetch("/elite", 120000);
-  useEffect(() => { document.title = "Elite 4 Edge"; }, []);
   if (!d) return <div className="text-sm text-slate-400">Loading Elite 4 Edge…</div>;
   return d.is_admin ? <EliteAdmin d={d} /> : <EliteUser d={d} />;
 }

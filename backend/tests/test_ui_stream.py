@@ -78,6 +78,31 @@ def test_health_grades():
     assert dh._age(None) is None
 
 
+def test_data_health_lists_the_bots_that_run_and_not_the_retired_job(monkeypatch):
+    """23 Dec 2026: the retired Strategy Observer showed WAITING for ever (the page could never be all green) and the paper bots were not on the page at all."""
+    import time
+    sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
+    dh = importlib.import_module("datahealth")
+    import satpaper
+    import solo
+    import straddle
+    from core import iso, now_utc
+    mods = [m for m, *_ in dh.ENGINES]
+    assert "observer" not in mods and {"solo", "satpaper", "optpicks", "fundmgr"} <= set(mods) and not {"mtplan", "nightrange"} & set(mods)   # stopped bots are not listed
+    assert (solo.STATE, satpaper.STATE) == ("solo_state", "satpaper_state")                      # the settings collections keep their names: the heartbeat has its own
+    monkeypatch.setattr(solo, "HEARTBEAT", {"computed_at": iso(now_utc()), "error": None})
+    monkeypatch.setattr(satpaper, "HEARTBEAT", {"computed_at": None, "error": "boom"})
+    for b, e in straddle.ENGINES.items():
+        monkeypatch.setattr(e, "ok_at", time.time() - (5 if b == "sb" else 500))
+    by = {x["key"]: x for x in dh.engines()}
+    assert by["solo"]["status"] == "OK" and by["solo"]["name"] == "One Trade Plan (paper bot)" and by["solo"]["age_sec"] < 5
+    assert by["satpaper"]["status"] == "ERROR" and by["satpaper"]["error"] == "boom"
+    assert by["straddle_sb"]["status"] == "OK" and by["straddle_op"]["status"] == "STALE" and by["straddle_sb"]["name"].startswith("Straddle Bot")
+    monkeypatch.setattr(straddle.ENGINES["op"], "ok_at", 0.0)
+    assert {x["key"]: x for x in dh.engines()}["straddle_op"]["status"] == "WAITING"            # not started yet
+    assert "observer" not in by and len(by) == len(dh.engines()) and all(x["name"] for x in by.values())
+
+
 def _server():
     from test_access_control import load_server
     return load_server()

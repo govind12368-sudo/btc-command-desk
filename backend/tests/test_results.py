@@ -57,3 +57,25 @@ def test_rules_never_reach_users():
     s = viewer.satfly_view({**satfly.overview(), "is_admin": False})
     assert "rules" not in s
     assert len(flush.RULES) == 4 and len(op.rules_text(dict(op.SIZING_DEFAULT))) == 6 and len(satfly.RULES) == 6
+
+
+def test_one_trade_plan_row_equals_its_page(monkeypatch):
+    """It joined this table on 23 Dec 2026: the page says every strategy and it was not there."""
+    import asyncio
+    import solo
+
+    async def cfg():
+        return dict(solo.DEFAULTS)
+    monkeypatch.setattr(solo, "settings", cfg)
+    r = asyncio.run(results.one_trade_rows())[0]
+    s = solo.backtest_data()["summary"]
+    assert (r["strategy"], r["page"], r["trades"], r["wins"], r["losses"]) == (solo.SOLO, "/solo-plan", 1012, s["wins"], s["losses"])
+    assert r["net"] == s["net_fixed"] == 11441.67 and r["max_dd"] == s["max_dd"] == 579.04 and r["worst"] == s["worst"] and round(r["max_dd_pct"], 3) == s["max_dd_pct"]
+    assert abs(r["gross"] - r["fees"] - r["net"]) < 0.02 and r["capital"] == 4000.0 and r["compound"] is False
+
+    async def none():
+        return []
+    monkeypatch.setattr(results, "straddle_rows", none)
+    out = asyncio.run(results.overview())
+    names = [x["strategy"] for x in out["rows"]]
+    assert solo.SOLO in names and names.index(solo.SOLO) == names.index("Saturday Fly") + 1          # next to the other option strategies

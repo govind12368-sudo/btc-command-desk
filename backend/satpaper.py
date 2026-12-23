@@ -347,6 +347,9 @@ def in_window(now):
     return et <= now.timestamp() <= st + 2 * 86400         # trading window plus time to get the settlement price
 
 
+HEARTBEAT = {"computed_at": None, "error": None}  # for Data Health: when the bot last finished a pass (23 Dec 2026). No rule reads it. (STATE is the settings collection.)
+
+
 async def loop():
     await asyncio.sleep(30)
     while True:
@@ -355,7 +358,9 @@ async def loop():
             doc = await db[COLL].find_one({"_id": week_of(now).isoformat()}) or {}
             if in_window(now) and doc.get("status") not in ("closed", "skipped"):
                 await step(now)
-        except Exception:
+            HEARTBEAT.update(computed_at=iso(now_utc()), error=None)      # outside its trading window the bot has nothing to do: the pass still counts as alive
+        except Exception as e:
+            HEARTBEAT["error"] = str(e)[:160]
             log.exception("satpaper step failed")
         await asyncio.sleep(TICK)
 

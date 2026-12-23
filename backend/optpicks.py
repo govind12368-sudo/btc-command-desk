@@ -50,7 +50,15 @@ SIZING_DEFAULT = {"put_capital": 2000.0, "put_leverage": 25.0, "call_capital": 2
 SIZING_LIMITS = {"put_capital": (0, 1_000_000), "call_capital": (0, 1_000_000), "put_leverage": (1, 100), "call_leverage": (1, 100)}
 RECOMMENDED = {"key": "SSTR", "compound": True, "label": "★ Recommended: Option Picks · Compounded"}   # the owner's pick (26 Nov 2026)
 RECENT_FROM = "2025-10-30"
-NOT_CHECKED = "Not checked: Delta margin for $100,000 of short options on $4,000, and order-book depth at ~5× the original size"
+
+
+def not_checked(sizing):
+    """What the backtest does not test, at the size on the page. (Until 23 Dec 2026 this was a fixed sentence about $100,000 on $4,000, whatever the page size was.)"""
+    cap = sizing["put_capital"] + sizing["call_capital"]
+    notional = sizing["put_capital"] * sizing["put_leverage"] + sizing["call_capital"] * sizing["call_leverage"]
+    return f"Not checked: Delta's margin for ${notional:,.0f} of short options on ${cap:,.0f}, and whether the order book has that size at the entry minute"
+
+
 STRATS = {
     "IFLY": {"pick": 2, "code": "BTC-IFLY-ATM2-1715-NS", "name": "Iron fly, ATM body, wings ±2%", "kind": "hold", "ref": "index", "entry": (17, 15), "bar": 300,
              "legs": [(-1, "P", 1.0), (-1, "C", 1.0), (1, "P", 0.98), (1, "C", 1.02)], "enabled": False,
@@ -880,7 +888,7 @@ async def dashboard(view=None):
             "history_to": STATE.get("period_to") or SSTR_HISTORY_TO.isoformat(), "live": live, "live_stats": per_live, "compare": cmp_rows, "next_entry": nxt,
             "open": next((t for t in live if t["status"] == "OPEN"), None), "rule_tag": SSTR_RULE, "put_min": PUT_MIN,
             "sizing": stored, "view_sizing": sizing, "viewing_own_size": bool(view), "site_size_label": size_label(stored),
-            "size_label": size_label(sizing), "order_notional": notional, "not_checked": NOT_CHECKED,
+            "size_label": size_label(sizing), "order_notional": notional, "not_checked": not_checked(sizing),
             "compounded": compounding(sizing), "recommended": RECOMMENDED, "rules": rules_text(stored)}
 
 

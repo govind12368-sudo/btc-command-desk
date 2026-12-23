@@ -1,5 +1,7 @@
 // App-shell cache only. API responses (market data) are never cached, so offline mode cannot show cached data as live.
-const CACHE = "vantage-shell-v4";
+// v5 (23 Dec 2026): until then a script that no longer existed came back from the server as the HTML page with "200 OK" and was stored here
+// under the script's name. The server now answers 404 for it; the new name throws those stored copies away.
+const CACHE = "vantage-shell-v5";
 const SHELL = ["/", "/manifest.json", "/icon-192.png", "/icon-512.png"];
 
 self.addEventListener("install", (e) => {

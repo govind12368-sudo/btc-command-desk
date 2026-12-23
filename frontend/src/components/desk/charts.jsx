@@ -158,8 +158,10 @@ export function LineChart({ series, height = 180, yFmt = (v) => n(v, 0), xFmt = 
     const all = (series || []).flatMap((s) => s.points.map((p) => p.v)).filter((v) => v != null && Number.isFinite(v));
     if (!all.length || pts0.length < 2) return null;
     let lo = Math.min(...all), hi = Math.max(...all);
+    const never_negative = lo >= 0;
     if (hi === lo) { hi += 1; lo -= 1; }
     const pad = (hi - lo) * 0.08; lo -= pad; hi += pad;
+    if (never_negative && lo < 0) lo = 0;              // CPU %, GB, counts: the room added below the line must not put "−4" on the axis
     const x = (i) => L + (i / (pts0.length - 1)) * (W - L - R);
     const y = (v) => T + (hi - v) / (hi - lo) * (H - T - B);
     return { x, y, lo, hi };

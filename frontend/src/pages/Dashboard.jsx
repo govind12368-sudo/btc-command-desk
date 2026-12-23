@@ -5,7 +5,7 @@ import { useDesk } from "@/context/DeskContext";
 import { useFetch } from "@/hooks/useFetch";
 import { Card, Chip, PageHead, Empty, Note } from "@/components/desk/ui";
 import { CandleChart } from "@/components/desk/CandleChart";
-import { n, ist, ago, signedUsd } from "@/lib/fmt";
+import { n, ist, ago, signedUsd, dmy } from "@/lib/fmt";
 import { MtfStrip } from "@/components/desk/charts";
 
 // BTC Dashboard (owner, 14 Dec 2026): BTC now and every strategy's status on one screen, from each strategy's own page data
@@ -106,7 +106,7 @@ function StrategyTile({ c, viewer }) {
           </div>
         )}
         <div className="rounded-md border border-line bg-panel2/60 px-2 py-1.5">
-          <div className="text-[10.5px] text-slate-500">Backtest{bt.size ? ` · ${bt.size}` : ""}{bt.since ? ` · since ${bt.since}` : ""}</div>
+          <div className="text-[10.5px] text-slate-500">Backtest{bt.size ? ` · ${bt.size}` : ""}{bt.since ? ` · since ${dmy(bt.since)}` : ""}</div>
           <div className={`font-mono text-[15px] font-bold ${tone(bt.net)}`}>{bt.net == null ? "—" : signedUsd(bt.net, 0)}</div>
           <div className="text-[10.5px] text-slate-500">{bt.trades ?? "—"} trades · {pct(bt.win_rate, 0)} won</div>
         </div>
@@ -151,7 +151,8 @@ export default function Dashboard() {
   const { data: h, error } = useFetch("/home", 30000, { topic: null });
   if (!h && error) return <Empty>Could not load the dashboard: {error}</Empty>;
   if (!h) return <Empty>Loading the strategies…</Empty>;
-  const options = h.cards.filter((c) => c.kind === "options"), futures = h.cards.filter((c) => c.kind === "futures");
+  const cards = h.cards || [];
+  const options = cards.filter((c) => c.kind === "options"), futures = cards.filter((c) => c.kind === "futures");
   return (
     <div className="space-y-4" data-testid="home">
       <PageHead title="BTC Dashboard" sub={`${h.ist} IST · paper trading and backtests on Delta Exchange India · no orders are placed from this site`} />

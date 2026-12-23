@@ -16,6 +16,12 @@ released on the 1st of the next month (there is no admin in a backtest). Sizes d
 
 Decisions are frozen when a trade is first seen (db.fund_trades), so later setting changes never rewrite the fund's past.
 The history table replays the same rules over the strategies' backtest trades; it is a backtest, not a promise.
+
+What is frozen is the money the fund put on the trade (its position and margin), not a multiple of the strategy's page (23 Dec 2026). A strategy
+page can be re-sized by the owner at any time and its trades are then re-priced at the new size; the fund's own trade must not grow with it.
+Before this the fund kept the multiple "k" and multiplied it by today's page-size result, so each change of the Option Picks page size
+($4,000 -> $7,000 -> $35,000 in Dec 2026) multiplied the fund's past Option Picks results, up to 8.75 times: +$4,344 shown for about +$145, and a
+fund stop and a strategy pause that never happened. frozen_k() below gives the size back; repair() removed what the false stop had left behind.
 """
 import asyncio
 import calendar
@@ -139,6 +145,23 @@ def units(sizing=None):
             "flush": {"capital": FLUSH_UNIT, "margin": FLUSH_UNIT, "position": flush.NOTIONAL}}
 
 
+# Strategies whose page prices its past trades again at today's page size (optpicks.price(trade, sizing)). Elite 4 Edge and Flush Short store each
+# trade's result once, at the size it had, so for them the stored multiple stays right whatever happens to the page later.
+REPRICED = {"optpicks"}
+
+
+def frozen_k(fr, u, default, repriced=True):
+    """The size of a trade the fund already took, as a multiple of ONE page-size trade at TODAY's page size.
+    fr: the frozen decision; u: the strategy's unit now. The position the fund opened is the fact that does not change (it carries capital and leverage);
+    a record without it holds the margin, which is the capital at the leverage of that day. A record with neither keeps its stored multiple,
+    and so does every trade of a strategy that is not priced again (repriced=False)."""
+    if repriced and fr.get("position") and u.get("position"):
+        return fr["position"] / u["position"]
+    if repriced and fr.get("margin") and u.get("margin"):
+        return fr["margin"] / u["margin"]
+    return fr.get("k", default)
+
+
 # ================================================================ the fund book (pure)
 def replay(trades, cfg, unit, controls=(), rules=True, frozen=None, monthly_resume=False, scale=1.0):
     """Walk the strategies' trades in time order and decide, with the fund's rules, which ones the fund takes.
@@ -204,7 +227,7 @@ def replay(trades, cfg, unit, controls=(), rules=True, frozen=None, monthly_resu
             fr = (frozen or {}).get(x["id"])
             kk, why = K[k], None
             if fr:
-                kk, why = fr.get("k", kk), (fr.get("reason") if fr.get("decision") == "SKIPPED" else None)
+                kk, why = (frozen_k(fr, unit[k], kk, k in REPRICED) if fr.get("decision") == "TAKEN" else fr.get("k", kk)), (fr.get("reason") if fr.get("decision") == "SKIPPED" else None)
             elif kk <= 0:
                 why = "no capital allocated to this strategy"
             elif rules:
@@ -224,6 +247,7 @@ def replay(trades, cfg, unit, controls=(), rules=True, frozen=None, monthly_resu
                     why = f"fund utilisation cap ({cfg['max_use_pct']:g}%) would be passed"
             take = why is None
             rows[x["id"]] = {"id": x["id"], "strat": k, "label": x.get("label"), "entry_t": t, "k": round(kk, 4), "margin": round(unit[k]["margin"] * kk, 2) if take else 0.0,
+                             "position": round(unit[k]["position"] * kk, 2) if take else 0.0,
                              "decision": "TAKEN" if take else "SKIPPED", "reason": why, "status": x.get("status"), "exit_t": x.get("exit_t"),
                              "unit_net": x.get("net"), "net": (kk * x["net"] if take and x.get("net") is not None else None)}
             mrow(ym(t))["taken" if take else "skipped"] += 1
@@ -234,7 +258,7 @@ def replay(trades, cfg, unit, controls=(), rules=True, frozen=None, monthly_resu
         r = rows.get(x["id"])                                    # "out"
         if not r or r["decision"] != "TAKEN":
             continue
-        net = r["k"] * x["net"]
+        net = r["net"] if r.get("net") is not None else r["k"] * x["net"]          # the entry's own (unrounded) size: r["k"] is rounded for display
         s["open"].pop(x["id"], None)
         st["eq"] += net; st["mpnl"] += net; s["pnl"] += net; s["month"] += net
         st["peak"] = max(st["peak"], st["eq"]); s["peak"] = max(s["peak"], s["pnl"])
@@ -351,8 +375,9 @@ def _thin(curve, n=400):
 
 
 # ================================================================ live sources
-async def live_trades(start_t):
-    """Paper (or real) trades of the three strategies since the fund started, as page-size trades."""
+async def live_trades(start_t, sizing=None):
+    """Paper (or real) trades of the three strategies since the fund started, as page-size trades.
+    sizing: the Option Picks page size these trades are priced at; sync() passes the one it sized the fund's units with, so the two always agree."""
     import elite
     import flush
     import optpicks
@@ -364,7 +389,7 @@ async def live_trades(start_t):
         out.append({"id": f"elite:{t['_id']}", "strat": "elite", "entry_t": t["entry_t"], "exit_t": t.get("exit_t"), "status": t["status"],
                     "net": elite.Engine.unrealized(t, elite.ENGINE.last_price) if opened else t.get("net"),
                     "label": f"{t.get('wb')} {t.get('side')}" + ("" if t.get("mode") == "PAPER" else f" · {t.get('mode')}")})
-    sizing = optpicks.STATE.get("sizing") or dict(optpicks.SIZING_DEFAULT)
+    sizing = sizing or optpicks.STATE.get("sizing") or dict(optpicks.SIZING_DEFAULT)
     async for t in db.opt_live.find({"key": OPT_KEY, "status": {"$in": ["OPEN", "CLOSED"]}}):
         if not (t.get("legs") and t.get("price") and t.get("entry_ist")):
             continue
@@ -618,13 +643,45 @@ def decisions(cfg, unit, res, integ, flush_market, opt_next, hist):
 
 
 # ================================================================ sync and dashboard
+REPAIR = "repair-2026-12-23-page-size"
+FALSE_STOP = r"^(fund stopped \(fund down|strategy paused \(down) "
+
+
+async def repair(unit):
+    """Once (23 Dec 2026): take away what the multiplied Option Picks results had left in the book. The sizes themselves are put right by frozen_k().
+    - trades the fund skipped because of the fund stop or the strategy pause that the multiplied figures caused are decided again by the rules;
+    - the log lines of those stops, of the monthly target and of the multiplied Option Picks results are removed: the pass that follows writes the
+      Option Picks results again at their true amounts, and a stop or a target that is real is written again too; one line says what was corrected;
+    - every Option Picks trade the fund took gets its position written down (margin x the page's leverage, 25x on that day and since the fund began),
+      so that a later change of leverage on the page cannot move it either.
+    Returns the number of trades to decide again, or None when the repair was done before."""
+    if await db.fund_events.find_one({"_id": REPAIR}, {"_id": 1}):
+        return None
+    n = (await db.fund_trades.delete_many({"decision": "SKIPPED", "reason": {"$regex": FALSE_STOP}})).deleted_count
+    await db.fund_events.delete_many({"kind": {"$in": ["pause", "fund_stop", "month_stop", "target"]}})
+    await db.fund_events.delete_many({"kind": "skipped", "text": {"$regex": r"(fund stopped \(fund down|strategy paused \(down) "}})
+    await db.fund_events.delete_many({"_id": {"$regex": "^closed:optpicks:"}})
+    u = unit["optpicks"]
+    if u.get("margin") and u.get("position"):
+        async for d in db.fund_trades.find({"strat": "optpicks", "decision": "TAKEN", "position": {"$exists": False}}):
+            if d.get("margin"):
+                await db.fund_trades.update_one({"_id": d["_id"]}, {"$set": {"position": round(d["margin"] * u["position"] / u["margin"], 2), "position_from": "margin x page leverage, written by the repair of 23 Dec 2026"}})
+    await event("correction", "Correction, 23 Dec 2026: the fund's Option Picks results had been multiplied each time the Option Picks page size was changed. "
+                "Every trade is now counted at the size the fund really took. The fund stop and the Option Picks pause that the multiplied figures caused "
+                f"never happened and are removed; {n} trade{'' if n == 1 else 's'} skipped because of them {'is' if n == 1 else 'are'} decided again by the rules.", "warn", key=REPAIR)
+    return n
+
+
 async def sync():
     import flush
     import optpicks
     cfg = await settings()
-    unit = units()
+    sizing = await optpicks.get_sizing()                  # read once: the fund's units and the trades' prices below must use the same page size
+    unit = units(sizing)
+    fixed = await repair(unit)                            # None except on the one pass that repairs (23 Dec 2026)
+    again = " (decided again after the correction of 23 Dec 2026)" if fixed is not None else ""
     start_t = parse_iso(cfg["start"]).timestamp()
-    src = await live_trades(start_t)
+    src = await live_trades(start_t, sizing)
     led = {d["_id"]: d async for d in db.fund_trades.find({})}
     ctl = [{"t": c["t"], "action": c["action"], "strat": c.get("strat")} async for c in db.fund_controls.find({"t": {"$gte": start_t}}).sort("t", 1)]
     res = replay(src, cfg, unit, controls=ctl, rules=True, frozen=led)
@@ -632,20 +689,21 @@ async def sync():
         if r["id"] in led:
             continue
         doc = {"_id": r["id"], "strat": r["strat"], "label": r["label"], "entry_t": r["entry_t"], "decision": r["decision"], "reason": r["reason"], "k": r["k"],
-               "margin": r["margin"], "decided_at": iso(now_utc())}
+               "margin": r["margin"], "position": r["position"], "decided_at": iso(now_utc())}
         try:
             await db.fund_trades.insert_one(doc)
         except Exception:
             continue
         nm = INFO[r["strat"]]["name"]
         if r["decision"] == "TAKEN":
-            await event("taken", f"{nm} · {r['label']}: taken at {r['k']:.2f}× its page size, ${r['margin']:,.0f} margin.", key=f"taken:{r['id']}")
+            await event("taken", f"{nm} · {r['label']}: taken at {r['k']:.2f}× its page size, ${r['margin']:,.0f} margin{again}.", key=f"taken:{r['id']}")
         else:
-            await event("skipped", f"{nm} · {r['label']}: not taken by the fund ({r['reason']}).", "warn", key=f"skipped:{r['id']}")
+            await event("skipped", f"{nm} · {r['label']}: not taken by the fund ({r['reason']}){again}.", "warn", key=f"skipped:{r['id']}")
     for e in res["events"]:
         await event(e["kind"], e["text"], e["level"], at=iso(datetime.fromtimestamp(e["t"], timezone.utc)), key=e["key"])
     for r in res["rows"]:
-        if r["status"] == "CLOSED" and r["decision"] == "TAKEN" and r.get("net") is not None and (r.get("exit_t") or 0) > time.time() - 2 * 86400:
+        recent = (r.get("exit_t") or 0) > time.time() - 2 * 86400
+        if r["status"] == "CLOSED" and r["decision"] == "TAKEN" and r.get("net") is not None and (recent or (fixed is not None and r["strat"] in REPRICED)):   # the repair pass writes every Option Picks result again
             await event("closed", f"{INFO[r['strat']]['name']} · {r['label']}: closed {'+' if r['net'] >= 0 else '−'}${abs(r['net']):,.2f} for the fund.",
                         at=iso(datetime.fromtimestamp(r["exit_t"], timezone.utc)) if r.get("exit_t") else None, key=f"closed:{r['id']}")
     now = time.time()
