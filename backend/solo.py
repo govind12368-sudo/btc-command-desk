@@ -509,6 +509,15 @@ async def step(now=None):
 HEARTBEAT = {"computed_at": None, "error": None}  # for Data Health: when the bot last finished a pass (23 Dec 2026). No rule reads it. (STATE is the settings collection.)
 
 
+def _wake():
+    """Tell the Option Bot that a pass is done, so it does not wait for its own next look. Never an error here."""
+    try:
+        import optbot
+        optbot.WAKE.set()
+    except Exception:
+        pass
+
+
 def pace(now_ts):
     """Seconds to the next pass: every 5 seconds in the minutes when a price the rules wait for has just come in (after each quarter hour, when every check
     and every buy-back is decided), else every 30. Only how soon the bot looks, never what it decides (23 Dec 2026, so the Option Bot is not kept waiting)."""
@@ -520,6 +529,7 @@ async def loop():
     while True:
         try:
             await step()
+            _wake()
             HEARTBEAT.update(computed_at=iso(now_utc()), error=None)
         except Exception as e:
             HEARTBEAT["error"] = str(e)[:160]

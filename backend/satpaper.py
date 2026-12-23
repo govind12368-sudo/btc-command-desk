@@ -350,6 +350,15 @@ def in_window(now):
 HEARTBEAT = {"computed_at": None, "error": None}  # for Data Health: when the bot last finished a pass (23 Dec 2026). No rule reads it. (STATE is the settings collection.)
 
 
+def _wake():
+    """Tell the Option Bot that a pass is done, so it does not wait for its own next look. Never an error here."""
+    try:
+        import optbot
+        optbot.WAKE.set()
+    except Exception:
+        pass
+
+
 def pace(now_ts):
     """Seconds to the next pass: every 5 seconds from 21:34:30 to 21:39 on Friday, when the entry's 5-minute price comes in, else every minute. Only how soon
     the bot looks, never what it decides (23 Dec 2026, so the Option Bot is not kept waiting)."""
@@ -365,6 +374,7 @@ async def loop():
             doc = await db[COLL].find_one({"_id": week_of(now).isoformat()}) or {}
             if in_window(now) and doc.get("status") not in ("closed", "skipped"):
                 await step(now)
+            _wake()
             HEARTBEAT.update(computed_at=iso(now_utc()), error=None)      # outside its trading window the bot has nothing to do: the pass still counts as alive
         except Exception as e:
             HEARTBEAT["error"] = str(e)[:160]

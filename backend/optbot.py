@@ -3,11 +3,12 @@
 It decides NOTHING. The two paper bots (solo.py, satpaper.py) stay the only place where the rules live; this module waits for their trade and copies it:
 the same contracts, sides and lots, the insurance first and the sold options after it, and the same exit. So the rules cannot drift apart.
 
-Two modes, the same code for both:
+Three modes, the same code for all:
   CHECK     no order is sent. Every order is filled against Delta's REAL order book of that second, level by level, at the full size: what the trade
             would really have paid. Always on by default.
   TESTNET   real orders on Delta's practice exchange with practice money. Off until an admin starts it; needs a testnet API key (Auto-Trade page).
-There is NO real-money mode in this file: the only exchange it can open an order connection to is TESTNET (tests/test_optbot.py checks that).
+  LIVE      real orders with real money, the One Trade Plan only (owner's request, 23 Dec 2026). OFF by default and locked: see live_gates(). Only an admin
+            can turn it on, with the word LIVE and a two-factor code; any trouble turns it off by itself; nothing in this file can turn it on.
 
 Safety, in order of importance
   - an option is never sold before its insurance is filled, and a trade that cannot be filled whole is closed again at once (never a naked leg);
@@ -32,19 +33,25 @@ from core import db, iso, now_utc
 log = logging.getLogger("optbot")
 IST = mp.IST
 NAME, LINK = "Option Bot", "/option-bot"
-CHECK, TESTNET = "CHECK", "TESTNET"
-MODES = (CHECK, TESTNET)
-MODE_NAME = {CHECK: "Real order book check", TESTNET: "Practice exchange"}
+CHECK, TESTNET, LIVE = "CHECK", "TESTNET", "LIVE"
+MODES = (CHECK, TESTNET, LIVE)
+MODE_NAME = {CHECK: "Real order book check", TESTNET: "Practice exchange", LIVE: "Real money"}
 STRATS = {"solo": solo.SOLO, "fly": "Saturday Fly"}
 COLL, EVENTS, STATE = "optbot_trades", "optbot_events", "optbot_state"
 ACTIVE = ("ENTERING", "OPEN", "CLOSING", "SETTLING")
 DEFAULTS = {"check": True, "testnet": False, "max_lots": 2000, "slip_pct": 5.0}
+# Real money. capital: what the plan is sized on; keep_free: money of the account the bot never counts as its own (the owner's 5:10 pm straddle);
+# loss_pct: of the capital, open loss included: the trade is closed and the mode turns itself off. The worst trade of the backtest lost 14.5%.
+LIVE_DEFAULTS = {"capital": 500.0, "max_lots": 100, "keep_free": 8300.0, "loss_pct": 20.0}
+LIVE_BOUNDS = {"capital": (100, 10000), "max_lots": (1, 1000), "keep_free": (0, 1000000), "loss_pct": (5, 50)}
+PRACTICE_NEEDED, TEST_HOURS = 10, 24
 WINDOW = {"solo": 600, "fly": 1200}            # seconds after the rule's entry time in which the bot may still enter (the Fly's 5-minute price is known at 21:35)
 ENTRY_SEC, EXIT_SLIP = 45.0, 10.0              # how long one group of legs may take to fill; worst price accepted on the way out (%), then market orders
 WING_SLIP = 15.0                               # % above the best offer the bot may pay for insurance: these options cost a few dollars and their book is thin
 CV = 0.001                                     # BTC in one lot
 PACE, RECON = 2.0, 30.0
 WING_WORTHLESS = 0.5                           # the rule leaves a wing worth less than this to expire
+WAKE = asyncio.Event()                         # set by the paper bots the moment they have made a decision: the bot does not wait for its next look
 HEARTBEAT = {"computed_at": None, "error": None}
 _WAIT = asyncio.sleep                          # tests replace it
 
@@ -83,24 +90,20 @@ class BookBroker:
     async def positions(self, legs):
         return {x["symbol"]: self.pos.get(x["symbol"], 0) for x in legs}
 
-    async def cancel_all(self, legs):
-        return None
+    async def open_orders(self, legs):
+        return []
 
     async def close(self):
         return None
 
 
-class TestnetBroker(sx.DeltaOptions):
-    """Delta's practice exchange. The mode is written here and nowhere else: this class cannot be pointed at the real exchange."""
-    __test__ = False                                                    # not a pytest class
-
-    def __init__(self, transport=None):
-        super().__init__("TESTNET", transport=transport)
+class ExchangeBroker(sx.DeltaOptions):
+    """What the practice exchange and the real one have in common."""
 
     async def info(self, sym):
         p, _ = await self._req("GET", f"/v2/products/{sym}")
         if not p or not p.get("id"):
-            raise RuntimeError(f"{sym} is not listed on the practice exchange")
+            raise RuntimeError(f"{sym} is not listed on this exchange")
         return {"symbol": sym, "product_id": p["id"], "tick": float(p.get("tick_size") or 0.1), "settle": float(p["settlement_price"]) if p.get("settlement_price") not in (None, "") else None}
 
     async def book(self, sym):
@@ -116,6 +119,30 @@ class TestnetBroker(sx.DeltaOptions):
         return o
 
 
+class TestnetBroker(ExchangeBroker):
+    """Delta's practice exchange. The mode is written here and nowhere else: this class cannot be pointed at the real exchange."""
+    __test__ = False                                                    # not a pytest class
+
+    def __init__(self, transport=None):
+        super().__init__("TESTNET", transport=transport)
+
+
+class LiveOff(RuntimeError):
+    pass
+
+
+class LiveBroker(ExchangeBroker):
+    """The real exchange. Before EVERY order that opens something it reads the switch again; orders that only close are always allowed."""
+
+    def __init__(self, transport=None):
+        super().__init__("LIVE", transport=transport)
+
+    async def place(self, leg, side, size, price=None, tif="ioc", reduce_only=False, coid=None):
+        if not reduce_only and not (await live_state())["on"]:
+            raise LiveOff("The real-money switch is off")
+        return await super().place(leg, side, size, price, tif, reduce_only, coid)
+
+
 _BROKERS = {}
 
 
@@ -123,7 +150,7 @@ def broker_for(t):
     """One broker per trade: the CHECK broker's positions come from the trade itself, so a restart does not lose them."""
     b = _BROKERS.get(t["_id"])
     if b is None:
-        b = _BROKERS[t["_id"]] = BookBroker() if t["mode"] == CHECK else TestnetBroker()
+        b = _BROKERS[t["_id"]] = {CHECK: BookBroker, TESTNET: TestnetBroker, LIVE: LiveBroker}[t["mode"]]()
         if t["mode"] == CHECK:
             b.pos = {x["sym"]: (x.get("filled", 0) - x.get("closed", 0)) * (1 if x["side"] == "BUY" else -1) for x in t["legs"]}
     return b
@@ -153,7 +180,8 @@ def plan_of(strat, d):
     legs = [x for x in legs if x["lots"] > 0]
     if not any(x["side"] == "SELL" for x in legs):
         return None
-    return {"strat": strat, "paper_id": d["_id"], "name": name, "kind": d.get("kind") or strat, "expiry": d["expiry"], "entry_ts": te, "lev": float(lev or 1), "hold": hold, "spot": d.get("spot"), "legs": legs}
+    return {"strat": strat, "paper_id": d["_id"], "name": name, "kind": d.get("kind") or strat, "expiry": d["expiry"], "entry_ts": te, "lev": float(lev or 1), "hold": hold, "spot": d.get("spot"), "legs": legs,
+            "paper_capital": (d.get("settings") or {}).get("capital")}
 
 
 def pick(kind, spot, strikes):
@@ -168,6 +196,21 @@ def pick(kind, spot, strikes):
         w = min(low["P"], key=lambda x: (abs(x - (k - 0.03 * spot)), x)) if low["P"] else None
         return [("SELL", "P", k), ("BUY", "P", w)]
     return [("SELL", "P", near("P", spot)), ("SELL", "C", near("C", spot)), ("BUY", "P", near("P", spot * 0.95)), ("BUY", "C", near("C", spot * 1.05))]
+
+
+def live_size(t, live, available):
+    """The share of the paper trade that the owner's real-money capital buys: (share, note), or (None, why) for no trade. Pure."""
+    share = live["capital"] / t["paper_capital"] if t.get("paper_capital") else 0.0
+    top = max(x["lots"] for x in t["legs"])
+    note = f"sized on ${live['capital']:,.0f} of real money"
+    if top * share > live["max_lots"]:
+        share, note = live["max_lots"] / top, f"the real-money limit is {live['max_lots']:,} lots a leg"
+    if any(int(math.floor(x["lots"] * share + 1e-9)) < 1 for x in t["legs"] if x["side"] == "SELL"):
+        return None, "The real-money capital does not buy one lot"
+    need = (sum(t["spot"] * CV * x["lots"] / t["lev"] for x in t["legs"] if x["side"] == "SELL") + sum((x["rule"] or 0) * CV * x["lots"] for x in t["legs"] if x["side"] == "BUY")) * share * 1.05
+    if available - live["keep_free"] < need:
+        return None, f"The account has ${available:,.0f} free, ${live['keep_free']:,.0f} of it is kept for your other trades, and this trade needs about ${need:,.0f}"
+    return share, note
 
 
 def fit(legs, spot, lev, available, max_lots):
@@ -209,13 +252,130 @@ async def save_settings(patch, by):
         await event("Settings changed by " + by + ": " + ", ".join(f"{k} {'on' if v is True else 'off' if v is False else v}" for k, v in clean.items()))
 
 
+# ---------------------------------------------------------------- the real-money switch
+async def live_state():
+    s = await db[STATE].find_one({"_id": "live"}) or {}
+    return {"on": False, "by": None, "at": None, "off_why": None, "test_at": None, "test": None, **s, "limits": {k: s.get(k, v) for k, v in LIVE_DEFAULTS.items()}}
+
+
+async def practice_run():
+    """The latest practice trades of the plan in a row that were perfect: closed, and every judged check passed. One fault starts the count again."""
+    n = 0
+    docs = [t async for t in db[COLL].find({"mode": TESTNET, "strat": "solo"}).sort("entry_ts", -1).limit(200)]
+    for t in docs:
+        if t.get("drill") or t["status"] in ("NEW", *ACTIVE):
+            continue
+        ch = verify(t, await paper_of(t), docs) if t["status"] == "CLOSED" else []
+        if t["status"] != "CLOSED" or not ch or any(c["ok"] is False for c in ch):
+            break
+        n += 1
+        if n >= PRACTICE_NEEDED:
+            break
+    return n
+
+
+async def others_live():
+    """Other bots of this site that are set to real money: they would trade the same account."""
+    import autotrade
+    import elite
+    import straddle
+    rows = [("Auto-Trade", (await autotrade.get_state())["mode"]), ("Elite 4 Edge", (await elite.get_state())["mode"])]
+    rows += [(straddle.BOTS[k]["name"], (await straddle.get_state(k))["mode"]) for k in straddle.BOTS]
+    return [n for n, m in rows if m == "LIVE"]
+
+
+async def live_gates(user):
+    """Everything that must be true before the switch can be turned on. Read again at the moment it is turned on."""
+    import delta_broker
+    s, n = await live_state(), await practice_run()
+    try:
+        busy = await others_live()
+    except Exception as e:
+        busy = [f"could not be read ({str(e)[:60]})"]
+    fresh = bool(s["test"] and s["test"].get("ok") and s["test_at"] and time.time() - s["test_at"] < TEST_HOURS * 3600)
+    return [{"key": "practice", "name": f"{PRACTICE_NEEDED} perfect practice trades in a row", "ok": n >= PRACTICE_NEEDED, "detail": f"{min(n, PRACTICE_NEEDED)} of {PRACTICE_NEEDED}. One failed check starts the count again"},
+            {"key": "2fa", "name": "Two-factor sign-in on your account", "ok": bool((user or {}).get("totp_enabled")), "detail": "Turn it on in System Audit, Security"},
+            {"key": "key", "name": "Your real Delta key saved", "ok": bool(delta_broker.keys("LIVE")), "detail": "Auto-Trade page, Live box. Trading on, withdrawal off, best from a sub-account"},
+            {"key": "test", "name": "Connection test passed in the last 24 hours", "ok": fresh, "detail": (s["test"] or {}).get("text") or "Reads your account and prices, sends no order"},
+            {"key": "alone", "name": "No other bot of this site on real money", "ok": not busy, "detail": ", ".join(busy) if busy else "Checked now"}]
+
+
+async def live_on(user, confirm, code_ok, by):
+    if (confirm or "").strip() != "LIVE":
+        raise ValueError("Type LIVE to confirm")
+    bad = [g["name"] for g in await live_gates(user) if not g["ok"]]
+    if bad:
+        raise ValueError("Still locked: " + "; ".join(bad))
+    if not code_ok:
+        raise ValueError("The two-factor code is not right. Enter the newest one")
+    await db[STATE].update_one({"_id": "live"}, {"$set": {"on": True, "by": by, "at": iso(now_utc()), "off_why": None}}, upsert=True)
+    L = (await live_state())["limits"]
+    await event(f"REAL MONEY ON, turned on by {by}: {solo.SOLO}, ${L['capital']:,.0f} capital, at most {L['max_lots']} lots a leg, closes and turns off at a loss of ${L['capital'] * L['loss_pct'] / 100:,.0f}", "warn", True, LIVE)
+
+
+async def live_off(why):
+    """Off is always allowed and never needs a condition. An open real trade is still followed to its end by the rule."""
+    if (await live_state())["on"]:
+        await db[STATE].update_one({"_id": "live"}, {"$set": {"on": False, "off_why": why, "at": iso(now_utc())}}, upsert=True)
+        await event(f"REAL MONEY OFF: {why}", "warn", True, LIVE)
+
+
+async def live_limits(patch, by):
+    if (await live_state())["on"]:
+        raise ValueError("Turn real money off before changing its limits")
+    clean = {}
+    for k, v in (patch or {}).items():
+        if k not in LIVE_BOUNDS:
+            raise ValueError(f"Unknown limit: {k}")
+        lo, hi = LIVE_BOUNDS[k]
+        x = float(v)
+        if not (math.isfinite(x) and lo <= x <= hi):
+            raise ValueError(f"{k.replace('_', ' ')} must be between {lo:,} and {hi:,}")
+        clean[k] = int(x) if k == "max_lots" else x
+    if clean:
+        await db[STATE].update_one({"_id": "live"}, {"$set": clean}, upsert=True)
+        await event(f"Real-money limits changed by {by}: " + ", ".join(f"{k.replace('_', ' ')} {v:g}" for k, v in clean.items()), "info", False, LIVE)
+
+
+async def live_test(by):
+    """Reads only: the key, the balance, the plan's contracts and the time one request takes. No order is sent."""
+    import delta_broker
+    import optpicks as op
+    out = {"ok": False}
+    try:
+        if not delta_broker.keys("LIVE"):
+            raise RuntimeError("no real Delta key is saved")
+        b = LiveBroker()
+        try:
+            bal = await b.balance()
+            day = datetime.now(IST).date() + timedelta(days=1)
+            ch = await op.chain(day)
+            sym = min(ch, key=lambda s: abs(ch[s]["k"] - (ch[s].get("spot") or 0)))
+            ref = await b.info(sym)
+            await b.positions([ref])
+            ms = []
+            for _ in range(5):
+                t0 = time.perf_counter()
+                await b.book(sym)
+                ms.append((time.perf_counter() - t0) * 1000)
+            mid = sorted(ms)[2]
+            out = {"ok": True, "available": round(bal["available"], 2), "ms": round(mid), "text": f"Passed. ${bal['available']:,.0f} free, one request takes about {mid:.0f} ms from this server"}
+        finally:
+            await b.close()
+    except Exception as e:
+        out["text"] = f"Failed: {str(e)[:160]}"
+    await db[STATE].update_one({"_id": "live"}, {"$set": {"test": out, "test_at": time.time()}}, upsert=True)
+    await event(f"Real account connection test by {by}: {out['text']}", "info" if out["ok"] else "warn", False, LIVE)
+    return out
+
+
 async def event(text, level="info", alert=False, mode=None):
     (log.warning if level != "info" else log.info)("optbot: %s", text)
     await db[EVENTS].insert_one({"at": iso(now_utc()), "text": text, "level": level, "mode": mode})
     if alert:
         try:
             import straddle
-            straddle._dispatch(mode if mode == TESTNET else "PAPER", "check it" if level != "info" else "update", text, NAME)
+            straddle._dispatch(mode if mode in (TESTNET, LIVE) else "PAPER", "check it" if level != "info" else "update", text, NAME)
         except Exception as e:
             log.warning("optbot alert: %s", e)
 
@@ -303,19 +463,26 @@ async def _work(t, b, i, slip, until, out=False):
 
 
 async def enter(t, b, cfg):
-    """Insurance first, then the sold options together. All of it, or none of it."""
-    for i, x in enumerate(t["legs"]):
-        x["ref"] = await b.info(x["sym"])
-    await b.cancel_all([x["ref"] for x in t["legs"]])
-    held = await b.positions([x["ref"] for x in t["legs"]])
-    if any(held.values()):
-        t.update(status="SKIPPED", why="Another position is already open on these contracts in this account: the bot never mixes with it")
+    """Insurance first, then the sold options together. All of it, or none of it. Everything that can be asked at the same moment is."""
+    for x, ref in zip(t["legs"], await asyncio.gather(*(b.info(x["sym"]) for x in t["legs"]))):
+        x["ref"] = ref
+    refs = [x["ref"] for x in t["legs"]]
+    held, bal, resting = await asyncio.gather(b.positions(refs), b.balance(), b.open_orders(refs))
+    if any(held.values()) or resting:
+        t.update(status="SKIPPED", why="Another position or order is already open on these contracts in this account: the bot never mixes with it")
         await save(t)
         await event(f"{t['name']} {t['expiry']}: skipped. {t['why']}", "warn", True, t["mode"])
         return
-    bal = await b.balance()
-    share, why = fit(t["legs"], t["spot"], t["lev"], bal["available"] if bal else None, cfg["max_lots"])
-    if share < 1:
+    if t["mode"] == LIVE:                                               # real money: the owner's size, or no trade at all. It is never squeezed into what happens to be free
+        share, why = live_size(t, cfg["live"], bal["available"])
+        if share is None:
+            t.update(status="SKIPPED", why=why)
+            await save(t)
+            await event(f"{t['name']} {t['expiry']}: skipped. {why}", "warn", True, LIVE)
+            return
+    else:
+        share, why = fit(t["legs"], t["spot"], t["lev"], bal["available"] if bal else None, cfg["max_lots"])
+    if share != 1:
         for x in t["legs"]:
             x["lots"] = max(1 if x["side"] == "BUY" else 0, int(math.floor(x["lots"] * share + 1e-9)))
         t["cut"] = {"share": round(share, 4), "why": why}
@@ -324,9 +491,7 @@ async def enter(t, b, cfg):
         await save(t)
         await event(f"{t['name']} {t['expiry']}: skipped. {t['why']}", "warn", True, t["mode"])
         return
-    for x in t["legs"]:
-        if x["side"] == "SELL":
-            await b.set_leverage(x["ref"], t["lev"])
+    await asyncio.gather(*(b.set_leverage(x["ref"], t["lev"]) for x in t["legs"] if x["side"] == "SELL"))
     t["status"] = "ENTERING"
     await save(t)
     for side in ("BUY", "SELL"):
@@ -340,7 +505,8 @@ async def enter(t, b, cfg):
             await event(f"{t['name']} {t['expiry']}: the entry could not be filled whole. {bad}. Closing what was filled", "warn", True, t["mode"])
             await leave(t, b, "Entry not filled", failed=f"Entry not filled whole: {bad}")
             return
-    t.update(status="OPEN", opened_ts=time.time(), delay_in=round(max(x.get("in_ts") or 0 for x in t["legs"]) - t["entry_ts"], 1))
+    done = max(x.get("in_ts") or 0 for x in t["legs"])
+    t.update(status="OPEN", opened_ts=time.time(), delay_in=round(done - t["entry_ts"], 1), work_in=round(done - t["seen_ts"], 2))
     await save(t)
     await event(f"{t['name']} {t['expiry']}: opened, {max(x['lots'] for x in t['legs']):,} lots, all {len(t['legs'])} legs filled {_dur(t['delay_in'])} after the rule's entry time. "
                 f"Premium ${credit(t, 'in'):,.2f} against ${credit(t, 'rule'):,.2f} by the rule", "info", True, t["mode"])
@@ -348,18 +514,20 @@ async def enter(t, b, cfg):
 
 async def leave(t, b, reason, failed=None, exit_ts=None):
     """Close everything: buy the sold options back first, then sell the insurance. Keeps trying until nothing is held."""
+    entry_cut = t["status"] in ("NEW", "ENTERING")
     t.update(status="CLOSING", exit=reason, exit_rule_ts=exit_ts)
     if failed:
         t["failed"] = failed
     await save(t)
-    refs = [x["ref"] for x in t["legs"] if x.get("ref")]
-    await b.cancel_all(refs)
     for x in t["legs"]:                                                 # start from what the exchange holds, not from what we think
         if x.get("ref"):
             held = (await b.positions([x["ref"]])).get(x["sym"], 0)
             want = 1 if x["side"] == "BUY" else -1
             real = max(0, held * want)
-            if real != x.get("filled", 0) - x.get("closed", 0):
+            have = x.get("filled", 0) - x.get("closed", 0)
+            if real > have:                                             # more than the bot opened: a lost fill of a cut-off entry, else someone else's trade, which is never touched
+                real = min(real, x["lots"] - x.get("closed", 0)) if entry_cut else have
+            if real != have:
                 x["note"] = f"the exchange holds {real} lots, the bot expected {x.get('filled', 0) - x.get('closed', 0)}"
                 if real > x.get("filled", 0) - x.get("closed", 0):
                     x["filled"], x["in"] = real + x.get("closed", 0), x.get("in") if x.get("in") is not None else x.get("last_px")
@@ -385,6 +553,8 @@ async def leave(t, b, reason, failed=None, exit_ts=None):
     await save(t)
     _BROKERS.pop(t["_id"], None)
     await b.close()
+    if t["mode"] == LIVE and t.get("failed"):
+        await live_off(f"{t['name']} {t['expiry']}: {t['failed']}")
     await event(f"{t['name']} {t['expiry']}: closed ({reason}). Net {'−' if t['net'] < 0 else '+'}${abs(t['net']):,.2f}", "warn" if t.get("failed") else "info", True, t["mode"])
     return True
 
@@ -521,13 +691,10 @@ async def start_trade(plan, mode, cfg, now_ts, drill=False):
     if not drill and late > WINDOW[plan["strat"]]:
         t.update(status="MISSED", why=f"The bot saw this trade {_dur(late)} after its entry time. It never enters late")
         await db[COLL].insert_one(t)
-        await event(f"{t['name']} {t['expiry']} ({MODE_NAME[mode].lower()}): missed. {t['why']}", "warn", mode == TESTNET, mode)
+        await event(f"{t['name']} {t['expiry']} ({MODE_NAME[mode].lower()}): missed. {t['why']}", "warn", mode != CHECK, mode)
         return t
     await db[COLL].insert_one(t)                                        # written first: a second pass can never open it again
-    try:
-        t["listed"] = await listed(t["expiry"])
-    except Exception as e:
-        log.warning("optbot strike list: %s", e)
+    strikes = asyncio.ensure_future(listed(t["expiry"]))                # only for the check afterwards: the orders do not wait for it
     try:
         await enter(t, broker_for(t), cfg)
     except Exception as e:
@@ -537,7 +704,14 @@ async def start_trade(plan, mode, cfg, now_ts, drill=False):
         else:
             t.update(status="FAILED", failed=str(e)[:200], why=str(e)[:200])
             await save(t)
-            await event(f"{t['name']} {t['expiry']} ({MODE_NAME[mode].lower()}): not opened. {t['why']}", "warn", mode == TESTNET, mode)
+            if mode == LIVE:
+                await live_off(f"{t['name']} {t['expiry']}: {t['why']}")
+            await event(f"{t['name']} {t['expiry']} ({MODE_NAME[mode].lower()}): not opened. {t['why']}", "warn", mode != CHECK, mode)
+    try:
+        t["listed"] = await strikes
+        await save(t)
+    except Exception as e:
+        log.warning("optbot strike list: %s", e)
     return t
 
 
@@ -576,7 +750,16 @@ async def follow(t, now_ts, cfg):
             t["recon"] = {"ok": not bad, "text": "; ".join(bad) if bad else "the exchange holds exactly what the bot opened", "at": iso(now_utc())}
             if t["bad_n"] == 2:
                 await event(f"{t['name']} {t['expiry']}: positions differ. {t['recon']['text']}. Someone may have traded these contracts by hand", "warn", True, t["mode"])
+            if t["bad_n"] == 2 and t["mode"] == LIVE:
+                await live_off("the positions on Delta differ from the bot's: check the account")
             t["pnl_now"] = await mark_now(t, b)
+            if t["mode"] == LIVE:
+                L = (await live_state())["limits"]
+                lim = L["capital"] * L["loss_pct"] / 100
+                t["loss_n"] = t.get("loss_n", 0) + 1 if t["pnl_now"] <= -lim else 0
+                if t["loss_n"] >= 2:                                    # twice in a row: one empty order book must not close a good trade
+                    await live_off(f"loss limit of ${lim:,.0f} reached")
+                    return await leave(t, b, f"Loss limit ${lim:,.0f}")
             await save(t)
     return None
 
@@ -610,6 +793,8 @@ async def step(now_ts=None, wait=True):
     """One pass. wait=False (the loop): each trade works in its own task, so a slow entry of one never delays the exit of another."""
     now_ts = now_ts or time.time()
     cfg = await settings()
+    live = await live_state()
+    cfg["live"] = live["limits"]
     jobs = []
     async for t in db[COLL].find({"status": {"$in": ["NEW", *ACTIVE]}}, {"_id": 1}):
         jobs.append(_one(t["_id"], lambda i=t["_id"]: _follow(i, now_ts, cfg)))
@@ -619,7 +804,7 @@ async def step(now_ts=None, wait=True):
             plan = plan_of(strat, d) if d.get("legs") and (d.get("rule") or {}).get("fills") else None
             if not plan:
                 continue
-            for m in modes:
+            for m in modes + ([LIVE] if live["on"] and strat == "solo" else []):
                 tid = f"{strat}:{d['_id']}:{m}"
                 if not await db[COLL].find_one({"_id": tid}, {"_id": 1}):
                     jobs.append(_one(tid, lambda plan=plan, m=m: start_trade(plan, m, cfg, now_ts)))
@@ -641,14 +826,18 @@ async def loop():
         except Exception as e:
             HEARTBEAT["error"] = str(e)[:160]
             log.exception("optbot step failed")
-        await asyncio.sleep(PACE)
+        try:
+            await asyncio.wait_for(WAKE.wait(), PACE)
+        except asyncio.TimeoutError:
+            pass
+        WAKE.clear()
 
 
 # ---------------------------------------------------------------- rehearsal and controls
 async def rehearse(mode, by, strat="solo", lots=None):
     """The bot's own entry and exit, now, with the strikes the rule would take now. CHECK: at the paper size on the real order book. TESTNET: 1 lot."""
     import optpicks as op
-    if mode not in MODES or strat not in STRATS:
+    if mode not in (CHECK, TESTNET) or strat not in STRATS:             # never with real money
         raise ValueError("Unknown rehearsal")
     if mode == TESTNET:
         import delta_broker
@@ -699,12 +888,15 @@ async def rehearse(mode, by, strat="solo", lots=None):
     return view(t, None, ())
 
 
-async def close_all(by):
-    """The stop button: practice trading off, and every open bot trade closed now."""
-    await db[STATE].update_one({"_id": "settings"}, {"$set": {"testnet": False}}, upsert=True)
-    await event(f"Stopped by {by}: practice orders are off, open practice trades are being closed", "warn", True, TESTNET)
+async def close_all(by, mode=TESTNET):
+    """The stop button: that mode off, and every open trade of it closed now."""
+    if mode == LIVE:
+        await live_off(f"stop button, {by}")
+    else:
+        await db[STATE].update_one({"_id": "settings"}, {"$set": {"testnet": False}}, upsert=True)
+    await event(f"Stopped by {by}: {MODE_NAME[mode].lower()} is off, its open trades are being closed", "warn", True, mode)
     left = []
-    async for t in db[COLL].find({"mode": TESTNET, "status": {"$in": list(ACTIVE)}}):
+    async for t in db[COLL].find({"mode": mode, "status": {"$in": list(ACTIVE)}}):
         lk = _LOCKS.setdefault(t["_id"], asyncio.Lock())
         async with lk:
             t = await db[COLL].find_one({"_id": t["_id"]})
@@ -716,14 +908,14 @@ async def close_all(by):
 # ---------------------------------------------------------------- the page
 def view(t, paper, others):
     f = lambda ts: datetime.fromtimestamp(ts, IST).strftime("%a %-d %b %H:%M:%S") if ts else None
-    return {**{k: t.get(k) for k in ("mode", "strat", "name", "expiry", "status", "why", "failed", "exit", "settle", "gross", "fees", "net", "pnl_now", "cut", "delay_in", "delay_out", "drill", "took", "spot", "lev", "updated")},
+    return {**{k: t.get(k) for k in ("mode", "strat", "name", "expiry", "status", "why", "failed", "exit", "settle", "gross", "fees", "net", "pnl_now", "cut", "delay_in", "work_in", "delay_out", "drill", "took", "spot", "lev", "updated")},
             "id": t["_id"], "mode_name": MODE_NAME[t["mode"]], "entry_ist": f(t["entry_ts"]), "opened_ist": f(t.get("opened_ts")), "closed_ist": f(t.get("closed_ts")),
             "credit": round(credit(t, "in"), 2) if any(x.get("filled") for x in t["legs"]) else None, "credit_rule": round(credit(t, "rule"), 2),
             "legs": [{k: x.get(k) for k in ("side", "type", "k", "sym", "lots", "filled", "rule", "in", "now", "out", "ms", "tries", "note", "left", "settled", "estimated")} for x in t["legs"]],
             "checks": verify(t, paper, others)}
 
 
-async def dashboard():
+async def dashboard(user=None):
     import delta_broker
     cfg = await settings()
     docs = [t async for t in db[COLL].find({}).sort("created", -1).limit(120)]
@@ -745,6 +937,6 @@ async def dashboard():
         ch = [c for r in rows if r["mode"] == m and not r["drill"] for c in r["checks"]]
         summ[m] = {"trades": len(done), "net": round(sum(r["net"] or 0 for r in done), 2), "wins": sum(1 for r in done if (r["net"] or 0) > 0), "missed": sum(1 for r in rows if r["mode"] == m and not r["drill"] and r["status"] in ("MISSED", "FAILED", "SKIPPED")),
                    "checks_ok": sum(1 for c in ch if c["ok"]), "checks": sum(1 for c in ch if c["ok"] is not None)}
-    return {"name": NAME, "paper_only": True, "settings": cfg, "testnet_key": bool(delta_broker.keys("TESTNET")), "server_ts": round(time.time(), 1), "alive": HEARTBEAT, "next": sorted(nxt, key=lambda x: x["ts"]),
+    return {"name": NAME, "settings": cfg, "live": {**{k: v for k, v in (await live_state()).items() if k != "_id" and k not in LIVE_DEFAULTS}, "gates": await live_gates(user), "bounds": LIVE_BOUNDS}, "testnet_key": bool(delta_broker.keys("TESTNET")), "server_ts": round(time.time(), 1), "alive": HEARTBEAT, "next": sorted(nxt, key=lambda x: x["ts"]),
             "open": [r for r in rows if r["status"] in ("NEW", *ACTIVE)], "trades": [r for r in rows if r["status"] not in ("NEW", *ACTIVE)], "summary": summ,
             "events": [{k: e.get(k) for k in ("at", "text", "level", "mode")} async for e in db[EVENTS].find({}).sort("at", -1).limit(30)]}

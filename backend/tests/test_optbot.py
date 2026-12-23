@@ -1,7 +1,6 @@
 """Option Bot (owner, 23 Dec 2026): it copies the two paper bots' trades as orders. No real-money path; never a naked leg; never twice; never late."""
 import asyncio
 import inspect
-import re
 import time
 from datetime import date
 
@@ -61,8 +60,8 @@ class Fake:
     async def positions(self, legs):
         return {x["symbol"]: self.pos.get(x["symbol"], 0) for x in legs}
 
-    async def cancel_all(self, legs):
-        return None
+    async def open_orders(self, legs):
+        return []
 
     async def close(self):
         return None
@@ -101,9 +100,7 @@ def only(base, tid=f"solo:{DAY}-night:CHECK"):
     return run(base[ob.COLL].find_one({"_id": tid}))
 
 
-def test_there_is_no_real_money_path():
-    src = inspect.getsource(ob)
-    assert ob.MODES == ("CHECK", "TESTNET") and not re.search(r'"LIVE"|api\.india\.delta', src)
+def test_check_and_practice_cannot_reach_the_real_exchange():
     assert ob.TestnetBroker().mode == "TESTNET" and "testnet" in ob.TestnetBroker()._client().base_url.host
     assert "place" in ob.BookBroker.__dict__ and "_req" not in inspect.getsource(ob.BookBroker) and "post" not in inspect.getsource(ob.BookBroker).lower()
     assert ob.DEFAULTS["testnet"] is False
@@ -248,3 +245,148 @@ def test_testnet_needs_a_key(env, monkeypatch):
     monkeypatch.setattr(delta_broker, "keys", lambda m: None)
     with pytest.raises(ValueError, match="No practice"):
         run(ob.save_settings({"testnet": True}, "me"))
+
+
+# ---------------------------------------------------------------- real money
+USER = {"totp_enabled": True}
+
+
+def unlock(base, monkeypatch, n=10):
+    import delta_broker
+    monkeypatch.setattr(delta_broker, "keys", lambda m: ("k", "s"))
+
+    async def go():
+        await base[ob.STATE].update_one({"_id": "live"}, {"$set": {"test": {"ok": True}, "test_at": time.time(), "keep_free": 1000.0}}, upsert=True)
+    run(go())
+
+    async def none():
+        return []
+
+    async def perfect():
+        return n
+    monkeypatch.setattr(ob, "others_live", none)
+    monkeypatch.setattr(ob, "practice_run", perfect)
+
+
+def test_real_money_is_off_and_locked_by_default(env, monkeypatch):
+    base, ex = env
+    ex.avail = 9000.0
+    assert run(ob.live_state())["on"] is False
+    with pytest.raises(ValueError, match="Still locked"):
+        run(ob.live_on(USER, "LIVE", True, "me"))
+    run(base[solo.COLL].insert_one(paper()))
+    run(ob.step(TE + 70))
+    assert only(base, f"solo:{DAY}-night:LIVE") is None                             # nothing real happens while it is off
+    unlock(base, monkeypatch, n=9)
+    for args, why in (((USER, "LIVE", True), "perfect practice"), ((USER, "live", True), "Type LIVE")):
+        with pytest.raises(ValueError, match=why):
+            run(ob.live_on(*args, "me"))
+    unlock(base, monkeypatch)
+    for args, why in ((({}, "LIVE", True), "Two-factor"), ((USER, "LIVE", False), "code is not right")):
+        with pytest.raises(ValueError, match=why):
+            run(ob.live_on(*args, "me"))
+    assert run(ob.live_state())["on"] is False
+    run(ob.live_on(USER, "LIVE", True, "me"))
+    assert run(ob.live_state())["on"] is True
+
+
+def test_only_one_place_turns_it_on():
+    src = inspect.getsource(ob)
+    assert src.count('"on": True') == 1 and '"on": True' in inspect.getsource(ob.live_on) and '"on": False' in inspect.getsource(ob.live_off)
+    assert "live" not in ob.DEFAULTS and "(CHECK, TESTNET)" in inspect.getsource(ob.rehearse)
+
+
+def _live(base, ex, monkeypatch, **lim):
+    unlock(base, monkeypatch)
+    ex.avail = 9015.0
+    if lim:
+        run(ob.live_limits(lim, "me"))
+    run(ob.live_on(USER, "LIVE", True, "me"))
+    run(ob.save_settings({"check": False}, "me"))
+    run(base[solo.COLL].insert_one(paper()))
+    run(ob.step(TE + 70))
+    return only(base, f"solo:{DAY}-night:LIVE")
+
+
+def test_a_real_trade_has_the_owners_size_and_the_rules_shape(env, monkeypatch):
+    base, ex = env
+    t = _live(base, ex, monkeypatch)
+    assert t["status"] == "OPEN" and [(x["side"], x["sym"], x["filled"]) for x in t["legs"]] == [("BUY", "PW", 50), ("BUY", "CW", 64), ("SELL", "P1", 64), ("SELL", "C1", 64)]     # $500 of $4,000
+
+
+def test_it_never_uses_the_money_kept_for_other_trades(env, monkeypatch):
+    base, ex = env
+    t = _live(base, ex, monkeypatch, keep_free=8800.0)
+    assert t["status"] == "SKIPPED" and "kept for your other trades" in t["why"] and ex.orders == []
+
+
+def test_the_loss_limit_closes_and_turns_it_off(env, monkeypatch):
+    base, ex = env
+    _live(base, ex, monkeypatch)
+    Fake.books = {"P1": 2000.0, "C1": 1.5, "PW": 60.0, "CW": 1.0}
+    run(ob.step(TE + 200))
+    run(base[ob.COLL].update_many({}, {"$set": {"recon_ts": 0}}))
+    run(ob.step(TE + 240))
+    t = only(base, f"solo:{DAY}-night:LIVE")
+    assert t["status"] == "CLOSED" and "Loss limit $100" in t["exit"] and run(ob.live_state())["on"] is False and not any(v < 0 for v in ex.pos.values())
+
+
+def test_any_failed_real_entry_turns_it_off(env, monkeypatch):
+    base, ex = env
+    ex.fail["C1"] = "refuse"
+    t = _live(base, ex, monkeypatch)
+    assert t["status"] == "FAILED" and not any(ex.pos.values()) and run(ob.live_state())["on"] is False
+
+
+def test_switched_off_the_open_trade_still_follows_the_rule(env, monkeypatch):
+    base, ex = env
+    _live(base, ex, monkeypatch)
+    run(ob.live_off("me"))
+    run(base[solo.COLL].replace_one({"_id": f"{DAY}-night"}, paper("closed", exit="Take 80%", exit_ts=TE + 5000, net=60.0)))
+    run(ob.step(TE + 5040))
+    assert only(base, f"solo:{DAY}-night:LIVE")["status"] == "CLOSED" and not any(ex.pos.values())
+
+
+def test_the_owners_own_trade_on_the_same_option_is_never_closed(env, monkeypatch):
+    base, ex = env
+    _live(base, ex, monkeypatch)
+    ex.pos["P1"] -= 2190                                                            # his 5:10 pm straddle landed on the same strike
+    assert run(ob.close_all("me", ob.LIVE)) == []
+    assert ex.pos["P1"] == -2190 and ex.pos["C1"] == 0
+
+
+def test_the_real_broker_reads_the_switch_before_every_opening_order(env):
+    b = ob.LiveBroker()
+    with pytest.raises(ob.LiveOff):
+        run(b.place({"symbol": "P1", "product_id": 1}, "sell", 1, 1.0))
+
+
+def test_the_saturday_fly_is_never_real(env, monkeypatch):
+    base, ex = env
+    unlock(base, monkeypatch)
+    run(ob.live_on(USER, "LIVE", True, "me"))
+    et = sp.times(date(2026, 12, 26))[0]
+    run(base[sp.COLL].insert_one({"_id": "2026-12-26", "expiry": "2026-12-26", "status": "open", "spot": 47000.0, "lots": 100, "settings": {"leverage": 10.0, "capital": 1000}, "rule": {"fills": [500.0, 480.0, 40.0, 30.0]},
+                                  "legs": [[-1, "SP", 47000.0, "P", None, None], [-1, "SC", 47000.0, "C", None, None], [1, "BP", 44600.0, "P", None, None], [1, "BC", 49400.0, "C", None, None]]}))
+    run(ob.step(et + 330))
+    assert {t["mode"] for t in run(base[ob.COLL].find({}).to_list(9))} == {"CHECK"}
+
+
+def test_limits_cannot_change_while_it_is_on(env, monkeypatch):
+    base, ex = env
+    unlock(base, monkeypatch)
+    with pytest.raises(ValueError):
+        run(ob.live_limits({"capital": 50}, "me"))
+    run(ob.live_on(USER, "LIVE", True, "me"))
+    with pytest.raises(ValueError, match="Turn real money off"):
+        run(ob.live_limits({"capital": 1000}, "me"))
+
+
+def test_one_fault_starts_the_practice_count_again(env, monkeypatch):
+    base, ex = env
+    for i, st in enumerate(["CLOSED", "CLOSED", "FAILED", "CLOSED"]):
+        run(base[ob.COLL].insert_one({"_id": str(i), "mode": "TESTNET", "strat": "solo", "paper_id": "x", "status": st, "entry_ts": 1000 - i, "legs": []}))
+    monkeypatch.setattr(ob, "verify", lambda *a: [{"ok": True}])
+    assert run(ob.practice_run()) == 2
+    monkeypatch.setattr(ob, "verify", lambda *a: [{"ok": True}, {"ok": False}])
+    assert run(ob.practice_run()) == 0

@@ -1234,16 +1234,19 @@ async def home_get(u=Depends(current_user)):
 
 
 class OptBotIn(BaseModel):
-    action: Literal["check_on", "check_off", "testnet_on", "testnet_off", "stop_all", "rehearse", "max_lots"]
+    action: Literal["check_on", "check_off", "testnet_on", "testnet_off", "stop_all", "rehearse", "max_lots", "live_on", "live_off", "live_stop", "live_test", "live_limits"]
     mode: Literal["CHECK", "TESTNET"] = "CHECK"
     strat: Literal["solo", "fly"] = "solo"
     value: Optional[int] = None
+    confirm: Optional[str] = Field(None, max_length=10)
+    code: Optional[str] = Field(None, max_length=10)
+    limits: Optional[dict] = None
 
 
 @api.get("/optbot")
 async def optbot_get(u=Depends(admin_user)):
     """Option Bot (owner, 23 Dec 2026): the One Trade Plan and the Saturday Fly as orders, on the real order book (no orders) and on the practice exchange."""
-    return await optbot.dashboard()
+    return await optbot.dashboard(await db.users.find_one({"email": u["email"]}))
 
 
 @api.post("/optbot")
@@ -1255,16 +1258,26 @@ async def optbot_control(body: OptBotIn, request: Request, u=Depends(admin_user)
             await optbot.save_settings({k: v == "on"}, u["email"])
         elif body.action == "max_lots":
             await optbot.save_settings({"max_lots": body.value or 0}, u["email"])
-        elif body.action == "stop_all":
-            left = await optbot.close_all(u["email"])
+        elif body.action == "live_on":
+            me = await db.users.find_one({"email": u["email"]}) or {}
+            ok = bool(me.get("totp_enabled") and me.get("totp_secret_enc")) and SEC.totp_ok(SEC.decrypt_secret(me["totp_secret_enc"]), body.code)
+            await optbot.live_on(me, body.confirm, ok, u["email"])
+        elif body.action == "live_off":
+            await optbot.live_off(f"turned off by {u['email']}")
+        elif body.action == "live_test":
+            out = {"test": await optbot.live_test(u["email"])}
+        elif body.action == "live_limits":
+            await optbot.live_limits(body.limits, u["email"])
+        elif body.action in ("stop_all", "live_stop"):
+            left = await optbot.close_all(u["email"], optbot.LIVE if body.action == "live_stop" else optbot.TESTNET)
             if left:
-                raise HTTPException(500, "Practice orders are off, but these trades are not confirmed closed yet: " + ", ".join(left) + ". The bot keeps trying")
+                raise HTTPException(500, "New orders are off, but these trades are not confirmed closed yet: " + ", ".join(left) + ". The bot keeps trying")
         else:
             out = {"rehearsal": await optbot.rehearse(body.mode, u["email"], body.strat)}
     except ValueError as e:
         raise HTTPException(400, str(e))
     await SEC.log_event("optbot", request, u["email"], detail=f"{body.action} {body.mode} {body.strat}")
-    return {**await optbot.dashboard(), **out}
+    return {**await optbot.dashboard(await db.users.find_one({"email": u["email"]})), **out}
 
 
 @api.get("/home/charts")
