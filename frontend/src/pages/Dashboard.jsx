@@ -4,9 +4,8 @@ import { DayTypeCard } from "@/components/desk/Books";
 import { useDesk } from "@/context/DeskContext";
 import { useFetch } from "@/hooks/useFetch";
 import { Card, Chip, PageHead, Empty, Note } from "@/components/desk/ui";
-import { CandleChart } from "@/components/desk/CandleChart";
+import { PriceCard, MarketGauge, TradePanel, Timeline, ProfitCurve, PnlCalendar, useNow } from "@/components/desk/DashCharts";
 import { n, ist, ago, signedUsd, dmy } from "@/lib/fmt";
-import { MtfStrip } from "@/components/desk/charts";
 
 // BTC Dashboard (owner, 14 Dec 2026): BTC now and every strategy's status on one screen, from each strategy's own page data
 // (server: home.py). The old signal tiles (decision, readiness, pillars, six factor, flow, desk brief) are gone; the signal
@@ -14,52 +13,12 @@ import { MtfStrip } from "@/components/desk/charts";
 const tone = (v) => (v > 0 ? "text-teal-300" : v < 0 ? "text-red-300" : "text-slate-300");
 const pct = (v, d = 1) => (v == null || !Number.isFinite(v) ? "—" : `${(v * 100).toFixed(d)}%`);
 const usd0 = (v) => (v == null ? "—" : `${v < 0 ? "−" : ""}$${n(Math.abs(v), 0)}`);
-const MKT = { Up: "text-teal-300 border-teal-500/40 bg-teal-500/10", Range: "text-amber-300 border-amber-500/40 bg-amber-500/10", Down: "text-red-300 border-red-500/40 bg-red-500/10" };
 const STATUS = {
   open: ["OPEN", "border-amber-400/50 text-amber-300"], OPEN: ["OPEN", "border-amber-400/50 text-amber-300"], closed: ["CLOSED", "border-line2 text-slate-300"], CLOSED: ["CLOSED", "border-line2 text-slate-300"],
   settling: ["SETTLING", "border-sky-400/40 text-sky-300"], skipped: ["SKIPPED", "border-line2 text-slate-400"], SKIPPED: ["SKIPPED", "border-line2 text-slate-400"], MISSED: ["MISSED", "border-red-400/40 text-red-300"],
   waiting: ["WAITING", "border-line2 text-slate-400"], "not yet": ["NOT YET", "border-line2 text-slate-500"], "no trade": ["NO TRADE", "border-line2 text-slate-400"], watching: ["WATCHING", "border-sky-400/40 text-sky-300"],
 };
 const statusPill = (s) => { const [l, c] = STATUS[s] || [String(s || "—").toUpperCase(), "border-line2 text-slate-400"]; return <span className={`rounded-sm border px-1.5 py-0.5 font-mono text-[10.5px] ${c}`}>{l}</span>; };
-
-function MarketNow({ m, s }) {
-  const q = m?.quote || s?.quote || {};
-  const day = useDay();
-  return (
-    <Card title="BTC now" sub={`Delta BTCUSD perpetual · ${q.source || "—"} · ${q.event_time ? ist(q.event_time) : ""}`} testid="home-market">
-      <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
-        <div className="rounded-lg border border-line bg-panel2/60 px-3 py-2">
-          <div className="text-[11px] text-slate-400">Last · bid / ask</div>
-          <div className="font-mono text-[20px] font-bold text-slate-50">{q.last != null ? n(q.last, 1) : "—"}</div>
-          <div className="font-mono text-[11px] text-slate-500">{q.bid != null ? `${n(q.bid, 1)} / ${n(q.ask, 1)}` : "—"}</div>
-        </div>
-        <div className="rounded-lg border border-line bg-panel2/60 px-3 py-2">
-          <div className="text-[11px] text-slate-400">Last 24 hours</div>
-          <div className={`font-mono text-[20px] font-bold ${day.chg == null ? "text-slate-300" : tone(day.chg)}`}>{day.chg == null ? "—" : `${day.chg >= 0 ? "+" : ""}${(day.chg * 100).toFixed(2)}%`}</div>
-          <div className="font-mono text-[11px] text-slate-500">{day.bars ? `high ${n(day.high, 0)} · low ${n(day.low, 0)}` : "waiting for candles"}</div>
-        </div>
-        <div className="rounded-lg border border-line bg-panel2/60 px-3 py-2">
-          <div className="text-[11px] text-slate-400">Market type · BTC over 30 days</div>
-          <div className="mt-0.5"><span className={`rounded-full border px-2 py-0.5 font-mono text-[13px] font-semibold ${MKT[m?.type] || "border-line2 text-slate-400"}`}>{m?.type || "—"}</span>
-            <span className={`ml-2 font-mono text-[13px] ${tone(m?.chg30)}`}>{m?.chg30 == null ? "" : `${m.chg30 >= 0 ? "+" : ""}${(m.chg30 * 100).toFixed(1)}%`}</span></div>
-          <div className="font-mono text-[11px] text-slate-500">{m?.btc_30d ? `from ${n(m.btc_30d, 0)} · Up above +5%, Down below −5%` : "Up above +5% · Down below −5%"}</div>
-        </div>
-        <div className="rounded-lg border border-line bg-panel2/60 px-3 py-2">
-          <div className="text-[11px] text-slate-400">Trend by timeframe</div>
-          <div className="mt-1.5"><MtfStrip rows={m?.mtf?.rows || s?.mtf?.rows} /></div>
-        </div>
-      </div>
-    </Card>
-  );
-}
-
-function useDay() {
-  const { data } = useFetch("/candles?tf=1h", 60000);
-  const bars = (data?.bars || []).slice(-24);
-  if (!bars.length) return { bars: null, chg: null };
-  const open = bars[0].o, close = bars[bars.length - 1].c;
-  return { bars, open, close, chg: open ? close / open - 1 : null, high: Math.max(...bars.map((b) => b.h)), low: Math.min(...bars.map((b) => b.l)) };
-}
 
 function Today({ t }) {
   if (!t?.rows?.length) return null;
@@ -146,6 +105,27 @@ function SourceHealth({ sources, recovery }) {
   );
 }
 
+/** The admin's top half (23 Dec 2026): chart, market gauge, open trade, timeline, profit curve, calendar. If their data fails, the Today table shows instead. */
+function AdminCharts({ h, s }) {
+  const { data: v, error } = useFetch("/home/charts", 15000, { topic: null });
+  const now = useNow(v?.server_ts);
+  const btc = s?.price || h.market?.btc;
+  return (
+    <>
+      <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <PriceCard m={h.market} s={s} viz={v} />
+        <div className="grid content-start gap-3 sm:grid-cols-2 lg:grid-cols-1"><MarketGauge m={h.market} />{v && <TradePanel viz={v} btc={btc} now={now} />}</div>
+      </div>
+      {v ? (
+        <>
+          <Timeline t={v.timeline} now={now} />
+          <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_360px]"><ProfitCurve trades={v.trades} capital={v.capital} now={now} /><PnlCalendar trades={v.trades} now={now} /></div>
+        </>
+      ) : error ? <><Empty>The strategy charts could not load: {error}</Empty><Today t={h.today} /></> : <Empty>Loading the charts…</Empty>}
+    </>
+  );
+}
+
 export default function Dashboard() {
   const { state: s, isAdmin } = useDesk();
   const { data: h, error } = useFetch("/home", 30000, { topic: null });
@@ -156,23 +136,20 @@ export default function Dashboard() {
   return (
     <div className="space-y-4" data-testid="home">
       <PageHead title="BTC Dashboard" sub={`${h.ist} IST · paper trading and backtests on Delta Exchange India · no orders are placed from this site`} />
-      <MarketNow m={h.market} s={s} />
+      {isAdmin ? <AdminCharts h={h} s={s} /> : (
+        <>
+          <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_320px]"><PriceCard m={h.market} s={s} viz={null} /><MarketGauge m={h.market} /></div>
+          <Today t={h.today} />
+        </>
+      )}
+      {cards.length > 0 && (
+        <section>
+          <div className="mb-2 text-[13px] font-semibold text-slate-200">Strategies <span className="font-normal text-slate-500">· paper trading and backtest</span></div>
+          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">{[...options, ...futures].map((c) => <StrategyTile key={c.key} c={c} viewer={h.viewer} />)}</div>
+        </section>
+      )}
+      {!cards.length && <Empty>No strategy is available on this account yet.</Empty>}
       {s?.day_type && <DayTypeCard day={s.day_type} compact />}
-      <Today t={h.today} />
-      {options.length > 0 && (
-        <section>
-          <div className="mb-2 text-[13px] font-semibold text-slate-200">Option strategies <span className="font-normal text-slate-500">· sell premium on Delta BTC options</span></div>
-          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">{options.map((c) => <StrategyTile key={c.key} c={c} viewer={h.viewer} />)}</div>
-        </section>
-      )}
-      {futures.length > 0 && (
-        <section>
-          <div className="mb-2 text-[13px] font-semibold text-slate-200">Futures strategies <span className="font-normal text-slate-500">· BTCUSD perpetual, on completed candles</span></div>
-          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">{futures.map((c) => <StrategyTile key={c.key} c={c} viewer={h.viewer} />)}</div>
-        </section>
-      )}
-      {!h.cards.length && <Empty>No strategy is available on this account yet.</Empty>}
-      <Card title="Price chart" sub="Hover a candle for its open, high, low, close and volume" testid="chart-card"><CandleChart /></Card>
       <div className={`grid gap-4 ${isAdmin ? "xl:grid-cols-2" : ""}`}>
         <NewsRadar />
         {isAdmin && <SourceHealth sources={s?.sources} recovery={s?.recovery} />}

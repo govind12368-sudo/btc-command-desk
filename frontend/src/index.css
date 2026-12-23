@@ -114,3 +114,7 @@
 @media (prefers-reduced-motion: reduce) { .auth-orb, .auth-card, .page-enter, .menu-pop, .tick-up, .tick-down, .fade-up { animation: none; } }
 .desk-table th.num, .desk-table td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .desk-table td.why { min-width: 16rem; max-width: 24rem; white-space: normal; font-size: 0.75rem; line-height: 1.35; color: #b4bbc5; }
+
+/* A card whose body grows with its row (the Dashboard's price chart beside the gauge and the open trade). */
+.dash-fill { display: flex; flex-direction: column; }
+.dash-fill > div:last-child { flex: 1; display: flex; flex-direction: column; }
