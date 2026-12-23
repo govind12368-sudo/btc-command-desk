@@ -12,6 +12,7 @@ import { APP_NAME, APP_SHORT } from "@/config/brand";
 import { useDesk } from "@/context/DeskContext";
 import { usePulse } from "@/lib/live";
 import PageError from "./PageError";
+import { DeskLine, CommandBar, CommandButton, BottomBar, useCommandKey, useRecent, COMMAND_ICONS, KEY_HINT } from "./DeskTools";
 import { Chip } from "./ui";
 import { ago } from "@/lib/fmt";
 import { toast } from "sonner";
@@ -229,6 +230,9 @@ export default function Layout() {
   const [rail, setRail] = useState(() => lsGet("vb-rail", false));
   const [editing, setEditing] = useState(false);
   const loc = useLocation();
+  const groups = useMenu();
+  const [cmd, setCmd] = useCommandKey();
+  useRecent();
   useEffect(() => setOpen(false), [loc.pathname]);
   // Browser tab: "Option Picks · My BTC Partner". (Two pages used to set their own title and never put it back, so the tab kept saying "Option Picks" on every page opened after it.)
   useEffect(() => {
@@ -257,6 +261,7 @@ export default function Layout() {
           <Logo size={24} />
           {!rail && <div className="leading-none"><div className="whitespace-nowrap text-[13.5px] font-bold tracking-tight text-slate-50"><Brand /></div><div className="mt-0.5 font-mono text-[9.5px] text-slate-500">decision desk</div></div>}
         </div>
+        <CommandButton onClick={() => setCmd(true)} rail={rail} />
         <div className="flex-1 overflow-y-auto scroll-thin"><NavList rail={rail} /></div>
         <div className={`flex items-center border-t border-line ${rail ? "flex-col gap-1 py-2" : "justify-between px-2 py-1.5"}`}>
           <button onClick={() => setEditing(true)} title="Customize menu" data-testid="customize-menu" className="flex items-center gap-1.5 rounded-sm px-1.5 py-1 text-[11.5px] text-slate-400 hover:bg-raised hover:text-slate-100"><SlidersHorizontal size={14} />{!rail && "Customize"}</button>
@@ -277,7 +282,7 @@ export default function Layout() {
         <style>{`@media (min-width:1024px){#topbar{left:${W}px !important}}`}</style>
         <div className="flex h-full min-w-0 items-center overflow-hidden">
           <button className="px-3 lg:hidden" data-testid="open-drawer" onClick={() => setOpen(true)} aria-label="Open menu"><Menu size={18} /></button>
-          <div className="flex items-center gap-1.5 pr-2 lg:hidden"><Logo size={20} /><span className="hidden whitespace-nowrap text-[13px] font-bold sm:inline">{APP_SHORT}</span></div>
+          <div className="flex items-center gap-1.5 pr-2 lg:hidden"><Logo size={20} /><span className="hidden whitespace-nowrap text-[13px] font-bold md:inline">{APP_SHORT}</span></div>
           <Ticker />
         </div>
         <div className="flex shrink-0 items-center gap-2 pr-3">
@@ -296,14 +301,16 @@ export default function Layout() {
           <span title={`${connStatus}. ${connTitle || ""}`} aria-label={`Connection: ${connStatus}`} data-testid="connection-dot"
             className={`h-2.5 w-2.5 rounded-full sm:hidden ${connTone === "PASS" ? "bg-teal-400" : connTone === "WAIT" ? "bg-amber-400" : "bg-red-500"}`} />
           <span className="hidden sm:inline"><Clock /></span>
+          <span className="lg:hidden"><CommandButton compact onClick={() => setCmd(true)} /></span>
           <button data-testid="refresh-button" onClick={refresh} className="rounded-sm border border-line p-1 text-slate-400 transition-colors hover:border-line2 hover:text-slate-100" title="Refresh now">
             <RefreshCw size={13} className={conn.loading ? "animate-spin" : ""} />
           </button>
           <UserMenu user={user} logout={logout} onCustomize={() => setEditing(true)} />
         </div>
       </header>
-      <main className="pt-[44px]" style={{ paddingLeft: 0 }} id="main">
-        <style>{`@media (min-width:1024px){#main{padding-left:${W}px !important}}`}</style>
+      {isAdmin && <DeskLine left={W} />}
+      <main className={isAdmin ? "pt-[70px]" : "pt-[44px]"} style={{ paddingLeft: 0 }} id="main">
+        <style>{`@media (min-width:1024px){#main{padding-left:${W}px !important}} @media (max-width:1023.98px){#main{padding-bottom:calc(52px + env(safe-area-inset-bottom))}}`}</style>
         {(!online || conn.ok === false) && (
           <div data-testid="offline-banner" className="flex items-center gap-2 border-b border-red-500/40 bg-red-950/70 px-4 py-1.5 text-[12px] text-red-200">
             <WifiOff size={14} /> {online ? "Server unreachable." : "You are offline."} Values on screen are the last received and are NOT live. Do not trade from them.
@@ -312,6 +319,14 @@ export default function Layout() {
         <div key={loc.pathname} className="page-enter mx-auto max-w-[1720px] p-3 sm:p-4"><SecurityBanner />{hiddenForUsers ? <Navigate to="/" replace /> : <PageError detail={isAdmin}><Suspense fallback={<div className="grid min-h-[40vh] place-items-center font-mono text-[12px] text-slate-500">Loading…</div>}><Outlet /></Suspense></PageError>}</div>
         <SiteFooter />
       </main>
+      <BottomBar groups={groups} onMenu={() => setOpen(true)} />
+      <CommandBar open={cmd} onClose={() => setCmd(false)} groups={groups.map(([g, items]) => [g, items.map(([to, label, Icon]) => [to, navLabel(to, label, isAdmin), Icon])])}
+        actions={[
+          { label: "Refresh the data now", words: "reload update latest", Icon: COMMAND_ICONS.RefreshCw, run: refresh },
+          { label: "Customize the menu", words: "hide show pages", Icon: COMMAND_ICONS.SlidersHorizontal, run: () => setEditing(true) },
+          { label: rail ? "Show the full side menu" : "Shrink the side menu to icons", words: "collapse expand sidebar wide", Icon: COMMAND_ICONS.PanelLeftClose, run: toggleRail },
+          { label: "Reload this page", words: "restart refresh browser", Icon: COMMAND_ICONS.RotateCw, hint: KEY_HINT.startsWith("⌘") ? "⌘R" : "F5", run: () => window.location.reload() },
+        ]} />
       {editing && <MenuEditor onClose={() => setEditing(false)} />}
     </div>
   );

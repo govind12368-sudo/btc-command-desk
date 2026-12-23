@@ -41,7 +41,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Run deploy/install.sh (non-interactive)
-        run: sudo env DOMAIN=localhost ADMIN_EMAIL=admin@example.org ADMIN_PASSWORD='Ci-Strong-Passw0rd!x' bash deploy/install.sh < /dev/null
+        # One retry: on 23 Dec 2026 the runner answered "failed to bind host port 0.0.0.0:443: address already in use" once and passed on the re-run.
+        # A red check stops the server's updater, so a runner hiccup must not need a person. The installer is safe to run again; a real fault fails twice.
+        run: |
+          run_installer() { sudo env DOMAIN=localhost ADMIN_EMAIL=admin@example.org ADMIN_PASSWORD='Ci-Strong-Passw0rd!x' bash deploy/install.sh < /dev/null; }
+          run_installer || { echo "::warning::the installer failed once; trying again in 20 s"; sleep 20; sudo docker compose down || true; run_installer; }
       - name: Check the running site
         run: |
           for i in $(seq 1 40); do
