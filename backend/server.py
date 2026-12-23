@@ -55,6 +55,7 @@ import satpaper
 import mtplan
 import nightrange
 import solo
+import optbot
 import solocalc
 import lotcalc
 import research
@@ -1232,6 +1233,40 @@ async def home_get(u=Depends(current_user)):
     return await home.summary(viewer.is_admin(u), hidden)
 
 
+class OptBotIn(BaseModel):
+    action: Literal["check_on", "check_off", "testnet_on", "testnet_off", "stop_all", "rehearse", "max_lots"]
+    mode: Literal["CHECK", "TESTNET"] = "CHECK"
+    strat: Literal["solo", "fly"] = "solo"
+    value: Optional[int] = None
+
+
+@api.get("/optbot")
+async def optbot_get(u=Depends(admin_user)):
+    """Option Bot (owner, 23 Dec 2026): the One Trade Plan and the Saturday Fly as orders, on the real order book (no orders) and on the practice exchange."""
+    return await optbot.dashboard()
+
+
+@api.post("/optbot")
+async def optbot_control(body: OptBotIn, request: Request, u=Depends(admin_user)):
+    out = {}
+    try:
+        if body.action in ("check_on", "check_off", "testnet_on", "testnet_off"):
+            k, v = body.action.split("_")
+            await optbot.save_settings({k: v == "on"}, u["email"])
+        elif body.action == "max_lots":
+            await optbot.save_settings({"max_lots": body.value or 0}, u["email"])
+        elif body.action == "stop_all":
+            left = await optbot.close_all(u["email"])
+            if left:
+                raise HTTPException(500, "Practice orders are off, but these trades are not confirmed closed yet: " + ", ".join(left) + ". The bot keeps trying")
+        else:
+            out = {"rehearsal": await optbot.rehearse(body.mode, u["email"], body.strat)}
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    await SEC.log_event("optbot", request, u["email"], detail=f"{body.action} {body.mode} {body.strat}")
+    return {**await optbot.dashboard(), **out}
+
+
 @api.get("/home/charts")
 async def home_charts(u=Depends(admin_user)):
     """The Dashboard's charts (owner, 23 Dec 2026): paper trades, open trades with their graph, the timeline. Admin only: entry times and strikes."""
@@ -1280,7 +1315,7 @@ async def research_get(u=Depends(viewer.page("/research"))):
     """Research & Edge: data loaded, how many strategy versions were tested, what was kept and its results (no strategy rules)."""
     hidden = None
     if not viewer.is_admin(u):         # users only see results of pages open to them (and a total of those only)
-        hidden = set(await viewer.hidden_for_users()) | {"/straddle-bot", "/real-account", "/solo-plan"}      # admin-only pages
+        hidden = set(await viewer.hidden_for_users()) | {"/straddle-bot", "/real-account", "/solo-plan", "/option-bot"}      # admin-only pages
     return await research.overview(hidden, admin=viewer.is_admin(u))
 
 
@@ -2058,7 +2093,7 @@ async def startup():
     except Exception:
         logging.getLogger("alerts").exception("could not load alert channel settings")
     for coro in (workbook_archive.ensure_loaded(), recovery.scheduler_loop(), engine.compute_loop(), engine.slow_loop(), recovery.recovery_loop(), delta_loop(),
-                 daily_summary.scheduler_loop(), maintenance_loop(), plan_a.loop(), regime.loop(), flush.loop(), runs.loop(), trio.loop(), elite.loop(), sysmon.loop(), optpicks.loop(), satpaper.loop(), mtplan.loop(), nightrange.loop(), solo.loop(), stream.pulse_loop(), broker_keys.loop(), fundmgr.loop(), straddle.watchdog(), autotrade.loop(), daytype.loop(), scanner.loop(lambda: engine.STATE)):
+                 daily_summary.scheduler_loop(), maintenance_loop(), plan_a.loop(), regime.loop(), flush.loop(), runs.loop(), trio.loop(), elite.loop(), sysmon.loop(), optpicks.loop(), satpaper.loop(), mtplan.loop(), nightrange.loop(), solo.loop(), optbot.loop(), stream.pulse_loop(), broker_keys.loop(), fundmgr.loop(), straddle.watchdog(), autotrade.loop(), daytype.loop(), scanner.loop(lambda: engine.STATE)):
         # regime.loop() stays: it writes the per-signal features (regime_feat) that Flush Short v3 needs for every new scalp signal.
         # observer.loop() no longer runs (owner, 14 Dec 2026): its page is retired; the route computes on demand.
         # intel.start() no longer runs (owner, 14 Dec 2026, server load): Market Intelligence is retired; ~19 workers and 2 websockets off.

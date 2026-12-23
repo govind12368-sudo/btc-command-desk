@@ -350,6 +350,13 @@ def in_window(now):
 HEARTBEAT = {"computed_at": None, "error": None}  # for Data Health: when the bot last finished a pass (23 Dec 2026). No rule reads it. (STATE is the settings collection.)
 
 
+def pace(now_ts):
+    """Seconds to the next pass: every 5 seconds from 21:34:30 to 21:39 on Friday, when the entry's 5-minute price comes in, else every minute. Only how soon
+    the bot looks, never what it decides (23 Dec 2026, so the Option Bot is not kept waiting)."""
+    et, _ = times(week_of(datetime.fromtimestamp(now_ts, IST) + timedelta(minutes=10)))
+    return 5 if et + 270 <= now_ts < et + 540 else TICK
+
+
 async def loop():
     await asyncio.sleep(30)
     while True:
@@ -362,7 +369,7 @@ async def loop():
         except Exception as e:
             HEARTBEAT["error"] = str(e)[:160]
             log.exception("satpaper step failed")
-        await asyncio.sleep(TICK)
+        await asyncio.sleep(pace(time.time()))
 
 
 # ---------------------------------------------------------------- the page
