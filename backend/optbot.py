@@ -284,7 +284,7 @@ async def practice_run(strat):
     n = 0
     docs = [t async for t in db[COLL].find({"mode": TESTNET, "strat": strat}).sort("entry_ts", -1).limit(200)]
     for t in docs:
-        if t.get("drill") or t["status"] in ("NEW", *ACTIVE):
+        if t.get("drill") or t.get("no_strike") or t["status"] in ("NEW", *ACTIVE):      # no_strike: never sent, the demo exchange lacks the option. Not a pass, not a fault
             continue
         ch = verify(t, await paper_of(t), docs) if t["status"] == "CLOSED" else []
         if t["status"] != "CLOSED" or not ch or any(c["ok"] is False for c in ch):
@@ -504,6 +504,10 @@ async def _work(t, b, i, slip, until, out=False):
     return True
 
 
+class NoStrike(RuntimeError):
+    """The demo exchange does not list the option, or a near stand-in. Nothing was sent."""
+
+
 async def stand_in(t, b):
     """The practice exchange lists fewer strikes than the real one. A contract it does not have is replaced by the nearest it has: for insurance always one
     further out than the sold option. A sold option on the demo's last strike moves one strike in, so its insurance has a place. Practice only, and written on the leg. A sold option without a near stand-in stops the entry."""
@@ -521,7 +525,7 @@ async def stand_in(t, b):
             ks = [(k, s) for k, s in ks if (k < sold[x["type"]] if x["type"] == "P" else k > sold[x["type"]])]
         best = min(ks, key=lambda c: abs(c[0] - x["k"])) if ks else None
         if best is None or (x["side"] == "SELL" and abs(best[0] - x["k"]) > 0.01 * t["spot"]):
-            raise RuntimeError(f"the demo exchange does not have {x['sym']} or anything near it")
+            raise NoStrike(f"the demo exchange does not have {x['sym']} or anything near it")
         x["instead_of"] = x["k"]
         x["sym"], x["k"] = best[1], best[0]
         if x["side"] == "SELL":
@@ -531,7 +535,13 @@ async def stand_in(t, b):
 async def enter(t, b, cfg):
     """Insurance first, then the sold options together. All of it, or none of it. Everything that can be asked at the same moment is."""
     if t["mode"] == TESTNET:
-        await stand_in(t, b)
+        try:
+            await stand_in(t, b)
+        except NoStrike as e:
+            t.update(status="SKIPPED", no_strike=True, why=f"{str(e)[0].upper()}{str(e)[1:]}. It does not change the count of demo trades")
+            await save(t)
+            await event(f"{t['name']} {t['expiry']} ({MODE_NAME[TESTNET].lower()}): skipped. {t['why']}", "warn", True, TESTNET)
+            return
     for x, ref in zip(t["legs"], await asyncio.gather(*(b.info(x["sym"]) for x in t["legs"]))):
         x["ref"] = ref
     refs = [x["ref"] for x in t["legs"]]

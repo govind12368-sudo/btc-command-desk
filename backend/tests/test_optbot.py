@@ -480,3 +480,20 @@ def test_a_sold_option_on_the_demos_last_strike_makes_room_for_its_insurance():
     t["legs"] = [L("BUY", "C", 51600), L("SELL", "C", 49200)]                          # more than 1% away: still no trade
     with pytest.raises(RuntimeError, match="does not have"):
         run(ob.stand_in(t, B()))
+
+
+def test_a_trade_the_demo_exchange_cannot_offer_neither_adds_to_the_count_nor_resets_it(env, monkeypatch):
+    base, ex = env
+    import delta_broker
+    monkeypatch.setattr(delta_broker, "keys", lambda m: ("k", "s"))
+    ex.avail, ex.menu = 5000.0, {"P1": ("P", 45000.0), "PW": ("P", 44000.0)}          # no calls at all
+    run(ob.demo_strat("solo", True, "me")); run(ob.save_settings({"check": False}, "me"))
+    run(base[solo.COLL].insert_one(paper())); run(ob.step(TE + 70))
+    t = only(base, f"solo:{DAY}-night:TESTNET")
+    assert t["status"] == "SKIPPED" and t["no_strike"] and not any(x.get("filled") for x in t["legs"])
+    good = {"mode": "TESTNET", "strat": "solo", "status": "CLOSED", "paper_id": "x", "legs": []}
+    monkeypatch.setattr(ob, "verify", lambda t, p, o=(): [{"name": "a", "ok": True}])
+    run(base[ob.COLL].insert_one({**good, "_id": "g1", "entry_ts": TE - 86400}))
+    assert run(ob.practice_run("solo")) == 1                                           # kept, and not 2
+    run(base[ob.COLL].insert_one({**good, "_id": "f1", "entry_ts": TE + 86400, "status": "FAILED"}))
+    assert run(ob.practice_run("solo")) == 0                                           # a real fault still starts it again
