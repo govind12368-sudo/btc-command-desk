@@ -7,6 +7,8 @@ import { Field, Input, Select, Btn } from "@/components/desk/forms";
 import { n, signedUsd } from "@/lib/fmt";
 import { PremiumSign } from "@/components/desk/PremiumSign";
 import { Link, useSearchParams } from "react-router-dom";
+import { isRetired } from "@/lib/retired";
+import { ONE } from "@/lib/names";
 
 // Lot Calculator (admin only), rebuilt 4 Dec 2026 from the owner's workbook sheet "Lot calculator".
 // The owner changes capital, capital to keep free, leverage and the premium of each leg; BTC price, strikes and premiums are filled
@@ -17,6 +19,7 @@ const pct = (v, d = 1) => (v == null ? "—" : `${v < 0 ? "−" : ""}${Math.abs(
 const tone = (v) => (v > 0 ? "text-teal-300" : v < 0 ? "text-red-300" : "text-slate-200");
 const num = (v) => (v === "" || v == null || Number.isNaN(Number(v)) ? null : Number(v));
 const r2 = (v) => (v == null ? "" : String(Math.round(v * 100) / 100));
+const PLAN_ON = !isRetired("/market-plan");   // the Market Plan tab follows the menu: off the site since 23 Dec 2026 (owner); the One Trade Plan tab holds its strangles
 const KEEP_PCT = 0.10;                       // the workbook's default: keep 10% of the capital free
 const POLL_MS = 20000;                       // live prices from Delta while the page is open and in front
 const STORE = "lotcalc.v2";
@@ -463,12 +466,12 @@ function MtPlanCalc({ v, setV, levs }) {
   );
 }
 
-// ---------------------------------------------------------------- Solo Plan (owner, 23 Dec 2026): one of its four trades at a time
+// ---------------------------------------------------------------- One Trade Plan (owner, 23 Dec 2026; first named Solo Plan): one of its four trades at a time
 const SOLO_TRADES = [["night", "Night Strangle"], ["down", "Down Strangle"], ["day_up", "Day Put: Up"], ["day_range", "Day Put: Range"]];
 const SOLO_WHEN = { night: "23:30 the evening before, in a Range market", down: "23:30 the evening before, in a Down market", day_up: "09:30, in an Up market", day_range: "12:30, in a Range market" };
 const SOLO_LEV = { night: "15", down: "12", day_up: "5", day_range: "5" };      // the sizes the paper bot opens on
 
-/** Solo Plan: the rule of the chosen trade, its lots by Delta's margin rule, the credit and the largest loss. Server: backend/solocalc.py. */
+/** One Trade Plan: the rule of the chosen trade, its lots by Delta's margin rule, the credit and the largest loss. Server: backend/solocalc.py. */
 function SoloCalc({ v, setV, asked }) {
   const [live, setLive] = useState(true);
   const [q, setQ] = useState(null);
@@ -522,10 +525,10 @@ function SoloCalc({ v, setV, asked }) {
     <div className="space-y-3" data-testid="calc-solo">
       <div className="rounded-lg border border-pink-400/40 bg-pink-500/[0.03] px-3 py-2.5 sm:px-4" data-testid="solo-calc-pick">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-[13px] font-semibold text-slate-50"><span className="text-pink-300">Solo Plan</span> · one trade at a time: pick the trade</span>
+          <span className="text-[13px] font-semibold text-slate-50"><span className="text-pink-300">{ONE}</span> · one trade at a time: pick the trade</span>
           <Seg testid="solo-trade" value={trade} onChange={pick} options={SOLO_TRADES} />
         </div>
-        <p className="mt-1.5 text-[12px] leading-snug text-slate-300"><b className="text-slate-100">{SOLO_TRADES.find(([k]) => k === trade)[1]}</b> is sold at {SOLO_WHEN[trade]}, only when no other Solo trade is open.
+        <p className="mt-1.5 text-[12px] leading-snug text-slate-300"><b className="text-slate-100">{SOLO_TRADES.find(([k]) => k === trade)[1]}</b> is sold at {SOLO_WHEN[trade]}, only when no other trade of the plan is open.
           {nx ? <> The next check is <span className="font-mono text-slate-100">{nx.time}</span> {nx.day}: <b className={nx.state === "run" ? "text-teal-300" : "text-slate-200"}>{nx.state === "run" ? nx.trade : "no trade"}</b> ({nx.why}). </> : " "}
           {dec?.seat?.taken ? <span className="text-amber-200">Seat taken now: {dec.seat.name} since {dec.seat.since}. </span> : null}
           <Link to="/strategy-board" className="text-amber-400">See which trade takes the seat</Link></p>
@@ -715,9 +718,9 @@ export default function LotCalculator() {
   const { data: meta } = useFetch("/lot-calculator");
   const saved = useRef(load()).current;
   const [params] = useSearchParams();
-  const asked = ["picks", "saturday", "mtplan", "solo"].includes(params.get("s")) ? params.get("s") : null, askedSlot = ["up", "range", "down"].includes(params.get("slot")) ? params.get("slot") : null;   // a link from the Strategy Board
+  const asked = ["picks", "saturday", ...(PLAN_ON ? ["mtplan"] : []), "solo"].includes(params.get("s")) ? params.get("s") : null, askedSlot = ["up", "range", "down"].includes(params.get("slot")) ? params.get("slot") : null;   // a link from the Strategy Board
   const askedTrade = SOLO_TRADES.some(([k]) => k === params.get("trade")) ? params.get("trade") : null;
-  const [strategy, setStrategy] = useState(asked || (saved.strategy === "saturday" || saved.strategy === "mtplan" || saved.strategy === "solo" ? saved.strategy : "picks"));
+  const [strategy, setStrategy] = useState(asked || (saved.strategy === "saturday" || (PLAN_ON && saved.strategy === "mtplan") || saved.strategy === "solo" ? saved.strategy : "picks"));
   const [open, setOpen] = useState(null);                 // the owner's open trade, while one is on (temporary)
   const calcKey = strategy === "open" ? "saturday" : strategy;
   const [forms, setForms] = useState(() => ({ picks: { ...BLANK, table: TABLE, ...saved.picks }, saturday: { ...BLANK, size_mode: "auto", ...saved.saturday }, mtplan: { ...BLANK, leverage: "10", keep_free: "0", slot: "up", wing: true, wing_pct: "rule", ...saved.mtplan, ...(saved.mtplan?.wing_rule_v1 ? {} : { wing: true, wing_pct: "rule" }), wing_rule_v1: true, ...(asked === "mtplan" && askedSlot ? { slot: askedSlot } : {}) },
@@ -807,9 +810,9 @@ export default function LotCalculator() {
   return (
     <div className="space-y-3" data-testid="lot-calculator">
       <PageHead title="Lot Calculator" sub="Lots, capital, SL and target for one trade, by Delta's margin rule. It only calculates: no order is placed."
-        right={<Seg testid="calc-strategy" value={strategy} onChange={setStrategy} options={[...(open?.active ? [["open", "My open trade"]] : []), ["picks", "Option Picks"], ["saturday", "Saturday Fly"], ["mtplan", "Market Plan"], ["solo", "Solo Plan"]]} />} />
+        right={<Seg testid="calc-strategy" value={strategy} onChange={setStrategy} options={[...(open?.active ? [["open", "My open trade"]] : []), ["picks", "Option Picks"], ["saturday", "Saturday Fly"], ...(PLAN_ON ? [["mtplan", "Market Plan"]] : []), ["solo", ONE]]} />} />
       {strategy === "open" && open?.active && <OpenTrade t={open} onSaved={setOpen} />}
-      {strategy === "mtplan" && <MtPlanCalc v={forms.mtplan} setV={(fn) => setForms((s) => ({ ...s, mtplan: fn(s.mtplan) }))} levs={levs} />}
+      {PLAN_ON && strategy === "mtplan" && <MtPlanCalc v={forms.mtplan} setV={(fn) => setForms((s) => ({ ...s, mtplan: fn(s.mtplan) }))} levs={levs} />}
       {strategy === "solo" && <SoloCalc v={forms.solo} setV={(fn) => setForms((s) => ({ ...s, solo: fn(s.solo) }))} asked={askedTrade} />}
       <div className={`grid gap-3 xl:grid-cols-[330px_minmax(0,1fr)] ${strategy === "open" || strategy === "mtplan" || strategy === "solo" ? "hidden" : ""}`}>
         {/* ---------------- left: the few numbers the owner changes */}

@@ -33,6 +33,9 @@ TAKE = 0.5                                     # Night Strangle keeps the 50% ta
 MARKET = "Range"
 LABEL = "Range night: BTC strangle 4% (put 4% below + call 4% above)"
 TICK = 30
+RETIRED = True                                 # owner, 23 Dec 2026: Night Strangle is off the site (the One Trade Plan sells this strangle itself). Its paper
+                                               # bot opens no new trade; a trade that was open is carried to its exit and recorded. Its alerts went through
+                                               # mtplan.alert, which is silent while the Market Plan is retired. False brings the bot back.
 BACKTEST = {"period": "Delta India 4 Mar 2024 - 17 Dec 2026, Range nights only", "capital": 15000, "leverage": 10, "stop": "no stop, insurance wing",
             "trades": 207, "per_month": 6.7, "win_rate": 0.995, "net_fixed": 5030, "net_compounded": 5964, "max_dd_pct": 0.002, "worst_trade": -34, "losing_months": 0,
             "note": "The same trade on Up nights nets $628 with a worst trade of -$2,063; on Down nights it is the Plan's own slot. The clean record is the absence of a 4% "
@@ -56,7 +59,10 @@ PLAYBOOK = [
 # ---------------------------------------------------------------- settings and events (own collections)
 async def settings():
     s = await db[STATE].find_one({"_id": "settings"}) or {}
-    return {k: s.get(k, v) for k, v in DEFAULTS.items()}
+    out = {k: s.get(k, v) for k, v in DEFAULTS.items()}
+    if RETIRED:
+        out["enabled"] = False                    # nothing new is opened: slot_step and the signal read this switch
+    return out
 
 
 async def save_settings(patch, who):
@@ -403,7 +409,7 @@ async def dashboard(light=False):
         b["trades"] += 1; b["net"] = round(b["net"] + (j["net"] or 0), 2); b["wins"] += int((j["net"] or 0) > 0)
     nxt = next_slots(now)
     events = [{k: e.get(k) for k in ("at", "text", "level")} async for e in db[EVENTS].find({}).sort("at", -1).limit(40)]
-    return {"name": NAME, "paper_only": True, "settings": cfg, "now_ist": now.strftime("%a %-d %b %H:%M"), "market_now": await mp.market_now(), "action": None,
+    return {"name": NAME, "paper_only": True, "retired": RETIRED, "settings": cfg, "now_ist": now.strftime("%a %-d %b %H:%M"), "market_now": await mp.market_now(), "action": None,
             "next": [{"expiry": d.isoformat(), "slot": s, "label": LABEL, "needs": MARKET, "entry_ist": _ist(te), "check_ist": _ist(te - 60, "%H:%M"),
                       "signal_ist": _ist(te - SIGNAL_AHEAD, "%H:%M"), "hours": round((te - now.timestamp()) / 3600, 2)} for d, s, te in nxt],
             "today": sorted([_view(d) for d in today], key=lambda v: v["expiry"]), "open": open_,

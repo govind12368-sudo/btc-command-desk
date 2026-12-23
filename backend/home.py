@@ -85,6 +85,42 @@ async def _market_plan():
             "bot": "paper" if (d.get("settings") or {}).get("enabled", True) else "paused"}
 
 
+async def _one_trade():
+    """The One Trade Plan's card (admin only, as its page): its paper bot's status and its backtest at the bot's own sizes."""
+    import solo
+    d = await _safe(solo.dashboard(light=True), "one trade plan")
+    if not d:
+        return None
+    s, m, cfg = d.get("summary") or {}, d.get("market_now") or {}, d.get("settings") or dict(solo.DEFAULTS)
+    open_ = d.get("open") or []
+    today = next((t for t in reversed(d.get("today") or []) if t.get("legs")), None)        # the latest check of today / tomorrow that traded
+    status = "open" if open_ else (today or {}).get("status") or "not yet"
+    cur = open_[0] if open_ else today
+    nxt = solo.next_check(datetime.now(IST))
+    return {"key": "solo", "name": solo.SOLO, "to": solo.LINK, "kind": "options", "when": "Night 23:30 · Up 09:30 · Range 12:30 · one trade at a time", "backtest": _one_trade_backtest(cfg),
+            "paper": {"trades": s.get("trades"), "wins": s.get("wins"), "net": s.get("net"), "size": f"${cfg['capital']:,.0f} × {cfg['lev_day']:g}x / {cfg['lev_night']:g}x / {cfg['lev_down']:g}x"},
+            "today": {"status": status, "net": (cur or {}).get("net") if cur and cur.get("status") == "closed" else (cur or {}).get("pnl_now"), "note": (cur or {}).get("name") if cur else None},
+            "next_entry": f"check {nxt['entry_ist']}" if nxt else None, "market": {"type": m.get("market"), "chg30": m.get("chg30"), "btc": m.get("btc")},
+            "bot": "paper" if cfg.get("enabled", True) else "paused"}
+
+
+def _one_trade_backtest(cfg):
+    """The One Trade Plan backtest at the bot's own sizes (per-BTC rows x the site's lot rule, each trade at its own leverage)."""
+    import solo
+    try:
+        bt = solo.backtest_data()
+    except Exception:
+        return None
+    rows = (bt or {}).get("trades") or []
+    if not rows:
+        return None
+    cap, lev = cfg["capital"], {"day_up": cfg["lev_day"], "day_range": cfg["lev_day"], "night": cfg["lev_night"], "down": cfg["lev_down"]}
+    net = sum(r["net_btc"] * (math.floor(cap * lev[r["kind"]] / (r.get("nlegs") or 1) / r["spot"] / 0.001 + 1e-6) * 0.001) for r in rows)
+    wins = sum(1 for r in rows if r["net_btc"] > 0)
+    return {"trades": len(rows), "win_rate": wins / len(rows), "net": round(net, 2), "since": rows[0].get("day") or bt.get("from"),
+            "size": f"${cap:,.0f} × {cfg['lev_day']:g}x / {cfg['lev_night']:g}x / {cfg['lev_down']:g}x · fixed"}
+
+
 def _plan_backtest(cap, lev):
     """The replayed Market Plan backtest at the bot's own size (per-BTC rows x the site's lot rule)."""
     import mtplan as mp
@@ -171,6 +207,10 @@ def _today_plan(cards, admin):
     wd = now.strftime("%A")
     by = {c["key"]: c for c in cards if c}
     rows = []
+    if "solo" in by:
+        o = by["solo"]
+        rows.append({"time": "23:30 / 09:30 / 12:30", "what": f"{o['name']} · " + (f"{o['market']['type']} market" if o.get("market", {}).get("type") else "market type pending"),
+                     "status": o["today"]["status"], "next": o.get("next_entry"), "to": o["to"]})
     if "mtplan" in by:
         m = by["mtplan"]
         rows.append({"time": "10:30 / 12:30 / 23:30", "what": "Market Plan · " + (f"{m['market']['type']} market" if m.get("market", {}).get("type") else "market type pending"),
@@ -207,15 +247,19 @@ async def summary(admin, hidden=frozenset()):
     if allowed("/saturday-sl2x"):
         tasks["saturday"] = _saturday(admin, "Saturday Fly" if admin else "Saturday Pick")
     if admin:
-        tasks["mtplan"] = _market_plan()
-        tasks["combined"] = _combined()
+        import ui_prefs
+        tasks["solo"] = _one_trade()
+        if "/market-plan" not in ui_prefs.RETIRED:                  # off the site since 23 Dec 2026 (owner); taking the path off that list brings the card back
+            tasks["mtplan"] = _market_plan()
+        if "/combined" not in ui_prefs.RETIRED:
+            tasks["combined"] = _combined()
     if allowed("/elite-4-edge"):
         tasks["elite"] = _elite(admin)
     if allowed("/flush-short"):
         tasks["flush"] = _flush(admin)
     results = dict(zip(tasks.keys(), await asyncio.gather(*tasks.values(), return_exceptions=True)))
     cards = []
-    for key in ("mtplan", "optpicks", "saturday", "combined", "elite", "flush"):
+    for key in ("solo", "mtplan", "optpicks", "saturday", "combined", "elite", "flush"):
         c = results.get(key)
         if isinstance(c, Exception):
             log.warning("home card %s failed: %s", key, c)

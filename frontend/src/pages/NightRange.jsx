@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { useFetch } from "@/hooks/useFetch";
 import { api, errText } from "@/lib/api";
 import { Card, Empty, Note, RuleCard } from "@/components/desk/ui";
@@ -44,7 +45,7 @@ const clock = (sec) => {
 const lotsFor = (cap, lev, nlegs, price) => (cap > 0 && lev > 0 && price > 0 ? Math.floor((cap * lev) / nlegs / price / 0.001 + 1e-6) : 0);
 
 /** A collapsed section: the details the trader rarely needs. */
-function BotSettings({ s, cap, lev, setCap, setLev, tk, onSaved }) {
+function BotSettings({ s, cap, lev, setCap, setLev, tk, onSaved, retired }) {
   const [msg, setMsg] = useState(null);
   const save = async (patch) => {
     setMsg(null);
@@ -65,8 +66,9 @@ function BotSettings({ s, cap, lev, setCap, setLev, tk, onSaved }) {
       </div>
       <div className="text-[12.5px] text-slate-300">
         The bot trades <b className="font-mono text-slate-100">{(lots / 1000).toFixed(3)} BTC</b> per sold leg <span className="text-slate-400">({n(lots, 0)} lots{nl > 1 ? ", half the money on each leg" : ""})</span>
-        <button type="button" data-testid="mp-toggle" onClick={() => save({ enabled: !s.enabled })}
-          className={`ml-3 rounded-sm border px-2 py-0.5 font-mono text-[11px] ${s.enabled ? "border-teal-400/50 bg-teal-500/10 text-teal-300" : "border-amber-400/50 bg-amber-500/10 text-amber-300"}`}>{s.enabled ? "Paper ON" : "Paper PAUSED · start"}</button>
+        {retired ? <span className="ml-3 rounded-sm border border-line2 px-2 py-0.5 font-mono text-[11px] text-slate-400" data-testid="mp-stopped">Stopped 23 Dec 2026</span>
+          : <button type="button" data-testid="mp-toggle" onClick={() => save({ enabled: !s.enabled })}
+            className={`ml-3 rounded-sm border px-2 py-0.5 font-mono text-[11px] ${s.enabled ? "border-teal-400/50 bg-teal-500/10 text-teal-300" : "border-amber-400/50 bg-amber-500/10 text-amber-300"}`}>{s.enabled ? "Paper ON" : "Paper PAUSED · start"}</button>}
       </div>
     </div>
   );
@@ -290,7 +292,7 @@ function BacktestTab({ bt, size }) {
 function BotTab({ d, cap, lev, setCap, setLev, tk, onSaved }) {
   return (
     <div className="space-y-3">
-      <BotSettings s={d.settings} cap={cap} lev={lev} setCap={setCap} setLev={setLev} tk={tk} onSaved={onSaved} />
+      <BotSettings s={d.settings} cap={cap} lev={lev} setCap={setCap} setLev={setLev} tk={tk} onSaved={onSaved} retired={d.retired} />
       <p className="text-[11.5px] text-slate-500">These are the bot's own numbers: what it trades on paper. Changing them applies from the next entry. The "Your size" bar at the top only changes how the figures are shown.</p>
       <RuleCard items={d.rules.map((t, i) => ({ label: `${i + 1}`, text: t }))} testid="mp-rule" />
       <Card title="How to trade it, step by step" sub="what to do and what not to do" pad={false} testid="mp-playbook">
@@ -347,13 +349,14 @@ export default function MarketPlan() {
           <Btn tone="ghost" onClick={reload}>Refresh</Btn>
         </div>
       </div>
-      {!d.settings.enabled && <Note tone="amber">Paper trading is paused: no new trade or signal until you start it (tab C).</Note>}
+      {d.retired ? <Note tone="amber">Taken off the site on 23 Dec 2026: Night Strangle is no longer on the menu and its paper bot is stopped. It opens no new paper trade and sends no email or alert; this page is kept as a record of its paper trades and backtest. The One Trade Plan sells this strangle now. <Link to="/solo-plan" className="text-amber-300 underline hover:text-amber-200">Open the One Trade Plan</Link></Note>
+        : !d.settings.enabled && <Note tone="amber">Paper trading is paused: no new trade or signal until you start it (tab C).</Note>}
       <ViewSizeBar vs={vs} rule={SIZE_RULE} bot={{ cap: d.settings.capital, lev: d.settings.leverage }} testid="mp-view" />
-      <Ticket tk={tk} cap={vs.cap} lev={vs.lev} />
+      {!d.retired && <Ticket tk={tk} cap={vs.cap} lev={vs.lev} />}
       <div className="flex flex-wrap gap-2" data-testid="mp-tabs">
         <button className={btn(tab === "A")} onClick={() => setTab("A")} data-testid="mp-tab-A">A · Paper trading{s.trades ? ` · ${s.trades} closed` : ""}</button>
         <button className={btn(tab === "B")} onClick={() => setTab("B")} data-testid="mp-tab-B">B · Backtest 2024 → today</button>
-        <button className={btn(tab === "C")} onClick={() => setTab("C")} data-testid="mp-tab-C">C · Bot & rules{d.settings.enabled ? "" : " · PAUSED"}</button>
+        <button className={btn(tab === "C")} onClick={() => setTab("C")} data-testid="mp-tab-C">C · Bot & rules{d.retired ? " · STOPPED" : d.settings.enabled ? "" : " · PAUSED"}</button>
       </div>
       {tab === "A" && <PaperTab d={d} P={P} openRows={openRows} openPnl={openPnl} cap={vs.size.cap} lev={vs.size.lev} botSize={sameSize ? null : { cap: d.settings.capital, lev: d.settings.leverage }} />}
       {tab === "B" && <BacktestTab bt={bt} size={vs.size} />}

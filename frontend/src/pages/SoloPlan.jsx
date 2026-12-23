@@ -8,8 +8,9 @@ import { n, signedUsd } from "@/lib/fmt";
 import { LineChart, VIZ } from "@/components/desk/charts";
 import { qtyFor, sizeRows } from "@/lib/sizing";
 import { SoloDecision } from "@/components/desk/SoloDecision";
+import { ONE } from "@/lib/names";
 
-// Solo Plan (owner, 23 Dec 2026): one trade at a time, chosen by the clock and the market type. A strangle by night (Night Strangle on a
+// One Trade Plan (owner, 23 Dec 2026; first named Solo Plan): one trade at a time, chosen by the clock and the market type. A strangle by night (Night Strangle on a
 // Range night, Down Strangle on a Down night), a Day Put by day (Up at 09:30, Range at 12:30), never two at once.
 // Admin only, paper only: the server holds no keys and places no orders (backend/solo.py).
 const usd = (v, d = 2) => (v == null ? "—" : `${v < 0 ? "−" : ""}$${n(Math.abs(v), d)}`);
@@ -141,7 +142,7 @@ function Ticket({ tk, size }) {
         <div className="font-mono text-[20px] font-bold text-slate-50">{clock(left)} <span className="text-[11.5px] font-normal text-slate-400">{open ? `to the ${tk.close_ist} ${tk.end_word}` : "to the check"}</span></div>
       </div>
       <div className="mt-1 text-[12.5px] text-slate-400">
-        {open ? <>It holds the seat: no other Solo trade opens before it closes · </> : <>{tk.why}{tk.matches && tk.cond ? `. Needs ${tk.cond} at ${timeIst(tk.entry_ist)}` : ""} · </>}
+        {open ? <>It holds the seat: no other trade of the plan opens before it closes · </> : <>{tk.why}{tk.matches && tk.cond ? `. Needs ${tk.cond} at ${timeIst(tk.entry_ist)}` : ""} · </>}
         expiry {tk.expiry_label} · BTC now <b className="font-mono text-slate-100">${n(tk.btc, 0)}</b>{open && tk.market ? <> · entered in a <b className={MKT[tk.market]}>{tk.market}</b> market ({pct(tk.chg30)} in 30 days at the entry)</> : null}
       </div>
       {tk.seat_note && <div className="mt-1 text-[12px] text-amber-200/90">{tk.seat_note}.</div>}
@@ -401,7 +402,7 @@ function RulesTab({ d, onSaved }) {
         </table></div>
       </Card>
       <BotSettings s={d.settings} onSaved={onSaved} />
-      <p className="text-[11.5px] text-slate-500">These are the paper bot's own numbers: what it trades on paper, from its next check. The "Your size" bar at the top only changes how the figures on this page are shown. The Solo Plan keeps its own paper book: the Market Plan's and Night Strangle's paper bots are separate and unchanged.</p>
+      <p className="text-[11.5px] text-slate-500">These are the paper bot's own numbers: what it trades on paper, from its next check. The "Your size" bar at the top only changes how the figures on this page are shown.</p>
       <Card title="Decision log" sub="every check: which trade, or why none" pad={false} testid="solo-events">
         <ul className="max-h-[360px] divide-y divide-line overflow-y-auto scroll-thin text-[12px]">
           {d.events.length ? d.events.map((e, i) => (
@@ -439,7 +440,7 @@ export default function SoloPlan() {
   return (
     <div className="space-y-3" data-testid="solo-plan">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div><h1 className="text-[20px] font-bold text-slate-50">Solo Plan</h1>
+        <div><h1 className="text-[20px] font-bold text-slate-50">{ONE}</h1>
           <div className="max-w-[100ch] text-[12px] text-slate-400">One trade at a time, chosen by the clock and the market type: a strangle by night, a Day Put by day, never two at once. Paper trading; no real orders are placed.</div></div>
         <div className="flex items-center gap-2">
           <span className={`rounded-md border border-line2 px-2.5 py-1 text-[12.5px] ${MKT[m?.market] || "text-slate-300"}`} data-testid="solo-market">Market now: <b>{m?.market || "—"}</b> · BTC {pct(m?.chg30)} in 30 days · ${n(m?.btc, 0)}</span>

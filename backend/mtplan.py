@@ -52,6 +52,9 @@ FIRST_DAY = date(2026, 12, 9)                 # first expiry traded: its down ch
 STEP = 900                                    # 15-minute mark candles, as the backtest
 CLOSE = 2700                                  # 16:45 IST = expiry - 45 minutes: the last target check (older trades and Night Strangle: the buy-back)
 HOLD = True                                   # no buy-back at 16:45: held to the 17:30 settlement (owner, 22 Dec 2026)
+RETIRED = True                                # owner, 23 Dec 2026: the Market Plan is off the site (the One Trade Plan took its place). Its paper bot
+                                              # opens no new trade and sends no email or push; a trade that was open is carried to its exit and recorded.
+                                              # The rule code below stays: the One Trade Plan (solo.py) runs on it. False brings the bot back.
 DAY30 = 30 * 86400
 LOT = 0.001
 TICK = 30
@@ -450,7 +453,10 @@ async def _quotes(day, syms):
 # ---------------------------------------------------------------- state, settings, alerts
 async def settings():
     s = await db[STATE].find_one({"_id": "settings"}) or {}
-    return {k: s.get(k, v) for k, v in DEFAULTS.items()}
+    out = {k: s.get(k, v) for k, v in DEFAULTS.items()}
+    if RETIRED:
+        out["enabled"] = False                    # nothing new is opened: slot_step and the signals read this switch
+    return out
 
 
 async def save_settings(patch, who):
@@ -493,6 +499,8 @@ async def alert(key, subject, lines):
     import webpush
     from channel_config import CFG
     from core import APP_NAME
+    if RETIRED:                                   # off the site: no email, no push (Night Strangle's alerts come through here too)
+        return None
     if await db.alerts_log.find_one({"_id": key}, {"_id": 1}):
         return None
     entry = {"_id": key, "at": iso(now_utc()), "channel": "email+push", "kind": "mtplan", "test": False, "subject": subject}
@@ -1010,7 +1018,7 @@ async def dashboard(light=False):
         except Exception as e:
             log.warning("mtplan next sign: %s", e)
     events = [{k: e.get(k) for k in ("at", "text", "level")} async for e in db[EVENTS].find({}).sort("at", -1).limit(40)]
-    return {"name": NAME, "paper_only": True, "settings": cfg, "now_ist": now.strftime("%a %-d %b %H:%M"), "market_now": await market_now(), "action": action,
+    return {"name": NAME, "paper_only": True, "retired": RETIRED, "settings": cfg, "now_ist": now.strftime("%a %-d %b %H:%M"), "market_now": await market_now(), "action": action,
             "next": [{"expiry": d.isoformat(), "slot": s, "label": SLOTS[s]["label"], "needs": SLOTS[s]["market"], "entry_ist": _ist(te), "check_ist": _ist(te - 60, "%H:%M"),
                       "signal_ist": _ist(te - SIGNAL_AHEAD, "%H:%M"), "hours": round((te - now.timestamp()) / 3600, 2)} for d, s, te in nxt],
             "today": sorted([_view(d) for d in today], key=lambda v: entry_ts(date.fromisoformat(v["expiry"]), v["slot"])), "open": open_,

@@ -1,4 +1,6 @@
-"""Solo Plan: one trade at a time, chosen by the clock and the market type (owner, 23 Dec 2026). Paper trading, admin only.
+"""One Trade Plan: one trade at a time, chosen by the clock and the market type (owner, 23 Dec 2026). Paper trading, admin only.
+First named "Solo Plan"; the owner renamed it the same day. Only the name changed: the file, the address (/solo-plan), the collections and
+every rule below are as they were.
 
 Which trade (India time; market type = BTC's change over the last 30 days at that minute: above +5% Up, below -5% Down, otherwise Range):
   23:30 the evening before an expiry    Range -> Night Strangle     Down -> Down Strangle      Up -> no trade
@@ -20,8 +22,9 @@ sizes the study chose on 2024-25: Day Put 5x, Night Strangle 15x, Down Strangle 
 Backtest (solo_history.json): Delta Exchange India, 1 Feb 2024 - 21 Dec 2026, 1,012 trades. Strangle rows are Night Strangle's and the Market
 Plan's own replayed trades; Day Put rows are the exact re-run on 1-minute marks. tests/test_solo.py pins the figures quoted below to the file.
 
-Paper only: no keys, no orders; reads Delta Exchange India's public API. Its trades are its own (collection solo_trades): the Market Plan's
-and Night Strangle's paper bots are separate and unchanged."""
+Paper only: no keys, no orders; reads Delta Exchange India's public API. Its trades are its own (collection solo_trades). The Market Plan's
+and Night Strangle's own paper bots were stopped and their pages taken off the menu on 23 Dec 2026 (owner); this plan still runs on the
+Market Plan's rule code (mtplan.py), which is not changed by that."""
 import asyncio
 import json
 import logging
@@ -35,8 +38,8 @@ from mtplan import (IST, STEP, LOT, expiry_ts, entry_ts, close_ts, trades_on, ma
                     pick_wing, wing_lots, wing_text, opt_name, _exp_label, _ist, _r, _btc_1m, _products, _marks, _quotes)
 
 log = logging.getLogger("solo")
-SOLO = "Solo Plan"
-NAME = "Solo Plan · one trade at a time · paper"
+SOLO = "One Trade Plan"                        # the name shown on the site (owner, 23 Dec 2026; first "Solo Plan")
+NAME = "One Trade Plan · chosen by the clock and the market type · paper"
 LINK = "/solo-plan"
 COLL, EVENTS, STATE = "solo_trades", "solo_events", "solo_state"
 DEFAULTS = {"enabled": True, "capital": 4000.0, "lev_day": 5.0, "lev_night": 15.0, "lev_down": 12.0}
@@ -211,7 +214,7 @@ def _day_word(ts, now_ts):
 
 def coming(now, p0s, btc, docs=(), p24s=None, enabled=True, hours=48):
     """The next checks in time order, each with what it does if BTC stays where it is. Pure, for the tests.
-    p0s {check time: BTC 30 days before it}; p24s {09:30 check time: BTC 24 hours before it}; docs: the Solo trades of these days.
+    p0s {check time: BTC 30 days before it}; p24s {09:30 check time: BTC 24 hours before it}; docs: the plan's trades of these days.
     state: "run" (a trade), "no" (no trade: reason market / fall / seat), "unknown" (no price yet), "paused". A trade with a target that is open
     now, or that an earlier check is expected to open, may or may not have closed by a later check: that check keeps its answer and says so
     in seat_note. A Day Put has no target, so while one is open (or expected) the later checks of that day read "seat"."""
@@ -267,6 +270,20 @@ def coming(now, p0s, btc, docs=(), p24s=None, enabled=True, hours=48):
             if row["state"] == "run":
                 planned = row
     return out
+
+
+def next_check(now):
+    """The plan's next check after `now`: {"check", "label", "ts", "entry_ist"}, or None. Pure; for the dashboard card."""
+    now_ts, best = now.timestamp(), None
+    d0 = now.astimezone(IST).date()
+    for k in range(0, 9):
+        day = d0 + timedelta(days=k)
+        for check in ORDER:
+            slot = CHECKS[check]["slot"]
+            te = entry_ts(day, slot)
+            if te > now_ts and day >= FIRST_DAY and trades_on(day, slot) and (best is None or te < best[0]):
+                best = (te, check)
+    return {"check": best[1], "label": CHECKS[best[1]]["label"], "ts": best[0], "entry_ist": _ist(best[0])} if best else None
 
 
 # ---------------------------------------------------------------- Delta's public prices
@@ -369,7 +386,7 @@ async def _day_put(day, slot, te, p1, prods, qty_of):
 
 async def check_step(day, check, now_ts, docs, cfg):
     """One check of one expiry: decide once (market type, the fall rule, the seat), open the paper trade, then follow it to its exit.
-    docs: the Solo trades of this expiry and the one before. Returns the check's document (stored once it is decided)."""
+    docs: the plan's trades of this expiry and the one before. Returns the check's document (stored once it is decided)."""
     key = f"{day.isoformat()}-{check}"
     slot = CHECKS[check]["slot"]
     doc = next((d for d in docs if d["_id"] == key), None) or {"_id": key, "expiry": day.isoformat(), "check": check, "slot": slot}
@@ -751,7 +768,7 @@ def running_view(d, now_ts):
         prog = max(0.0, min(1.0, (r["credit"] - r["cost_now"]) / (r["credit"] - r["take_at"])))
     sold = " + ".join(f"{l[1]:,.0f} {'put' if l[2] == 'P' else 'call'}" for l in d["legs"])
     wl = ", wing " + " / ".join(f"{w['k']:,.0f}" for w in d.get("wings") or []) if d.get("wings") else ""
-    return {"name": SOLO, "trade": K["name"], "to": LINK, "since_ts": r.get("entry_ts"), "end_ts": end_ts(d), "title": f"{K['name']}: {sold} sold{wl}", "do": do + ". It holds the seat: no other Solo trade opens before it closes",
+    return {"name": SOLO, "trade": K["name"], "to": LINK, "since_ts": r.get("entry_ts"), "end_ts": end_ts(d), "title": f"{K['name']}: {sold} sold{wl}", "do": do + ". It holds the seat: no other trade of the plan opens before it closes",
             "pnl": r.get("pnl_now"), "lots": int(round((d.get("qty") or 0) / LOT)), "progress": prog, "expiry": d["expiry"], "market": d.get("market"), "end_word": "settles" if hold else "buy back"}
 
 

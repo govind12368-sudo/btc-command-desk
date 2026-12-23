@@ -102,7 +102,7 @@ def test_range_market_night_strangle_then_the_range_day_put_if_the_seat_is_free(
     assert g["why"] == "Range market: Day Put: Range, but only if the seat is free by 12:30"
     assert n["cells"] == {"Up": "No trade", "Range": "Night Strangle", "Down": "Down Strangle"} and n["lines"]["Range"] == "$42,327 to $46,782"
     for x in r:                                                                                    # the board's row shape
-        assert x["name"] == "Solo Plan" and x["to"] == "/solo-plan" and {"slot", "ts", "time", "day", "state", "why", "title", "steps", "end_ts", "expiry"} <= set(x)
+        assert x["name"] == "One Trade Plan" and x["to"] == "/solo-plan" and {"slot", "ts", "time", "day", "state", "why", "title", "steps", "end_ts", "expiry"} <= set(x)
 
 
 def test_up_market_day_put_at_0930_holds_the_seat_all_day():
@@ -424,7 +424,7 @@ def test_running_view_for_the_board():
     d = doc("day_up", THU, "open", T_UP, wings=[{"k": 43600.0, "type": "P", "qty": 0.4}])
     d["rule"].update(pnl_now=12.5)
     v = solo.running_view(d, T_UP + 600)
-    assert (v["name"], v["trade"], v["to"], v["end_ts"], v["end_word"], v["lots"], v["pnl"]) == ("Solo Plan", "Day Put: Up", "/solo-plan", T_CLOSE, "buy back", 400, 12.5)
+    assert (v["name"], v["trade"], v["to"], v["end_ts"], v["end_word"], v["lots"], v["pnl"]) == ("One Trade Plan", "Day Put: Up", "/solo-plan", T_CLOSE, "buy back", 400, 12.5)
     assert v["title"] == "Day Put: Up: 44,000 put sold, wing 43,600" and "It holds the seat" in v["do"] and v["progress"] is None
     s = doc("down", THU, "open", T_NIGHT)
     s["rule"].update(credit=50.0, take_at=10.0, cost_now=30.0)
@@ -440,7 +440,30 @@ def test_the_board_and_the_menu_know_the_solo_plan():
     src = inspect.getsource(board._build)
     for w in ("solo.decision(", "solo.running_view(", "solo.figures(", '"solo":'):
         assert w in src, w
-    assert board.coming.__code__.co_names.count("solo") == 0                                      # the board's own list of entries is untouched: the Solo rows are merged in beside it
+    assert board.coming.__code__.co_names.count("solo") == 0                                      # the board's own list of entries is untouched: the plan's rows are merged in beside it
+
+
+def test_the_name_changed_and_nothing_else():
+    """Owner, 23 Dec 2026: "Solo Plan" became "One Trade Plan". The address, the collections, the checks, the table and the sizes stay."""
+    assert solo.SOLO == "One Trade Plan" and solo.NAME.startswith("One Trade Plan") and solo.LINK == "/solo-plan"
+    assert (solo.COLL, solo.EVENTS, solo.STATE) == ("solo_trades", "solo_events", "solo_state")
+    assert solo.DEFAULTS == {"enabled": True, "capital": 4000.0, "lev_day": 5.0, "lev_night": 15.0, "lev_down": 12.0}
+    assert solo.TABLE == {"night": {"Up": None, "Range": "night", "Down": "down"}, "up": {"Up": "day_up", "Range": None, "Down": None}, "range": {"Up": None, "Range": "day_range", "Down": None}}
+    assert {k: (v["take"], v["hold"]) for k, v in solo.KINDS.items()} == {"night": (0.5, False), "down": (0.8, True), "day_up": (None, False), "day_range": (None, False)}
+    assert (solo.FALL, solo.NEAR, solo.WING, solo.WING_MIN) == (-0.02, 0.006, 0.03, 0.004)
+    for text in solo.RULES + [p["do"] + p["dont"] for p in solo.PLAYBOOK]:
+        assert "Solo" not in text and "Market Plan" not in text                                   # the rules never named the plan or the retired strategies
+
+
+at_dt = lambda *a: datetime(*a, tzinfo=mp.IST)
+
+
+def test_next_check_for_the_dashboard():
+    n = solo.next_check(at_dt(2026, 12, 23, 18, 0))                                               # Wednesday evening: tonight's 23:30 check
+    assert (n["check"], n["label"], n["ts"]) == ("night", "23:30 check", T_NIGHT) and n["entry_ist"].endswith("23:30")
+    assert solo.next_check(at_dt(2026, 12, 24, 10, 0))["check"] == "range"                         # Thursday 10:00: the 12:30 check is next
+    fri = solo.next_check(at_dt(2026, 12, 25, 13, 0))                                              # Friday after 12:30: no Saturday expiry, so the next check is Saturday 23:30
+    assert fri["check"] == "night" and fri["entry_ist"].startswith("Sat")
 
 
 def test_paper_only():

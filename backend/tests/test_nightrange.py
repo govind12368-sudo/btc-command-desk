@@ -62,9 +62,19 @@ def test_settings_validation(monkeypatch):
             await nr.save_settings({}, "t")
         await nr.save_settings({"capital": 15000, "leverage": 10, "enabled": True}, "t")
         s = await nr.settings()
-        assert s == {"enabled": True, "capital": 15000.0, "leverage": 10.0}
+        assert nr.RETIRED and s == {"enabled": False, "capital": 15000.0, "leverage": 10.0}                    # off the site (owner, 23 Dec 2026): the switch reads off whatever is stored
+        monkeypatch.setattr(nr, "RETIRED", False)
+        assert await nr.settings() == {"enabled": True, "capital": 15000.0, "leverage": 10.0}                   # brought back: the stored switch counts again
         assert (await mp.settings())["capital"] == mp.DEFAULTS["capital"]                                       # the Plan's settings are separate
     asyncio.run(go())
+
+
+def test_retired_bot_opens_nothing_new_but_finishes_an_open_trade(monkeypatch):
+    """Owner, 23 Dec 2026: Night Strangle is off the site. slot_step with the retired settings opens nothing; a trade that is open still runs to its exit."""
+    import inspect
+    src = inspect.getsource(nr.slot_step)
+    assert src.index('if "legs" not in doc:') < src.index('if not cfg["enabled"]:') < src.index("_btc_1m(")       # the switch stops a new entry before any price is read
+    assert 'cfg["enabled"]' not in src.split("legs = [(l[0], l[1], l[2]) for l in doc[\"legs\"]]")[-1]            # nothing after the entry part looks at the switch: an open trade is managed to its exit
 
 
 def test_paper_only():

@@ -1,10 +1,11 @@
 import React from "react";
 import { Link } from "react-router-dom";
 import { n } from "@/lib/fmt";
+import { ONE } from "@/lib/names";
 
-// Solo Plan (owner, 23 Dec 2026): which trade takes the one seat. One row per check (23:30, 09:30, 12:30), one column per market type; the
+// One Trade Plan (owner, 23 Dec 2026; first named Solo Plan): which trade takes the one seat. One row per check (23:30, 09:30, 12:30), one column per market type; the
 // cell of the market BTC shows now is marked ("Market now"), and the last column says in words what the check will do and why. Server: backend/solo.py decision().
-// Used on the Solo Plan page and on the Strategy Board. Admin only: it shows the rule.
+// Used on the One Trade Plan page and on the Strategy Board. Admin only: it shows the rule.
 const MKTS = ["Up", "Range", "Down"];
 const MKT_TXT = { Up: "text-teal-300", Range: "text-amber-300", Down: "text-red-300" };
 const QUIET = new Set(["No trade", "Wait for 12:30"]);
@@ -37,14 +38,14 @@ export function SoloDecision({ s, title = "Which trade takes the seat", links = 
   return (
     <section className="rounded-lg border border-pink-400/40 bg-pink-500/[0.03] px-3 py-2.5 sm:px-4" data-testid={testid}>
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-        <h3 className="text-[14px] font-semibold text-slate-50"><span className="text-pink-300">Solo Plan</span> · {title}</h3>
+        <h3 className="text-[14px] font-semibold text-slate-50"><span className="text-pink-300">{ONE}</span> · {title}</h3>
         <div className="flex flex-wrap items-center gap-2 text-[12px]">
           {s.btc != null && <span className="text-slate-400">BTC <span className="font-mono text-slate-200">${n(s.btc, 0)}</span>{s.chg30 != null ? <>, <span className="font-mono text-slate-200">{pctTxt(s.chg30)}</span> in 30 days: <b className={MKT_TXT[s.market]}>{s.market}</b></> : null}</span>}
           <span className={`rounded-full border px-2 py-0.5 font-semibold ${seat.taken ? "border-amber-400/60 bg-amber-500/10 text-amber-200" : "border-teal-400/60 bg-teal-500/10 text-teal-200"}`} data-testid="solo-seat">
             {seat.taken ? `Seat taken: ${seat.name} since ${seat.since}` : "Seat free"}</span>
         </div>
       </div>
-      {seat.taken && <p className="mt-1 text-[12px] text-amber-200/90">{seat.text}. No other Solo trade opens before it closes.</p>}
+      {seat.taken && <p className="mt-1 text-[12px] text-amber-200/90">{seat.text}. No other trade of the plan opens before it closes.</p>}
       {!s.enabled && <p className="mt-1 text-[12px] text-amber-300">The paper bot is paused: the checks below are not traded until it is started again.</p>}
       <div className="mt-2 hidden grid-cols-[104px_repeat(3,minmax(0,1fr))_minmax(0,1.7fr)] gap-1.5 px-0.5 text-[11px] text-slate-400 md:grid">
         <div>Check, India time</div>{MKTS.map((m) => <div key={m} className={MKT_TXT[m]}>{m} market</div>)}<div>What happens if BTC stays here</div>
@@ -68,8 +69,7 @@ export function SoloDecision({ s, title = "Which trade takes the seat", links = 
       </div>
       <p className="mt-2 max-w-[120ch] text-[11.5px] leading-snug text-slate-500">
         Market type is BTC's change over 30 days, read one minute before each check: above +5% Up, below −5% Down, in between Range. Only one trade is open at a time: an open trade keeps the seat until it closes, and a check that finds the seat taken makes no trade.
-        {links && " The Solo Plan's two strangles are the same trades as Night Strangle and the Market Plan's Down slot, at its own size: with real money, take each trade once."}
-        {links && <> <Link to="/solo-plan" className="text-amber-400">Open the Solo Plan</Link> · <Link to="/lot-calculator?s=solo" className="text-amber-400">Work out your lots</Link></>}
+        {links && <> <Link to="/solo-plan" className="text-amber-400">Open the {ONE}</Link> · <Link to="/lot-calculator?s=solo" className="text-amber-400">Work out your lots</Link></>}
       </p>
     </section>
   );

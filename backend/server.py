@@ -1148,13 +1148,13 @@ async def nightrange_settings(body: dict, request: Request, u=Depends(admin_user
 
 @api.get("/solo")
 async def solo_get(u=Depends(admin_user)):
-    """Solo Plan: one trade at a time, chosen by the clock and the market type (admin only, paper only: no keys, no orders). Owner, 23 Dec 2026."""
+    """One Trade Plan (first named Solo Plan): one trade at a time, chosen by the clock and the market type (admin only, paper only: no keys, no orders). Owner, 23 Dec 2026."""
     return await solo.dashboard()
 
 
 @api.get("/solo/backtest")
 async def solo_backtest(u=Depends(admin_user)):
-    """The Solo Plan backtest, per 1 BTC per sold leg: the page sizes it at any capital and leverages."""
+    """The One Trade Plan backtest, per 1 BTC per sold leg: the page sizes it at any capital and leverages."""
     bt = solo.backtest_data()
     if not bt:
         raise HTTPException(404, "The backtest is not on this server yet")
@@ -1173,13 +1173,13 @@ async def solo_settings(body: dict, request: Request, u=Depends(admin_user)):
 
 @api.post("/solo/calc")
 async def solo_calc(body: dict, u=Depends(admin_user)):
-    """Lot Calculator, Solo Plan tab: lots, credit and the largest loss of one of its four trades. Pure maths; nothing here places an order."""
+    """Lot Calculator, One Trade Plan tab: lots, credit and the largest loss of one of its four trades. Pure maths; nothing here places an order."""
     return solocalc.calc(body or {})
 
 
 @api.get("/solo/calc/live")
 async def solo_calc_live(trade: str = "day_up", u=Depends(admin_user)):
-    """BTC price, the rule's strikes and their prices from Delta's public API (no keys, read-only), with the Solo Plan's next decision."""
+    """BTC price, the rule's strikes and their prices from Delta's public API (no keys, read-only), with the One Trade Plan's next decision."""
     try:
         out = await solocalc.live(trade)
     except Exception as e:

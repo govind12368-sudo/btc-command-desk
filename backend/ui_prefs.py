@@ -16,7 +16,10 @@ PAGES = ["/", "/strategy-board", "/market", "/scalping", "/swing", "/pillars", "
 LOCKED = {"/"}
 # Off the menu for everyone (owner, 28 Nov 2026): pages on the scalp signals and the Plan A / Day-type switch. Users cannot open
 # them or get their data; admins keep the routes. Same list as frontend/src/lib/retired.js. Nothing else changes.
-RETIRED = ["/scalping", "/swing", "/pillars", "/validation", "/plan-a", "/observer", "/journal", "/regime", "/intel"]       # /intel: owner, 14 Dec 2026 (server load)
+# 23 Dec 2026 (owner): the Market Plan, Night Strangle and "3 Strategies Together" (which is built on the Market Plan) left the menu too;
+# the One Trade Plan (/solo-plan) took their place. Their paper bots are stopped (mtplan.RETIRED, nightrange.RETIRED); nothing is deleted.
+RETIRED = ["/scalping", "/swing", "/pillars", "/validation", "/plan-a", "/observer", "/journal", "/regime", "/intel",       # /intel: owner, 14 Dec 2026 (server load)
+           "/market-plan", "/night-range", "/combined"]
 
 
 def clean(pages):

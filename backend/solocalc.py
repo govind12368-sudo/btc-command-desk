@@ -1,4 +1,4 @@
-"""Lot Calculator for the Solo Plan's four trades (owner, 23 Dec 2026; admin only). It only calculates: nothing here places an order.
+"""Lot Calculator for the One Trade Plan's four trades (owner, 23 Dec 2026; admin only; first named Solo Plan). It only calculates: nothing here places an order.
 
 The same arithmetic and the same answer shape as lotcalc.py, so the page's result views (legs, scenarios, payoff chart) serve it:
   lots     Delta's margin rule: every sold leg needs BTC price / leverage per 1 BTC plus its fee to open and close; a bought wing is paid in full.
