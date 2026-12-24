@@ -50,6 +50,8 @@ COLL, EVENTS, STATE = "mtplan_trades", "mtplan_events", "mtplan_state"
 DEFAULTS = {"enabled": True, "capital": 4000.0, "leverage": 10.0}
 FIRST_DAY = date(2026, 12, 9)                 # first expiry traded: its down check is 8 Dec 23:29 IST
 STEP = 900                                    # 15-minute mark candles, as the backtest
+LATE = 1260                                   # 17:09 IST = expiry - 21 minutes (owner, 24 Dec 2026): the One Trade Plan's Down Strangle and the Saturday Fly are closed then, so their money is free for Option Picks at 17:10. The Market Plan itself does not use it.
+LATE_EXIT = "Close 17:09"
 CLOSE = 2700                                  # 16:45 IST = expiry - 45 minutes: the last target check (older trades and Night Strangle: the buy-back)
 HOLD = True                                   # no buy-back at 16:45: held to the 17:30 settlement (owner, 22 Dec 2026)
 RETIRED = True                                # owner, 23 Dec 2026: the Market Plan is off the site (the One Trade Plan took its place). Its paper bot
@@ -334,12 +336,30 @@ def size(capital, leverage, spot, nlegs):
     return math.floor(capital * leverage / nlegs / spot / LOT + 1e-6) * LOT
 
 
-def run(day, slot, legs, spot, series, prods, now_ts, qty=None, wings=None, take="slot", hold=False, settle=None):
+def late_ts(day):
+    return expiry_ts(day) - LATE
+
+
+async def late_marks(syms, close, now_ts):
+    """{sym: mark at `close`} from Delta's 1-minute mark candles: the candle that ends at `close`, else the newest one of the 5 minutes before it.
+    {} until every one has it; two minutes after the close the older ones are taken (a mark that did not move has no new candle)."""
+    if now_ts < close:
+        return {}
+    cs = await asyncio.gather(*(_candles("MARK:" + s, "1m", close - 360, close - 60) for s in syms))
+    if now_ts < close + 120 and any(close - 60 not in c for c in cs):
+        return {}
+    out = {s: c[max(k for k in c if k <= close - 60)] for s, c in zip(syms, cs) if any(k <= close - 60 for k in c)}
+    return out if len(out) == len(syms) else {}
+
+
+def run(day, slot, legs, spot, series, prods, now_ts, qty=None, wings=None, take="slot", hold=False, settle=None, close=None, late=None):
     """The trade from public 15-minute mark candles up to now_ts (only completed candles count). Per 1 BTC per leg, and in dollars with qty.
     wings: [{"sym", "k", "type", "qty", "taker", "cap"}] bought at the entry (insurance wing); their share of the sold lots is qty / the sold qty.
-    hold: no buy-back at 16:45; a trade not at its target by then settles at 17:30 at Delta's settlement price (`settle`, None until it is known)."""
+    hold: no buy-back at 16:45; a trade not at its target by then settles at 17:30 at Delta's settlement price (`settle`, None until it is known).
+    close: a later buy-back than 16:45 (17:09: LATE), at the 1-minute marks `late` ({sym: mark}); the target is still checked every 15 minutes to 16:45.
+    Until the marks are in, the trade stays open; five minutes after the close the last 15-minute marks are used."""
     te, tc, tx = entry_ts(day, slot), close_ts(day), expiry_ts(day)
-    t_end = tx if hold else tc
+    t_end = close or (tx if hold else tc)
     m0 = [entry_mark(series.get(s) or {}, te) for s, _, _ in legs]
     if any(m is None for m in m0):
         return {"status": "waiting", "why": "no mark price at the entry yet"}
@@ -360,7 +380,7 @@ def run(day, slot, legs, spot, series, prods, now_ts, qty=None, wings=None, take
         wlast = [(series.get(w["sym"]) or {}).get(t - STEP, wlast[j]) for j, w in enumerate(wings)]
         now_m, t_now = cur, t
         cost = sum(cur)
-        if t == tc and not hold:
+        if t == tc and not hold and not close:
             kind, xt, xm = "Close 16:45", t, cur
             break
         if take and t <= tc and cost <= (1 - take) * credit + 1e-9:
@@ -368,6 +388,12 @@ def run(day, slot, legs, spot, series, prods, now_ts, qty=None, wings=None, take
             break
         t += STEP
     intr = lambda typ, k: max(k - settle, 0.0) if typ == "P" else max(settle - k, 0.0)
+    if kind is None and close and now_ts >= close:
+        need = [s for s, _, _ in legs] + [w["sym"] for w in wings]
+        if late and all(s in late for s in need):
+            kind, xt, xm, wlast = LATE_EXIT, close, [late[s] for s, _, _ in legs], [late[w["sym"]] for w in wings]
+        elif now_ts >= close + 300:
+            kind, xt, xm = LATE_EXIT, close, last
     if kind is None and hold and now_ts >= tx and settle is not None:
         kind, xt, xm = SETTLED, tx, [intr(typ, k) for _, k, typ in legs]
     base = {"marks": m0, "fills": [m - slip(m) for m in m0], "credit": credit, "fees_in": fees_in, "entry_ts": te, "close_ts": t_end, "hold": hold,

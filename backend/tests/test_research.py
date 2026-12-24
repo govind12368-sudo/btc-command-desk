@@ -121,7 +121,7 @@ def test_saturday_fly_and_one_trade_plan_rows_are_their_pages_numbers():
     assert fly["yearly"] == {y["year"]: y["net"] for y in o["yearly"] if y["year"] != "Total"} and "Total" not in fly["yearly"]
     one = by[solo.SOLO]
     s = solo.backtest_data()["summary"]
-    assert (one["trades"], one["wins"], one["net"], one["capital"], one["page"]) == (1012, 868, 11441.67, 4000.0, "/solo-plan")
+    assert (one["trades"], one["wins"], one["net"], one["capital"], one["page"]) == (1012, 864, 11277.42, 4000.0, "/solo-plan")
     assert abs(one["per_year"] - s["per_year"]) < 0.0006 and one["yearly"] == s["years"]          # the same yearly figure as its own page
     assert one["status"] == fly["status"] == "Proven" and one["stage"] == fly["stage"] == "Paper trading"
     assert "not a clean unseen year" in one["note"] and "few trades" in fly["note"]                # the limits are said on the row
@@ -141,12 +141,12 @@ def test_one_trade_plan_row_follows_the_bots_own_sizes():
 def test_two_new_ideas_are_counted_once_each():
     R = research._row
     rows = [R("Option Picks · fixed size", "s", "2024-01-01", "2026-12-18", 735, 553, 13000.0, 4000.0, "Paper trading", page="/option-picks"),
-            R("Saturday Fly", "s", "2024-01-06", "2026-12-19", 155, 112, 17484.43, 4000.0, "Paper trading", page="/saturday-sl2x"),
-            R("One Trade Plan", "s", "2024-02-02", "2026-12-18", 1012, 868, 11441.67, 4000.0, "Paper trading", page="/solo-plan", months=35)]
+            R("Saturday Fly", "s", "2024-01-06", "2026-12-19", 155, 112, 16369.22, 4000.0, "Paper trading", page="/saturday-sl2x"),
+            R("One Trade Plan", "s", "2024-02-02", "2026-12-18", 1012, 864, 11277.42, 4000.0, "Paper trading", page="/solo-plan", months=35)]
     out, comb = research.merge(rows)
     assert [(r["idea"], r["counted"]) for r in out] == [("straddle", True), ("fly", True), ("one", True)]
     assert comb["ideas"] == 3 and comb["trades"] == 735 + 155 + 1012 and comb["capital"] == 12000.0
-    assert abs(out[2]["per_year"] - 11441.67 / 4000 / (35 / 12)) < 1e-9
+    assert abs(out[2]["per_year"] - 11277.42 / 4000 / (35 / 12)) < 1e-9
 
 
 def test_a_user_gets_no_row_of_a_page_he_cannot_open(monkeypatch):

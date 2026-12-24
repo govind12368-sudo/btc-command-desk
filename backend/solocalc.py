@@ -115,7 +115,7 @@ def calc(inp, day=None):
         target_pnl = (sold * K["take"] - wpaid - fees_in - sum(fee1(left * px) for _, _, _, px, *_ in legs_in)) * q
     bt = solo.BACKTEST["by_kind"][trade]
     scale = q * price * nshort / (solo.BACKTEST["capital"] * solo.BACKTEST[K["lev"]])         # this size against the backtest's own size
-    end = "17:30" if K["hold"] else "16:45"
+    end = K["close"]
     wing_note = "with the wing on every lot" if full else ("with the insurance wing (part of the lots)" if hedged else "no wing: the loss grows with the move")
     sc = []
     if K["take"]:
@@ -202,7 +202,7 @@ async def _live(trade):
     K = solo.KINDS[trade]
     early = round((entry - now).total_seconds() / 3600, 2)
     base = {"strategy": "solo", "trade": trade, "name": K["name"], "expiry": d.isoformat(), "expiry_label": d.strftime("%a %-d %b %Y") + " 17:30 IST", "fetched_ist": now.strftime("%H:%M:%S"), "index": index,
-            "futures": fut, "price": price, "entry_label": entry.strftime("%a %H:%M IST"), "hours_to_entry": early, "close_ts": solo.expiry_ts(d) if K["hold"] else solo.close_ts(d),
+            "futures": fut, "price": price, "entry_label": entry.strftime("%a %H:%M IST"), "hours_to_entry": early, "close_ts": solo.close_at(trade, d),
             "default_leverage": default_leverage(trade)}
     none = {**base, "ok": False, "note": f"Delta has not listed the options for {d.strftime('%a %-d %b')} yet, or no strike is near the rule's price. The BTC price is live; type the premiums."}
     vals = {}

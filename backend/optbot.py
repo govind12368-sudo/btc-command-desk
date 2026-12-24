@@ -175,19 +175,19 @@ def plan_of(strat, d):
                 for j, w in enumerate(d.get("wings") or [])]
         legs += [{"sym": x[0], "side": "SELL", "type": x[2], "k": x[1], "lots": q, "rule": f[i] if i < len(f) else None, "taker": x[3] if len(x) > 3 else None, "cap": x[4] if len(x) > 4 else None}
                  for i, x in enumerate(d["legs"])]
-        name, lev, hold = d.get("name"), (d.get("settings") or {}).get("leverage"), bool(d.get("hold"))
+        name, lev, hold, close = d.get("name"), (d.get("settings") or {}).get("leverage"), bool(d.get("hold")), d.get("close_at")
         te = mp.entry_ts(date.fromisoformat(d["expiry"]), d["slot"])
     else:
         q, f = int(d.get("lots") or 0), r.get("fills") or []
         legs = [{"sym": x[1], "side": "SELL" if x[0] < 0 else "BUY", "type": x[3], "k": x[2], "lots": q, "rule": f[i] if i < len(f) else None, "taker": x[4] if len(x) > 4 else None,
                  "cap": x[5] if len(x) > 5 else None} for i, x in enumerate(d["legs"])]
         legs.sort(key=lambda x: x["side"] != "BUY")
-        name, lev, hold = "Saturday Fly", (d.get("settings") or {}).get("leverage"), True
+        name, lev, hold, close = "Saturday Fly", (d.get("settings") or {}).get("leverage"), not d.get("close"), d.get("close")
         te = sp.times(date.fromisoformat(d["expiry"]))[0]
     legs = [x for x in legs if x["lots"] > 0]
     if not any(x["side"] == "SELL" for x in legs):
         return None
-    return {"strat": strat, "paper_id": d["_id"], "name": name, "kind": d.get("kind") or strat, "expiry": d["expiry"], "entry_ts": te, "lev": float(lev or 1), "hold": hold, "spot": d.get("spot"), "legs": legs,
+    return {"strat": strat, "paper_id": d["_id"], "name": name, "kind": d.get("kind") or strat, "expiry": d["expiry"], "entry_ts": te, "lev": float(lev or 1), "hold": hold, "close_ts": close, "spot": d.get("spot"), "legs": legs,
             "paper_capital": (d.get("settings") or {}).get("capital")}
 
 
@@ -822,7 +822,9 @@ async def follow(t, now_ts, cfg):
         r = p.get("rule") or {}
         if p.get("status") == "closed" and "Settle" not in str(r.get("exit")):
             return await leave(t, b, str(r.get("exit")), exit_ts=r.get("exit_ts"))
-        if not t["hold"] and now_ts > tc + 240:                         # the paper bot should have closed it at 16:45: do not wait for it
+        if t.get("close_ts") and now_ts >= t["close_ts"]:               # 17:09 is a time, not a price: the bot does not wait for the paper bot, so the money is free at 17:10
+            return await leave(t, b, mp.LATE_EXIT, exit_ts=t["close_ts"])
+        if not t["hold"] and not t.get("close_ts") and now_ts > tc + 240:                         # the paper bot should have closed it at 16:45: do not wait for it
             return await leave(t, b, "Close 16:45 (safety: the paper bot was late)", exit_ts=tc)
         if time.time() - t.get("recon_ts", 0) >= RECON:
             t["recon_ts"] = time.time()

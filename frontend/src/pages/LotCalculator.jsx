@@ -591,7 +591,7 @@ function SoloCalc({ v, setV, asked }) {
                 <ul className="list-disc space-y-1 pl-5 text-[12px] leading-relaxed text-slate-400">
                   <li>Lots by Delta's margin rule: each sold leg needs BTC price ÷ leverage per 1 BTC plus the fee to open and close; a bought wing is paid in full. A strangle splits the money over its two sold legs. Lots are rounded down (1 lot = 0.001 BTC).</li>
                   <li>The paper bot and the backtest size a trade as capital × leverage ÷ sold legs ÷ BTC price ({n(res.paper_lots, 0)} lots here): a few lots more, because they do not set the wing and the fees aside first.</li>
-                  <li>The chart and the losses use what the options are worth at expiry for each BTC price. {res.hold ? "This trade settles at 17:30 unless its target comes first." : "This trade is bought back at 16:45, 45 minutes before expiry, so near the sold strike the real result is a little worse."}</li>
+                  <li>The chart and the losses use what the options are worth at expiry for each BTC price. {`This trade is bought back at ${res.end || "16:45"} at the latest, before expiry, so near the sold strike the real result is a little worse.`}</li>
                   <li>{res.target_note} {res.sl_note}</li>
                   <li>Fees: {pct(res.fee_rate, 2)} of position value per side, capped at {pct(res.fee_cap)} of the premium, plus {pct(res.gst, 0)} GST.</li>
                 </ul>
@@ -636,7 +636,7 @@ function FillsForm({ t, onSaved }) {
   );
 }
 
-/** The open Saturday Fly trade on the same chart, every week from Friday 21:30 IST to Saturday 17:30 IST (owner, 4-5 Dec 2026). */
+/** The open Saturday Fly trade on the same chart, every week from Friday 21:30 IST to Saturday 17:09 IST (owner, 4-5 Dec 2026). */
 function OpenTrade({ t, onSaved }) {
   const res = { curve: t.curve, strike: t.strike, price: t.price, breakeven: t.breakeven, now: t.now };
   const h = Math.floor(t.hours_left), m = Math.round((t.hours_left - h) * 60);
@@ -674,7 +674,7 @@ function OpenTrade({ t, onSaved }) {
         </table></div>
       </Card>
       <Expand label="Change to my real fills" testid="open-edit"><FillsForm t={t} onSaved={onSaved} /></Expand>
-      <p className="text-[11.5px] leading-relaxed text-slate-500">This tab shows every week from Friday 21:30 IST to Saturday 17:30 IST. The site holds no keys and does not read your Delta account: the legs are {typed ? "the fills you typed" : "what the backtested rule takes at 21:30"},
+      <p className="text-[11.5px] leading-relaxed text-slate-500">This tab shows every week from Friday 21:30 IST to Saturday 17:09 IST, when the trade is closed. The site holds no keys and does not read your Delta account: the legs are {typed ? "the fills you typed" : "what the backtested rule takes at 21:30"},
         and a stop, a close or any change made on Delta does not show here. The chart is the trade held to expiry with all four legs open.</p>
     </div>
   );
@@ -887,7 +887,7 @@ export default function LotCalculator() {
                 <Tile label="Capital used" value={usd(res.capital_used)} sub={`${usd(res.capital_left)} left free`} />
                 <Tile label={sat ? "Net credit" : "Premium received"} value={usd(res.credit)} sub={`${pct(res.credit / res.capital, 2)} of the capital`} cls="text-teal-300" />
                 {sat
-                  ? <Tile testid="calc-sl" label="Breakeven at expiry (BTC)" value={`${n(res.breakeven[0], 0)} · ${n(res.breakeven[1], 0)}`} sub="settles inside: a profit · outside: a loss" />
+                  ? <Tile testid="calc-sl" label="Breakeven at expiry (BTC)" value={`${n(res.breakeven[0], 0)} · ${n(res.breakeven[1], 0)}`} sub="ends inside: a profit · outside: a loss" />
                   : <Tile testid="calc-sl" label="SL price (2× premium)" value={`${usd(res.legs[0].sl_price, 0)} · ${usd(res.legs[1].sl_price, 0)}`} sub="put · call, each on its own" />}
                 {sat
                   ? <Tile testid="calc-loss" label="Largest loss (at or beyond a wing)" value={signedUsd(res.far_wing_loss)} sub={`${pct(res.far_wing_loss / res.capital)} of the capital · no stop: the wings cap it`} cls="text-red-300" />
@@ -903,7 +903,7 @@ export default function LotCalculator() {
               </Card>
               {live && q?.ok && <TimeChart title="Premiums and result over time (predicted, from the live marks)" req={{ strategy: calcKey, price: num(f.price), capital: num(f.capital), leverage: num(f.leverage), expiry: q.expiry, qty: res.btc, stop_mult: calcKey === "saturday" ? 0 : 2, stop_scope: calcKey === "saturday" ? "all" : "leg", take: 0,
                 legs: res.legs.map((l) => ({ key: l.key, type: l.label.toLowerCase().includes("put") ? "P" : "C", strike: l.strike, qty_sign: l.side === "SELL" ? -1 : 1, mark: l.premium, entry: l.premium })) }} />}
-              <Card title={sat ? "The four legs" : "The two legs"} pad={false} sub={`${res.leverage}x · Delta blocks $${n(res.margin_per_btc, 0)} per 1 BTC sold${sat ? " · no stop: held to the 17:30 settlement" : ""}`}><LegsTable res={res} /></Card>
+              <Card title={sat ? "The four legs" : "The two legs"} pad={false} sub={`${res.leverage}x · Delta blocks $${n(res.margin_per_btc, 0)} per 1 BTC sold${sat ? " · no stop: closed on Saturday at 17:09" : ""}`}><LegsTable res={res} /></Card>
               <Card title={sat ? "What can happen at expiry" : "If SL or target is hit"} pad={false}><Scenarios res={res} /></Card>
               <Expand label="How it is calculated" testid="calc-how">
                 <ul className="list-disc space-y-1 pl-5 text-[12px] leading-relaxed text-slate-400">
@@ -912,7 +912,7 @@ export default function LotCalculator() {
                   <li>{res.sl_note}</li>
                   <li>{res.target_note}</li>
                   {sat && <li>Not known from the tickets: whether Delta lowers the margin of the sold legs once the wings are bought. The calculator assumes it does not, so the lot count is on the safe side.</li>}
-                  <li>{sat ? "Fees" : "The SL loss includes 1% slippage and fees"} ({pct(res.fee_rate, 2)} of position value per side, capped at {pct(res.fee_cap)} of the premium, plus {pct(res.gst, 0)} GST).{sat ? " Paid on entry and at settlement; worthless legs pay none." : " A fast move can fill a real stop worse."}</li>
+                  <li>{sat ? "Fees" : "The SL loss includes 1% slippage and fees"} ({pct(res.fee_rate, 2)} of position value per side, capped at {pct(res.fee_cap)} of the premium, plus {pct(res.gst, 0)} GST).{sat ? " Paid on entry and at the 17:09 close." : " A fast move can fill a real stop worse."}</li>
                 </ul>
               </Expand>
             </>

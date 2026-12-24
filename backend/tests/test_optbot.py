@@ -206,6 +206,26 @@ def test_the_safety_close_does_not_wait_for_a_silent_paper_bot(env):
     run(ob.step(tc + 300)); assert only(base)["status"] == "CLOSED" and "safety" in only(base)["exit"]
 
 
+def test_the_1709_close_does_not_wait_for_the_paper_bot(env):
+    """The money must be free when Option Picks enters at 17:10: the bot closes at 17:09:00 by its own clock, the paper bot a few seconds later on Delta's price."""
+    base, ex = env
+    late = mp.late_ts(date(2026, 12, 24))
+    run(base[solo.COLL].insert_one({**paper(), "hold": False, "close_at": late}))
+    run(ob.step(TE + 70))
+    run(ob.step(late - 2)); assert only(base)["status"] == "OPEN"
+    n = len(ex.orders)
+    run(ob.step(late + 1))
+    t = only(base)
+    assert t["status"] == "CLOSED" and t["exit"] == "Close 17:09" and t["exit_rule_ts"] == late and not any(ex.pos.values())
+    assert [o[0] for o in ex.orders[n:]] == ["buy", "buy", "sell", "sell"]                          # the sold options first, then the wings
+    done = {**paper("closed", exit="Close 17:09", exit_ts=late, net=10.0), "hold": False, "close_at": late}
+    assert {c["name"]: c["ok"] for c in ob.verify(t, done)}["Closed for the rule's reason"]
+    fly = {"_id": "2026-12-26", "expiry": "2026-12-26", "status": "open", "spot": 47000.0, "lots": 100, "settings": {"leverage": 10.0}, "rule": {"fills": [500.0, 480.0, 40.0, 30.0]}, "close": 123,
+           "legs": [[-1, "SP", 47000.0, "P", None, None], [-1, "SC", 47000.0, "C", None, None], [1, "BP", 44600.0, "P", None, None], [1, "BC", 49400.0, "C", None, None]]}
+    p = ob.plan_of("fly", fly)
+    assert p["close_ts"] == 123 and p["hold"] is False
+
+
 def test_size_is_cut_to_the_account_and_the_limit(env):
     legs = ob.plan_of("solo", paper())["legs"]
     assert ob.fit(legs, 46800.0, 12.0, None, 2000) == (1.0, None)
@@ -240,6 +260,7 @@ def test_the_paper_bots_only_look_sooner():
     q = 1_800_000_000 // 900 * 900
     assert solo.pace(q + 10) == 5 and solo.pace(q + 400) == solo.TICK
     et, _ = sp.times(date(2026, 12, 26))
+    assert solo.pace(mp.late_ts(date(2026, 12, 26)) + 2) == 3 == sp.pace(et + 72000 - sp.LATE + 2) and sp.LATE == mp.LATE == 1260
     assert sp.pace(et + 300) == 5 and sp.pace(et + 900) == sp.TICK and sp.pace(et - 86400) == sp.TICK
 
 

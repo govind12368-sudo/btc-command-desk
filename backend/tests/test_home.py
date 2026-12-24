@@ -29,7 +29,7 @@ def test_summary_for_users_has_no_paper_bots_and_no_hidden_pages(monkeypatch):
     for f in ("_saturday", "_elite", "_flush"):
         monkeypatch.setattr(home, f, none)
     async def one():
-        return {"key": "solo", "name": "One Trade Plan", "to": "/solo-plan", "kind": "options", "when": "Night 23:30 · Up 09:30 · Range 12:30 · one trade at a time", "backtest": {"trades": 1012, "win_rate": 0.858, "net": 11441.67},
+        return {"key": "solo", "name": "One Trade Plan", "to": "/solo-plan", "kind": "options", "when": "Night 23:30 · Up 09:30 · Range 12:30 · one trade at a time", "backtest": {"trades": 1012, "win_rate": 0.858, "net": 11277.42},
                 "paper": {"trades": 0, "wins": 0, "net": 0.0}, "today": {"status": "open", "net": 4.2, "note": "Down Strangle"}, "next_entry": "check Thu 24 Dec 09:30", "market": {"type": "Down"}, "bot": "paper"}
     async def plan(): return {"key": "mtplan", "name": "Market Plan", "to": "/market-plan", "kind": "options", "today": {"status": "not yet"}, "market": {"type": "Down"}}
     async def comb(): return {"key": "combined", "name": "3 Strategies Together", "to": "/combined", "kind": "options"}
@@ -64,7 +64,7 @@ def test_summary_for_users_has_no_paper_bots_and_no_hidden_pages(monkeypatch):
 def test_the_one_trade_plan_card(monkeypatch):
     import solo
     bt = home._one_trade_backtest(dict(solo.DEFAULTS))                              # the bot's own sizes: the figures of its page
-    assert bt["trades"] == 1012 and abs(bt["net"] - 11441.67) < 0.01 and abs(bt["win_rate"] - 868 / 1012) < 1e-9 and bt["since"] == "2024-02-02" and bt["size"] == "$4,000 × 5x / 15x / 12x · fixed"
+    assert bt["trades"] == 1012 and abs(bt["net"] - 11277.42) < 0.01 and abs(bt["win_rate"] - 864 / 1012) < 1e-9 and bt["since"] == "2024-02-02" and bt["size"] == "$4,000 × 5x / 15x / 12x · fixed"
     async def dash(light=False):
         assert light
         return {"summary": {"trades": 3, "wins": 2, "net": 41.5}, "market_now": {"market": "Down", "chg30": -0.23, "btc": 47000.0}, "settings": dict(solo.DEFAULTS),

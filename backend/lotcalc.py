@@ -17,7 +17,7 @@ Rules:
                   usable capital = (capital - capital to keep free) x (1 - 0.2% buffer); lots are rounded DOWN (1 lot = 0.001 BTC).
   fee             per leg per side, per 1 BTC: min(rate x BTC index, cap x premium), + 18% GST.
   SL              Option Picks: each leg on its own, bought back at 2x its sell price (+1% slippage).
-                  Saturday: none since 18 Dec 2026 (owner): held to the 17:30 settlement; the wings cap the loss.
+                  Saturday: none since 18 Dec 2026 (owner); closed at 17:09 since 24 Dec 2026; the wings cap the loss.
   target          Option Picks and Saturday: no early exit, hold to expiry. Market Plan (owner, 19 Dec 2026): every slot takes profit when
                   the sold options cost 20% of the credit (80% kept), checked to 16:45 IST; otherwise held to the 17:30 settlement
                   (owner, 22 Dec 2026; before: bought back at 16:45).
@@ -232,8 +232,8 @@ def _saturday(inp, out, prem, usable, k, margin, fee1, warn):
     far = -((wing - g) * q + fees)
     out.update(lots=lots, btc=round(q, 3), legs=legs, put_wing_strike=kp, call_wing_strike=kc, capital_used=round(sum(l["capital"] for l in legs), 2), credit_per_btc=round(g, 2), credit=round(credit, 2), fees=round(fees, 2),
                notional=round(2 * q * price, 2), sl_price=None, sl_loss=None, sl_reachable=False, sl_zone=None,
-               sl_note="No stop (owner, 18 Dec 2026): the trade is held to the Saturday 17:30 IST settlement. The wings cap the loss: at most the wing width less the net credit, plus fees.",
-               target_note="No early exit: hold to the Saturday 17:30 IST expiry. The most it can make is the net credit, when BTC ends at the ATM strike; it makes money when BTC ends inside the breakeven range.",
+               sl_note="No stop: the trade is closed on Saturday at 17:09 IST (owner, 24 Dec 2026). The wings cap the loss: at most the wing width less the net credit, plus fees.",
+               target_note="No target: close all four legs on Saturday at 17:09 IST, before Option Picks at 17:10. The most it can make is the net credit, when BTC ends at the ATM strike (at 17:09 the options still hold a little value); it makes money when BTC ends inside the breakeven range.",
                breakeven=[round(k - g, 2), round(k + g, 2)], best=round(best, 2), worst=round(far, 2), far_wing_loss=round(far, 2))
     if g <= 0:
         warn.append({"level": "red", "text": "No net credit: the wings cost more than the sold legs bring in"})
@@ -540,12 +540,12 @@ OPEN_SEED = {"2026-12-05": {"source": "typed", "capital": 1000.0, "leverage": 10
 
 
 def open_window(now=None):
-    """(entry, expiry) of the Saturday trade that is open now, else None. Open = Friday 21:30 IST up to Saturday 17:30 IST."""
+    """(entry, expiry) of the Saturday trade that is open now, else None. Open = Friday 21:30 IST up to the 17:09 close on Saturday."""
     now = now or datetime.now(IST)
     sat = (now + timedelta(days=(5 - now.weekday()) % 7)).date()
     expiry = datetime(sat.year, sat.month, sat.day, 17, 30, tzinfo=IST)
     entry = expiry - timedelta(hours=20)
-    return (entry, expiry) if entry <= now < expiry else None
+    return (entry, expiry) if entry <= now < expiry - timedelta(minutes=21) else None
 
 
 def clean_trade(body, base=None):
@@ -701,7 +701,7 @@ async def save_open_trade(body):
     from core import db
     w = open_window()
     if not w:
-        raise ValueError("No Saturday trade is open right now (Friday 21:30 IST to Saturday 17:30 IST)")
+        raise ValueError("No Saturday trade is open right now (Friday 21:30 IST to Saturday 17:09 IST)")
     key = w[1].date().isoformat()
     trade = clean_trade(body, await db[OPEN_COLL].find_one({"_id": key}) or {})
     await db[OPEN_COLL].update_one({"_id": key}, {"$set": trade}, upsert=True)

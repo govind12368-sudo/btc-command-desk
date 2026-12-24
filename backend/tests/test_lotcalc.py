@@ -117,7 +117,7 @@ def test_open_trade_window_every_friday_to_saturday():
     at = lambda *a: datetime(*a, tzinfo=lc.IST)
     assert lc.open_window(at(2026, 12, 4, 21, 29)) is None                                        # Friday before the entry
     assert lc.open_window(at(2026, 12, 4, 21, 30)) == (at(2026, 12, 4, 21, 30), at(2026, 12, 5, 17, 30))
-    assert lc.open_window(at(2026, 12, 5, 17, 29))[1] == at(2026, 12, 5, 17, 30) and lc.open_window(at(2026, 12, 5, 17, 30)) is None
+    assert lc.open_window(at(2026, 12, 5, 17, 8))[1] == at(2026, 12, 5, 17, 30) and lc.open_window(at(2026, 12, 5, 17, 9)) is None      # closed at 17:09 (owner, 24 Dec 2026)
     assert all(lc.open_window(at(2026, 12, d, 12, 0)) is None for d in (6, 7, 8, 9, 10))           # Sunday to Thursday: the regular calculator
     assert lc.open_window(at(2026, 12, 11, 23, 0)) == (at(2026, 12, 11, 21, 30), at(2026, 12, 12, 17, 30))      # and again the next Friday
     assert lc.open_window(at(2027, 1, 2, 9, 0)) == (at(2027, 1, 1, 21, 30), at(2027, 1, 2, 17, 30))             # across a month and a year end

@@ -1423,12 +1423,13 @@ class EliteModeIn(BaseModel):
 
 class FundSettingsIn(BaseModel):
     capital: Optional[float] = Field(default=None, ge=100, le=10_000_000)
-    alloc: Optional[dict[str, float]] = None
+    pool: Optional[float] = Field(default=None, ge=0, le=10_000_000)
+    flush: Optional[float] = Field(default=None, ge=0, le=10_000_000)
+    free: Optional[float] = Field(default=None, ge=0, le=10_000_000)
     target_pct: Optional[float] = Field(default=None, ge=0.5, le=100)
     month_loss_pct: Optional[float] = Field(default=None, ge=1, le=100)
     fund_dd_pct: Optional[float] = Field(default=None, ge=1, le=100)
     strat_dd_pct: Optional[dict[str, float]] = None
-    max_use_pct: Optional[float] = Field(default=None, ge=5, le=100)
     lock_at_target: Optional[bool] = None
 
 

@@ -21,7 +21,7 @@ _CACHE = {"at": 0.0, "v": None}
 PICKS, FLY, SOLO = "Option Picks", "Saturday Fly", solo.SOLO
 LINK = {PICKS: "/option-picks", FLY: "/saturday-sl2x?tab=paper", SOLO: solo.LINK}
 PICKS_STEPS = ["Skip the day when the put is under $16", "Each leg is bought back on its own at 2x its sell price", "The rest settles at 17:30"]
-FLY_STEPS = ["Buy the wings 5% below and 5% above at the same moment", "Half the lots when BTC's 30-day volatility is above 55.2%", "No stop, no target: hold to Saturday 17:30"]
+FLY_STEPS = ["Buy the wings 5% below and 5% above at the same moment", "Half the lots when BTC's 30-day volatility is above 55.2%", "No stop, no target: close all four legs on Saturday at 17:09, before Option Picks at 17:10"]
 
 
 def _at(day, h, m):
@@ -50,11 +50,11 @@ def coming(now, hours=48):
         if now_ts < tp <= now_ts + hours * 3600:
             sat = day.weekday() == 5
             out.append({"ts": tp, "end_ts": _at(day, 17, 30), "expiry": day.isoformat(), "name": PICKS, "needs": None, "title": "Sell the put and the call at BTC's price", "steps": PICKS_STEPS,
-                        "state": "run", "why": "Every day, in any market" + (". The Saturday Fly is still open until 17:30" if sat else "")})
+                        "state": "run", "why": "Every day, in any market" + (". The Saturday Fly closes at 17:09, before this entry" if sat else "")})
         tf = _at(day, 21, 30)
         if day.weekday() == 4 and tf > now_ts and not any(x["name"] == FLY for x in out):
             sat = day + timedelta(days=1)
-            out.append({"ts": tf, "end_ts": mp.expiry_ts(sat), "expiry": sat.isoformat(), "name": FLY, "needs": None, "title": "Sell the put and the call at BTC's price, with wings", "steps": FLY_STEPS, "state": "run",
+            out.append({"ts": tf, "end_ts": mp.late_ts(sat), "expiry": sat.isoformat(), "name": FLY, "needs": None, "title": "Sell the put and the call at BTC's price, with wings", "steps": FLY_STEPS, "state": "run",
                         "why": "Every Friday, in any market"})
     for x in out:
         x["to"], x["time"], x["day"] = LINK[x["name"]], _hm(x["ts"]), _day_word(x["ts"], now_ts)
@@ -153,7 +153,7 @@ def advice(mn, vol, up, held, now, skipped=None):
         out.append({"tone": "warn" if half else "ok", "text": f"Saturday Fly: {'half' if half else 'full'} size. BTC's 30-day volatility is {rv:.0%}, {'above' if half else 'under'} the {vol['line']:.1%} line."})
     today = now.astimezone(IST).date()
     if today.weekday() == 5 and now.timestamp() < _at(today, 17, 30) and not skipped:
-        out.append({"tone": "warn", "text": "Saturday: Option Picks enters at 17:10 while the Saturday Fly is open until 17:30. On one real account both need margin for those 20 minutes."})
+        out.append({"tone": "warn", "text": "Saturday: close the Saturday Fly at 17:09. Option Picks enters at 17:10 and needs its money."})
     if skipped:
         out.append({"tone": "warn", "text": f"Option Picks did not trade today: {skipped}."})
     elif held and now.timestamp() < _at(now.astimezone(IST).date(), 17, 30):
@@ -213,10 +213,10 @@ async def _build():
         r = sat.get("rule") or {}
         if sat.get("status") in ("open", "settling"):
             k, cr = sat["legs"][0][2], r.get("credit") or 0
-            running.append({"name": FLY, "to": LINK[FLY], "since_ts": et, "end_ts": st, "title": f"{k:,.0f} put + call sold, wings {sat['legs'][2][2]:,.0f} / {sat['legs'][3][2]:,.0f}", "pnl": r.get("pnl_now"), "lots": sat.get("lots"), "end_word": "settles",
-                            "do": f"Hold to Saturday 17:30: no stop, no target. Makes money if BTC settles between ${k - cr:,.0f} and ${k + cr:,.0f}", "share": sat.get("share", 1.0)})
+            running.append({"name": FLY, "to": LINK[FLY], "since_ts": et, "end_ts": sat.get("close") or st, "title": f"{k:,.0f} put + call sold, wings {sat['legs'][2][2]:,.0f} / {sat['legs'][3][2]:,.0f}", "pnl": r.get("pnl_now"), "lots": sat.get("lots"), "end_word": "buy back" if sat.get("close") else "settles",
+                            "do": ("Close all four legs on Saturday at 17:09" if sat.get("close") else "Hold to Saturday 17:30") + f": no stop, no target. Makes money if BTC ends between ${k - cr:,.0f} and ${k + cr:,.0f}", "share": sat.get("share", 1.0)})
         elif sat.get("status") == "closed":
-            done.append({"name": FLY, "since_ts": et, "end_ts": st, "net": r.get("net")})
+            done.append({"name": FLY, "since_ts": et, "end_ts": r.get("exit_ts") or st, "net": r.get("net")})
     # live figures for the next entry of each strategy that applies
     seen, jobs = set(), []
     for x in up:
@@ -226,7 +226,7 @@ async def _build():
             jobs.append((x, asyncio.ensure_future(safe(c, x["name"] + " figures"))))
     for x, j in jobs:
         x["figures"] = await j
-    # the One Trade Plan's Down Strangle is held to the 17:30 settlement: on such a day it is still open when Option Picks enters at 17:10
+    # a Down Strangle opened before 24 Dec 2026 is held to the 17:30 settlement: on such a day it is still open when Option Picks enters at 17:10
     held = next((r for r in running if r["name"] == SOLO and r["expiry"] == d0.isoformat() and r["end_word"] == "settles"), None)
     skipped = next((t.get("reason") or t["status"].lower() for t in opd.get("live") or [] if t.get("day") == d0.isoformat() and t.get("status") in ("SKIPPED", "MISSED")), None)
     return {"now_ts": round(now_ts, 1), "market": {"type": mn.get("market"), "chg30": mn.get("chg30"), "btc": btc}, "vol": vol, "running": running, "coming": up, "next": next((x for x in up if x["state"] == "run"), None),

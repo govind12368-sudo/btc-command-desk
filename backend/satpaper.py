@@ -41,6 +41,8 @@ IST = timezone(timedelta(hours=5, minutes=30))
 GST = 0.18
 STOP = None                     # no stop: hold to settlement (owner, 18 Dec 2026). Trades opened before carry stop=2.0 (LEGACY_STOP).
 LEGACY_STOP = 2.0
+LATE = 1260                     # closed at 17:09 IST, 21 minutes before the expiry, so the money is free for Option Picks at 17:10 (owner, 24 Dec 2026). Trades opened before settle at 17:30.
+CLOSED = "Close 17:09"
 WING = 0.05
 VOL_LINE, VOL_SHARE = 0.552, 0.5  # half size when the 30-day realised volatility is above the line (owner, 22 Dec 2026)
 STEP = 300                      # 5-minute candles, as the backtest
@@ -93,9 +95,11 @@ def choose(prods, spot, et):
     return legs
 
 
-def run(day, et, st, spot, legs, prods, series, now_ts, settle=None, lots=None, stop=STOP):
+def run(day, et, st, spot, legs, prods, series, now_ts, settle=None, lots=None, stop=STOP, close=None, late=None):
     """The rule's trade from public prices up to `now_ts`: pure, so the backtest and the bot are the same code.
-    legs: [(side, sym)]; series: {sym: {candle start ts: close}}. Returns the state per 1 BTC per leg and, with lots, in dollars."""
+    legs: [(side, sym)]; series: {sym: {candle start ts: close}}. Returns the state per 1 BTC per leg and, with lots, in dollars.
+    close: closed at this time (17:09, owner, 24 Dec 2026) at the 1-minute marks `late` ({sym: mark}) instead of being held to the 17:30 settlement;
+    five minutes later the last 5-minute marks are used when they never came."""
     marks = [series[sym].get(et) for _, sym in legs]
     if any(m is None for m in marks):
         return {"status": "waiting", "why": "no mark price at 21:30 yet"}
@@ -105,7 +109,7 @@ def run(day, et, st, spot, legs, prods, series, now_ts, settle=None, lots=None, 
     if credit <= 0:
         return {"status": "skipped", "why": "no net credit: the wings cost more than the sold legs bring in", "marks": marks, "fills": fills}
     last, kind, exits, xt, t, value_now, t_now = list(marks), None, None, None, et + STEP, None, et
-    while t < st and t + STEP <= now_ts:                    # only completed candles
+    while t < st and t + STEP <= min(now_ts, close or now_ts):                    # only completed candles
         cur = [series[sym].get(t, last[i]) for i, (_, sym) in enumerate(legs)]
         last = cur
         value_now, t_now = sum(s * m for s, m in zip(sgn, cur)), t
@@ -114,7 +118,11 @@ def run(day, et, st, spot, legs, prods, series, now_ts, settle=None, lots=None, 
             exits = [slip_buy(m) if side < 0 else slip_sell(m) for (side, _), m in zip(legs, cur)]
             break
         t += STEP
-    if kind is None and now_ts >= st:
+    if kind is None and close and now_ts >= close:
+        at = [late[sym] for _, sym in legs] if late and all(sym in late for _, sym in legs) else last if now_ts >= close + 300 else None
+        if at:
+            kind, xt, exits = CLOSED, close, [slip_buy(m) if side < 0 else slip_sell(m) for (side, _), m in zip(legs, at)]
+    if kind is None and not close and now_ts >= st:
         if settle is None:
             return _money({"status": "settling", "why": "waiting for Delta's settlement price", "marks": marks, "fills": fills, "credit": credit, "value_now": value_now, "t_now": t_now, "stop": stop}, lots, spot)
         kind, xt = "Settle", st
@@ -294,18 +302,21 @@ async def step(now=None):
         if rv is None and now.timestamp() < et + 3600:
             return doc                                                  # ask again on the next pass; the prices stay those of 21:30
         doc.update(spot=spot, entry_ts=et, legs=[[side, sym, prods[sym]["k"], prods[sym]["type"], prods[sym].get("taker"), prods[sym].get("cap")] for side, sym in legs],
-                   seen_live=now.timestamp() < et + 3 * STEP, created=iso(now_utc()), settings=cfg, stop=STOP, rv30=rv, share=share_of(rv))         # the rule the trade opens with stays with it
+                   seen_live=now.timestamp() < et + 3 * STEP, created=iso(now_utc()), settings=cfg, stop=STOP, close=st - LATE, rv30=rv, share=share_of(rv))         # the rule the trade opens with stays with it
     legs = [(l[0], l[1]) for l in doc["legs"]]
     prods = {l[1]: {"k": l[2], "type": l[3], "taker": l[4], "cap": l[5]} for l in doc["legs"]}
     series = {}
     for _, sym in legs:
         series[sym] = await _candles("MARK:" + sym, et, min(st, now.timestamp()))
-    settle = None
-    if now.timestamp() >= st:
+    settle, close, late = None, doc.get("close"), None                  # a trade opened before 24 Dec 2026 has no "close": it settles at 17:30
+    if close and now.timestamp() >= close:
+        import mtplan
+        late = await mtplan.late_marks([s_ for _, s_ in legs], close, now.timestamp())
+    if not close and now.timestamp() >= st:
         p = await _products(sat, True)
         settle = next((x["settle"] for x in p.values() if x.get("settle")), None)
     stop = doc["stop"] if "stop" in doc else LEGACY_STOP                 # trades from before 18 Dec 2026 were opened under the 2x stop
-    r = run(sat, et, st, doc["spot"], legs, prods, series, now.timestamp(), settle, stop=stop)
+    r = run(sat, et, st, doc["spot"], legs, prods, series, now.timestamp(), settle, stop=stop, close=close, late=late)
     if r["status"] == "waiting":
         return doc
     if "lots" not in doc and r.get("fills"):
@@ -322,10 +333,10 @@ async def step(now=None):
         how = "" if "share" not in doc else (f" ({'half' if share < 1 else 'full'} size: 30-day volatility " + (f"{doc['rv30']:.1%}" if doc.get("rv30") is not None else "could not be read") + f", line {VOL_LINE:.1%})")
         await event(f"{key}: paper trade opened, {lots} lots per leg{how}. Sold {prods[legs[0][1]]['k']:,.0f} put and call, bought {prods[legs[2][1]]['k']:,.0f} put and "
                     f"{prods[legs[3][1]]['k']:,.0f} call. Credit ${r['credit'] * lots * 0.001:,.2f}" + ("" if doc.get("seen_live") else " (rebuilt from Delta's history: the bot was not running at 21:30)"), "info", sat)
-    r = run(sat, et, st, doc["spot"], legs, prods, series, now.timestamp(), settle, doc.get("lots"), stop=stop)
+    r = run(sat, et, st, doc["spot"], legs, prods, series, now.timestamp(), settle, doc.get("lots"), stop=stop, close=close, late=late)
     was = doc.get("status")
     doc.update(status=r["status"], rule=r, checked=iso(now_utc()))
-    if r["status"] == "closed" and r["exit"] == "Stop" and doc.get("seen_live") and "market_exit" not in doc and now.timestamp() <= r["exit_ts"] + 2 * STEP:
+    if r["status"] == "closed" and r["exit"] in ("Stop", CLOSED) and doc.get("seen_live") and "market_exit" not in doc and now.timestamp() <= r["exit_ts"] + 2 * STEP:
         try:
             doc["market_exit"] = await _market(sat, legs, False)
         except Exception:
@@ -334,7 +345,7 @@ async def step(now=None):
         doc["why"] = r["why"]
     await db[COLL].replace_one({"_id": key}, doc, upsert=True)
     if r["status"] != was and r["status"] == "closed":
-        how = "closed by the stop (the rule this trade opened with)" if r["exit"] == "Stop" else f"settled at {r['settle']:,.1f}"
+        how = "closed by the stop (the rule this trade opened with)" if r["exit"] == "Stop" else "closed at 17:09: the sold options bought back, the wings sold" if r["exit"] == CLOSED else f"settled at {r['settle']:,.1f}"
         await event(f"{key}: {how}. Net ${r.get('net', 0):+,.2f} on {doc.get('lots', 0)} lots", "good" if r.get("net", 0) > 0 else "warn", sat)
     elif r["status"] != was and r["status"] == "skipped":
         await event(f"{key}: skipped, {r['why']}", "warn", sat)
@@ -360,10 +371,10 @@ def _wake():
 
 
 def pace(now_ts):
-    """Seconds to the next pass: every 5 seconds from 21:34:30 to 21:39 on Friday, when the entry's 5-minute price comes in, else every minute. Only how soon
+    """Seconds to the next pass: every 5 seconds from 21:34:30 to 21:39 on Friday, when the entry's 5-minute price comes in, every 3 seconds around the 17:09 close on Saturday, else every minute. Only how soon
     the bot looks, never what it decides (23 Dec 2026, so the Option Bot is not kept waiting)."""
-    et, _ = times(week_of(datetime.fromtimestamp(now_ts, IST) + timedelta(minutes=10)))
-    return 5 if et + 270 <= now_ts < et + 540 else TICK
+    et, st = times(week_of(datetime.fromtimestamp(now_ts, IST) + timedelta(minutes=10)))
+    return 5 if et + 270 <= now_ts < et + 540 else 3 if st - LATE - 65 <= now_ts < st - LATE + 180 else TICK
 
 
 async def loop():
@@ -405,7 +416,9 @@ def _view(doc):
            "settle": r.get("settle"), "gross": r.get("gross"), "fees": r.get("fees"), "net": r.get("net"),
            "keep_free_pct": (doc.get("settings") or {}).get("keep_free_pct"), "share": doc.get("share", 1.0), "rv30": doc.get("rv30"), "lots_full": doc.get("lots_full")}
     out["rule_stop"] = doc["stop"] if "stop" in doc else (LEGACY_STOP if legs else STOP)
-    out["rule_label"] = "hold to settlement, no stop" if out["rule_stop"] is None else f"stop at {out['rule_stop']:g}x the credit (the rule this trade opened with)"
+    out["close_ts"] = doc.get("close")
+    timed = bool(doc.get("close")) or not legs
+    out["rule_label"] = ("closed at 17:09, no stop" if timed else "hold to settlement, no stop (the rule this trade opened with)") if out["rule_stop"] is None else f"stop at {out['rule_stop']:g}x the credit (the rule this trade opened with)"
     if legs and r.get("credit"):
         k, kp, kc = legs[0][2], legs[2][2], legs[3][2]
         stop = r.get("stop_value")
@@ -470,9 +483,9 @@ async def dashboard():
             "journal": list(reversed(journal)), "events": events,
             "rules": ["Every Friday 21:30 IST (prices of the 5-minute candle, known at 21:35): sell the put and the call at the strike nearest Delta's BTC index; buy the put nearest 5% below and the call nearest 5% above. Only strikes listed at 21:30.",
                       "Paper fills: sold legs at the mark less 1% (at least $0.10), bought legs at the mark plus 1%, as in the backtest.",
-                      "No stop (owner, 18 Dec 2026): held to the Saturday 17:30 IST expiry and settled at Delta's settlement price; the wings cap the loss at about (5% of BTC - the credit) per BTC. Trades opened before 18 Dec keep the 2x stop they opened with. Delta's fees with 18% GST on entry and settlement.",
+                      "CLOSED AT 17:09 (owner, 24 Dec 2026): no stop and no target; at Saturday 17:09 IST the two sold options are bought back and the two wings sold, so the money is free for Option Picks at 17:10. The wings cap the loss at about (5% of BTC - the credit) per BTC. Trades opened before keep the rule they opened with (held to the 17:30 settlement; before 18 Dec the 2x stop). Delta's fees with 18% GST on entry and exit.",
                       "Lots by Delta's margin rule from the capital, capital kept free and leverage, fixed when the trade opens.",
                       f"HALF SIZE IN VOLATILE WEEKS (owner, 22 Dec 2026): when BTC's 30-day realised volatility at the entry is above {VOL_LINE:.1%} (Delta's BTCUSD hourly closes, per year), half the lots; at {VOL_LINE:.1%} or below, full size. "
-                      "In the backtest 34 of 155 weeks were half size: about the same profit ($17,484 against $16,614 at $4,000 x 10x) with a max drawdown of $1,319 instead of $2,481.",
+                      "In the backtest 34 of 155 weeks were half size: it lowered the largest drop by almost half for about the same profit.",
                       "Market view: the live best bid and ask when the bot saw the entry, to check whether the rule's prices could be traded.",
                       "Paper only: no keys, no orders."]}
