@@ -1,6 +1,5 @@
 import React from "react";
 import { Link } from "react-router-dom";
-import { DayTypeCard } from "@/components/desk/Books";
 import { useDesk } from "@/context/DeskContext";
 import { useFetch } from "@/hooks/useFetch";
 import { Card, Chip, PageHead, Empty, Note } from "@/components/desk/ui";
@@ -149,7 +148,6 @@ export default function Dashboard() {
         </section>
       )}
       {!cards.length && <Empty>No strategy is available on this account yet.</Empty>}
-      {s?.day_type && <DayTypeCard day={s.day_type} compact />}
       <div className={`grid gap-4 ${isAdmin ? "xl:grid-cols-2" : ""}`}>
         <NewsRadar />
         {isAdmin && <SourceHealth sources={s?.sources} recovery={s?.recovery} />}

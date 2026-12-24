@@ -2,7 +2,6 @@ import React from "react";
 import { useFetch } from "@/hooks/useFetch";
 import { Card, PageHead, Note } from "@/components/desk/ui";
 import { n, ist, ago } from "@/lib/fmt";
-import { DayTypeCard, EvidenceCard } from "@/components/desk/Books";
 
 const DEC_TONE = { BUY: "text-teal-300", SELL: "text-red-300", WAIT: "text-amber-300" };
 const VOTE = { 1: ["▲ buy", "text-teal-300"], "-1": ["▼ sell", "text-red-300"], 0: ["— neutral", "text-slate-400"] };
@@ -45,15 +44,14 @@ export default function Scanner() {
   const lv = [["12-hour high", L.high_12h], ["12-hour VWAP", L.vwap_12h], ["12-hour low", L.low_12h], ["Yesterday high", L.yesterday_high], ["Yesterday low", L.yesterday_low], ["Today open (IST)", L.today_open], ["Average daily range", L.adr]];
   return (
     <div className="space-y-4" data-testid="scanner-page">
-      <PageHead title="BTC Scanner" sub="A desk-style read: the data, the day type, then the plan. Decision support only; it places no orders." />
-      <Note>These calls are not proven yet. The score card below checks every call against what price did next, and the long test shows the day type alone has not predicted direction.</Note>
+      <PageHead title="BTC Scanner" sub="A desk-style read: the data, then the key levels. Decision support only; it places no orders." />
+      <Note>These calls are not proven yet. The score card below checks every call against what price did next.</Note>
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
         <Decision title="Today (next 24 hours)" sub="Structure, order flow, leverage and options." d={d.intraday} testid="scan-intraday" />
         <Decision title="Swing (next several days)" sub="Daily trend, institutional money, macro and options positioning." d={d.swing} testid="scan-swing" />
       </div>
-      <DayTypeCard day={d.day_type} />
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <Card title="Plan for the day type" sub={d.playbook} testid="scan-levels">
+        <Card title="Key levels" sub="BTC on Delta Exchange India" testid="scan-levels">
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
             {lv.map(([k, v]) => (
               <div key={k} className="rounded-lg border border-line bg-panel2/60 px-3 py-2"><div className="text-[11.5px] text-slate-400">{k}</div><div className="font-mono text-base font-bold text-slate-50">{v == null ? "—" : n(v, 0)}</div></div>
@@ -65,7 +63,6 @@ export default function Scanner() {
           <div className="grid grid-cols-1 gap-2">
             <Score label="Today view: BUY/SELL right after 24 hours" s={d.scorecard?.intraday} />
             <Score label="Swing view: BUY/SELL right after 5 days" s={d.scorecard?.swing} />
-            <Score label="Trend call: price further the same way after 6 hours" s={d.scorecard?.trend_continued_6h} />
           </div>
         </Card>
       </div>
@@ -86,13 +83,11 @@ export default function Scanner() {
       <Card title="How a professional desk works" testid="scan-method">
         <ol className="list-decimal space-y-1 pl-5 text-[13px] text-slate-200">
           <li><b>Read the data:</b> flows, positioning, key levels, the event calendar.</li>
-          <li><b>Call the day type:</b> trend or range. It is a description that is updated through the day, not a forecast.</li>
           <li><b>Write the plan:</b> what to do if price holds a level, and the level that proves the plan wrong.</li>
           <li><b>Fix the risk:</b> size and the most that can be lost today.</li>
           <li><b>Review:</b> check every call afterwards. That is the score card on this page.</li>
         </ol>
       </Card>
-      <EvidenceCard ev={d.evidence} />
     </div>
   );
 }
