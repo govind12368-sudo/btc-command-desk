@@ -88,7 +88,7 @@ function NavList({ onNav, rail }) {
 function BotTabs({ path }) {
   if (!BOT_PAGES.includes(path)) return null;
   return (
-    <nav aria-label="Trading bots" data-testid="bot-tabs" className="mb-4 flex gap-1 overflow-x-auto border-b border-line">
+    <nav aria-label="Trading bots" data-testid="bot-tabs" className="mb-4 flex gap-1 overflow-x-auto overflow-y-hidden border-b border-line">
       {BOT_PAGES.map((to) => {
         const [, label, Icon] = NAV.find(([p]) => p === to), on = to === path;
         return <Link key={to} to={to} aria-current={on ? "page" : undefined} className={`-mb-px flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2 text-[13px] font-semibold transition-colors ${on ? "border-amber-400 text-amber-300" : "border-transparent text-slate-400 hover:text-slate-100"}`}><Icon size={14} /> {label}</Link>;
