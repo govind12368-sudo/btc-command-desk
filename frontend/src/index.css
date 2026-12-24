@@ -100,6 +100,15 @@
 .auth-input:focus { border-color: #F59E0B; box-shadow: 0 0 0 3px rgba(245,158,11,0.18); }
 .auth-input-light { background: #fff; border-color: #cbd5e1; color: #0f172a; }
 .auth-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border-radius: 12px; padding: 11px 16px; font-weight: 700; font-size: 14px; color: #080a0d; background: linear-gradient(135deg, #fcc44a, #f0a000 55%, #c98200); transition: transform .15s, filter .2s, opacity .2s; }
+/* the sign-in page's loop is 8 seconds: a light crosses the slogan at its start and the main button when "Chosen" lights up */
+.auth-btn { position: relative; overflow: hidden; }
+.auth-btn::after { content: ""; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 35%, rgba(255,255,255,.5) 50%, transparent 65%); transform: translateX(-110%); animation: authSweep 8s linear infinite; pointer-events: none; }
+@keyframes authSweep { 0%, 76% { transform: translateX(-110%); } 87%, 100% { transform: translateX(110%); } }
+.auth-shine { background: linear-gradient(105deg, #f8fafc 42%, #f7c352 50%, #f8fafc 58%) 100% 0 / 300% 100%; -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; animation: authShine 8s linear infinite; }
+.auth-shine-light { background-image: linear-gradient(105deg, #0f172a 42%, #d98a00 50%, #0f172a 58%); }
+@keyframes authShine { 0% { background-position: 100% 0; } 19%, 100% { background-position: 0% 0; } }
+.auth-step { opacity: .62; transform-origin: 0 0; transition: opacity .3s ease, transform .3s ease; }
+.auth-step-on { opacity: 1; transform: scale(1.07); }
 .auth-btn:hover { filter: brightness(1.06); transform: translateY(-1px); }
 .auth-btn:disabled { opacity: .65; transform: none; }
 .auth-btn-outline { display: inline-flex; align-items: center; justify-content: center; border-radius: 12px; padding: 10px 16px; font-weight: 600; font-size: 14px; border: 1px solid rgba(20,184,166,0.5); color: #5eead4; transition: background-color .2s, transform .15s; }
@@ -109,7 +118,7 @@
 .page-enter { animation: pageIn .18s ease-out both; }
 @keyframes pageIn { from { opacity: 0; } to { opacity: 1; } }
 .menu-pop { animation: cardIn .18s ease-out both; }
-@media (prefers-reduced-motion: reduce) { .auth-orb, .auth-card, .page-enter, .menu-pop, .tick-up, .tick-down, .fade-up { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .auth-btn::after { display: none; } .auth-shine { animation: none; } .auth-step { opacity: 1; transform: none; transition: none; } .auth-orb, .auth-card, .page-enter, .menu-pop, .tick-up, .tick-down, .fade-up { animation: none; } }
 .desk-table th.num, .desk-table td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .desk-table td.why { min-width: 16rem; max-width: 24rem; white-space: normal; font-size: 0.75rem; line-height: 1.35; color: #b4bbc5; }
 
