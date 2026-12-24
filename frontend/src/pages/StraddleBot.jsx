@@ -6,6 +6,8 @@ import { useFetch } from "@/hooks/useFetch";
 import { Card, PageHead, Note, KpiStrip, Empty, Tabs, Chip, RuleCard } from "@/components/desk/ui";
 import { Field, Input, Select, Btn } from "@/components/desk/forms";
 import { LineChart, VIZ } from "@/components/desk/charts";
+import { Countdown } from "@/components/desk/PageViz";
+import { useNow } from "@/components/desk/DashCharts";
 import { n, signedUsd, ist } from "@/lib/fmt";
 
 const tone = (v) => (v > 0 ? "text-teal-300" : v < 0 ? "text-red-300" : "text-slate-200");
@@ -412,6 +414,29 @@ function BotSwitch({ bot, setBot, bots }) {
   );
 }
 
+const WHY = [[/depth/i, "Too few buyers near the price", "#f0a000"], [/spread/i, "Price gap too wide", "#38bdf8"], [/stale|clock|drift/i, "Late price or clock", "#8b5cf6"], [/put.*(under|below)|below \$/i, "Put too cheap", "#7b8490"], [/one leg/i, "Only one side filled", "#ff5f6d"], [/slip/i, "Price moved too far", "#f472b6"]];
+const whyOf = (t) => WHY.find(([re]) => re.test(t || "")) || [null, "Other reason", "#7b8490"];
+/** Every day of the bot as one square (traded or skipped, and why), and the time to the next entry. */
+function DayStrip({ bot, d }) {
+  const { data } = useFetch(`/straddle/journal?bot=${bot}&src=${d.mode}&limit=60`, 60000, { topic: null });
+  const now = useNow(Date.parse(d.server_time) / 1000), [sel, setSel] = useState(null);
+  const rows = [...(data?.rows || [])].reverse(), x = rows[sel ?? rows.length - 1], traded = rows.filter((r) => r.lots > 0), skip = rows.filter((r) => !(r.lots > 0)), why = {};
+  skip.forEach((r) => { const [, w, c] = whyOf(r.skip_reason); (why[w] = why[w] || { c, k: 0 }).k += 1; });
+  const list = Object.entries(why).sort((a, b) => b[1].k - a[1].k), at = d.next_entry ? Date.parse(d.next_entry) / 1000 : null;
+  return (
+    <div className="grid items-start gap-4 lg:grid-cols-[250px_minmax(0,1fr)]">
+      <Card title="Next entry" testid="straddle-next"><div className="flex flex-col items-center">{at ? <Countdown ts={at} now={now} color="#38bdf8" size={150} label="Next entry" sub={`to ${d.entry_ist?.slice(0, 5)}`} /> : <p className="text-[13px] text-slate-400">No entry is planned.</p>}<p className="mt-2 text-center text-[12px] leading-snug text-slate-400">{d.enabled && !d.halted ? "The bot is on and waiting." : "The bot is off or halted: it will not trade."}</p></div></Card>
+      <Card title="Every day of the bot" sub="press a day to see why" testid="straddle-days" right={<span className="text-[12px] text-slate-400"><b className="text-slate-100">{traded.length}</b> traded, <b className="text-slate-100">{skip.length}</b> skipped</span>}>
+        {!rows.length ? <Empty>{data ? "No day yet in this mode." : "Loading the days…"}</Empty> : <>
+          <div className="flex flex-wrap gap-1.5">{rows.map((r, i) => { const t = r.lots > 0, c = whyOf(r.skip_reason)[2]; return <button key={r.date} type="button" onClick={() => setSel(i)} onMouseEnter={() => setSel(i)} aria-label={`${r.date}: ${t ? `traded, ${signedUsd(r.net)}` : `skipped, ${r.skip_reason}`}`} className={`grid h-10 w-10 place-content-center rounded-[5px] border text-center font-mono text-[11px] leading-none ${x === r ? "ring-1 ring-slate-100" : ""}`} style={t ? { background: r.net >= 0 ? "#2fcb84" : "#ff5f6d", borderColor: "transparent", color: "#0b0e13", fontWeight: 700 } : { borderColor: `${c}88`, background: `${c}14`, color: "#a3abb6" }}>{Number(r.date.slice(8))}</button>; })}</div>
+          {x && <p className="mt-2 text-[12.5px] leading-snug text-slate-300" aria-live="polite">{x.date}: {x.lots > 0 ? <>traded {n(x.lots, 0)} lots a leg, <b className={`font-mono ${tone(x.net)}`}>{signedUsd(x.net)}</b></> : <>skipped. {x.skip_reason}</>}</p>}
+          {list.length > 0 && <div className="mt-3 border-t border-line pt-2"><div className="mb-1.5 text-[12px] text-slate-400">Why days were skipped</div><ul className="space-y-1.5">{list.map(([w, { c, k }]) => <li key={w} className="grid grid-cols-[minmax(0,190px)_minmax(0,1fr)_28px] items-center gap-2 text-[12px]"><span className="truncate text-slate-200">{w}</span><span className="block h-3 rounded-sm bg-panel2/70"><i className="block h-full rounded-sm" style={{ width: `${(k / skip.length) * 100}%`, background: c }} /></span><b className="text-right font-mono text-slate-100">{k}</b></li>)}</ul></div>}
+        </>}
+      </Card>
+    </div>
+  );
+}
+
 export default function StraddleBot() {
   const [params, setParams] = useSearchParams();
   const bot = params.get("bot") === "op" ? "op" : "sb";
@@ -452,6 +477,7 @@ export default function StraddleBot() {
       ]} />
       <Tabs items={[["live", "Live"], ["compare", "Backtest vs live"], ["monthly", "Monthly"], ["journal", "Journals"], ["settings", "Settings"]]} value={tab} onChange={setTab} testid="straddle-tab" />
       {tab === "live" && <>
+        <DayStrip key={bot} bot={bot} d={d} />
         <LiveTrade d={d} />
         <Controls d={d} act={act} />
         <Rehearsal d={d} setPushed={setPushed} />

@@ -583,6 +583,7 @@ function SoloCalc({ v, setV, asked }) {
                 <Tile label={two ? "Loss if BTC moves 10%" : "Loss if BTC falls 5%"} value={big ? signedUsd(big.pnl) : "—"} sub={big ? `${pct(big.pnl / res.capital)} of the capital · by ${res.end}` : ""} cls={big && big.pnl < 0 ? "text-red-300" : "text-slate-50"} />
                 <Tile label="Worst trade in the backtest" value={signedUsd(res.bt.worst)} sub={`${n(res.bt.trades, 0)} trades, ${n(res.bt.win * 100, 1)}% won · at this size`} cls="text-red-300" />
               </div>
+              <WhatIf key={trade} res={res} />
               <Card title={`Profit or loss by where BTC is at ${res.end}`} sub="Move the pointer over the chart"><Payoff res={res} /></Card>
               <Card title="The legs" pad={false} sub={`${res.leverage}x · Delta blocks $${n(res.margin_per_btc, 0)} per 1 BTC sold${res.hedged ? " · the wing is paid in full" : ""}`}><LegsTable res={res} /></Card>
               <Card title="What can happen" pad={false}><Scenarios res={res} /></Card>
@@ -713,6 +714,29 @@ function VolSize({ vol, mode, share, setMode }) {
     </Card>
   );
 }
+
+/** The capital of this trade as one bar, and a slider for "what if BTC ends there?". Read from the server's own answer; it changes nothing. */
+function WhatIf({ res }) {
+  const c = res.curve || [], now = res.price;
+  const [at, setAt] = useState(null);
+  if (!c.length) return null;
+  const lo = c[0].btc, hi = c[c.length - 1].btc, x = Math.min(hi, Math.max(lo, at ?? now ?? res.strike)), cap = res.capital || 1, k = Math.max(1, c.findIndex((q) => q.btc >= x)), a = c[k - 1], b = c[k] || a, p = { btc: x, pnl: a.pnl + (b.btc > a.btc ? ((x - a.btc) / (b.btc - a.btc)) * (b.pnl - a.pnl) : 0) };
+  const used = res.capital_used, w = (v) => `${Math.max(0, Math.min(100, (v / cap) * 100))}%`, move = now ? p.btc / now - 1 : 0, set = (f) => setAt(now * (1 + f));
+  return (
+    <Card title="What if BTC ends here?" sub="drag the slider" testid="calc-whatif">
+      <div className="grid items-center gap-x-6 gap-y-3 md:grid-cols-[minmax(0,1fr)_auto]">
+        <div>
+          <input type="range" min={lo} max={hi} step={(hi - lo) / 400} value={x} onChange={(e) => setAt(Number(e.target.value))} aria-label="BTC price at expiry" aria-valuetext={`BTC ${n(p.btc, 0)}: ${signedUsd(p.pnl, 0)}`} className="h-7 w-full cursor-pointer accent-amber-400" />
+          <div className="mt-1 flex flex-wrap gap-1.5">{[-0.1, -0.05, -0.03, -0.02, -0.01, -0.005, 0, 0.005, 0.01, 0.02, 0.03, 0.05, 0.1].filter((f) => now && now * (1 + f) >= lo && now * (1 + f) <= hi && (f === 0 || Math.abs(f) >= (hi - lo) / now / 12)).map((f) => <button key={f} type="button" onClick={() => set(f)} className={`rounded-sm border px-2 py-0.5 font-mono text-[11.5px] ${Math.abs(move - f) < 0.0004 ? "border-amber-400/70 text-amber-200" : "border-line text-slate-300 hover:border-line2"}`}>{f === 0 ? "BTC now" : `${f > 0 ? "+" : "−"}${+Math.abs(f * 100).toFixed(1)}%`}</button>)}</div>
+        </div>
+        <div className="min-w-[190px] md:text-right"><div className="text-[12px] text-slate-400">BTC <b className="font-mono text-slate-100">{n(p.btc, 0)}</b> ({move >= 0 ? "+" : "−"}{Math.abs(move * 100).toFixed(1)}%)</div><div className={`font-mono text-[32px] font-bold leading-tight ${tone(p.pnl)}`}>{signedUsd(p.pnl, 0)}</div><div className="text-[12px] text-slate-400">{signedPct(p.pnl / cap)} of the capital</div></div>
+      </div>
+      {used != null && <div className="mt-3 border-t border-line pt-3"><div className="relative flex h-5 overflow-hidden rounded-sm bg-panel2"><i className="block h-full bg-sky-400/60" style={{ width: w(used) }} /><i className="block h-full flex-1 bg-teal-500/20" />{p.pnl < 0 && <i className="absolute inset-y-0 right-0 bg-red-500/70" style={{ width: w(-p.pnl) }} />}</div>
+        <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-slate-300"><span><i className="mr-1.5 inline-block h-2.5 w-2.5 rounded-sm bg-sky-400/60" />Blocked for the trade <b className="font-mono">{usd(used, 0)}</b></span><span><i className="mr-1.5 inline-block h-2.5 w-2.5 rounded-sm bg-teal-500/30" />Free <b className="font-mono">{usd(cap - used, 0)}</b></span>{p.pnl < 0 && <span><i className="mr-1.5 inline-block h-2.5 w-2.5 rounded-sm bg-red-500/70" />Lost at this price <b className="font-mono">{usd(-p.pnl, 0)}</b></span>}</div></div>}
+    </Card>
+  );
+}
+const signedPct = (v) => `${v >= 0 ? "+" : "−"}${Math.abs(v * 100).toFixed(1)}%`;
 
 export default function LotCalculator() {
   const { data: meta } = useFetch("/lot-calculator");
@@ -871,6 +895,7 @@ export default function LotCalculator() {
                       sub={`both legs · put ${signedUsd(res.legs[0].sl_loss, 0)} · call ${signedUsd(res.legs[1].sl_loss, 0)}`} />}
                 <Tile testid="calc-target" label="Profit at target" value={signedUsd(res.best)} sub={`${pct(res.best / res.capital)} · hold to expiry`} cls="text-teal-300" />
               </div>
+              <WhatIf key={calcKey} res={res} />
               {sat && <Note tone="slate">{res.sl_note}</Note>}
               <Card title="Profit or loss by where BTC ends at expiry" testid="calc-chart-card"
                 sub="Move the pointer over the chart">

@@ -3,6 +3,8 @@ import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import { Check, X, Minus } from "lucide-react";
 import { Card, Empty, Note, PageHead } from "@/components/desk/ui";
+import { FillTimes, Unlock } from "@/components/desk/PageViz";
+import { S } from "@/components/desk/DashCharts";
 import BotStrategies from "@/components/desk/BotStrategies";
 import { useNow } from "@/components/desk/DashCharts";
 import { timeLeft } from "@/components/desk/DeskTools";
@@ -119,6 +121,24 @@ function Rehearse({ mode, strat, label, d, busy, act }) {
   return <button type="button" disabled={!!busy || (mode === "TESTNET" && !d.testnet_key)} onClick={() => act(k, { action: "rehearse", mode, strat }, "Rehearsal finished")} className={`${btn} border-line text-slate-200 hover:border-line2`}>{busy === k ? "Running, up to 2 minutes…" : label}</button>;
 }
 
+/** The way to real money, and how the last trade's orders filled. */
+function Progress({ d }) {
+  const t = d.trades.find((x) => x.mode === "TESTNET" && !x.drill && x.legs?.some((l) => l.ms != null)) || d.trades.find((x) => x.mode === "TESTNET" && x.legs?.some((l) => l.ms != null));
+  const c = t ? d.trades.find((x) => x.mode === "CHECK" && x.strat === t.strat && x.expiry === t.expiry && !x.drill) : null, ok = t ? t.checks.filter((x) => x.ok === true).length : 0, judged = t ? t.checks.filter((x) => x.ok != null).length : 0;
+  return (
+    <div className="grid items-start gap-3 lg:grid-cols-2">
+      <Card title="The way to real money" sub="a loss still counts: the orders must be right" testid="optbot-unlock">
+        <div className="space-y-4">{Object.entries(d.live.practice).map(([k, p]) => <Unlock key={k} name={p.name} done={p.done} need={p.need} color={S[k].color} on={d.settings.demo[k]} />)}</div>
+        <p className="mt-3 text-[12px] leading-snug text-slate-400">One faulty trade starts the row again. Real money also needs your two-factor sign-in, your key and your own switch.</p>
+      </Card>
+      <Card title="How fast the orders filled" sub={t ? `${t.name}, ${t.opened_ist || t.entry_ist}` : "last demo trade"} testid="optbot-speed" right={t && judged ? <span className={`font-mono text-[12.5px] font-semibold ${ok === judged ? "text-teal-300" : "text-red-300"}`}>{ok} of {judged} checks passed</span> : null}>
+        {!t ? <p className="text-[13px] text-slate-400">No demo trade yet.</p> : <><FillTimes legs={t.legs} />
+          <dl className="mt-3 grid grid-cols-3 gap-2 border-t border-line pt-2 text-[11px] text-slate-500"><div><dt>All legs in</dt><dd className="font-mono text-[16px] font-bold text-slate-50">{t.work_in == null ? "—" : `${n(t.work_in, 1)} s`}</dd></div><div><dt>Demo result</dt><dd className={`font-mono text-[16px] font-bold ${tone(t.net)}`}>{signedUsd(t.net, 2)}</dd></div><div><dt>Same trade, real prices</dt><dd className={`font-mono text-[16px] font-bold ${tone(c?.net)}`}>{c?.net == null ? "—" : signedUsd(c.net, 2)}</dd>{c && <dd className="text-[11px]">{n(Math.max(...c.legs.map((l) => l.lots)), 0)} lots, checked, not sent</dd>}</div></dl></>}
+      </Card>
+    </div>
+  );
+}
+
 export default function OptionBot() {
   const { data: d, error, reload } = useFetch("/optbot", 8000, { topic: null });
   const [busy, setBusy] = useState(null), [sure, setSure] = useState(false), [reh, setReh] = useState(null);
@@ -133,6 +153,7 @@ export default function OptionBot() {
     <div className="space-y-4" data-testid="optbot">
       <PageHead title="Option Bot" sub={`Carries out the ${ONE} and the Saturday Fly as orders, and checks every step.`} />
       {stale && <Note>The bot has not reported for over a minute. After a site update it needs about a minute to start{d.alive?.error ? `. Last error: ${d.alive.error}` : ""}.</Note>}
+      <Progress d={d} />
       <div className="grid gap-3 lg:grid-cols-3">
         <Card title="Next" testid="optbot-next">
           <ul className="space-y-3">{d.next.map((x) => <li key={x.name} className="flex items-baseline justify-between gap-3"><span><b className="text-[13.5px] font-semibold text-slate-100">{x.name}</b><span className="block text-[12px] text-slate-400">{ist(x.ts)}, {x.text}</span></span><span className="shrink-0 font-mono text-[18px] font-bold text-slate-50">{timeLeft(x.ts - now)}</span></li>)}</ul>

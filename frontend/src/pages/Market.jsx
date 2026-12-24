@@ -4,6 +4,7 @@ import { useFetch } from "@/hooks/useFetch";
 import { Card, Chip, KV, PageHead, Empty, Note } from "@/components/desk/ui";
 import { n, usd, ist, sgn, ago } from "@/lib/fmt";
 import { LineChart, SignedBars, VIZ } from "@/components/desk/charts";
+import { Bubbles, Depth, Tug, useTape } from "@/components/desk/PageViz";
 
 function OiCharts({ funding }) {
   const { data } = useFetch("/oi-history?hours=24", 60000);
@@ -49,9 +50,24 @@ export default function Market() {
   const { data: m } = useFetch("/market", 3000);
   const t = m?.ticker;
   const p = m?.product;
+  const tape = useTape(m?.trades), vol = (side) => tape.filter((x) => x.side === side).reduce((a, x) => a + x.size, 0), sum = (rows) => (rows || []).reduce((a, x) => a + x[1], 0);
+  const lo = t?.low_24h, hi = t?.high_24h, last = m?.quote?.last || t?.last, day = t?.open_24h ? last / t.open_24h - 1 : null, ls = m?.okx?.long_short_account_ratio?.[0]?.ratio;
   return (
     <div className="space-y-4">
       <PageHead title="Live Market" sub="Execution market: Delta Exchange India BTCUSD perpetual (USD-quoted, 1 contract = 0.001 BTC). OKX BTC-USDT-SWAP shown separately as derivatives context (USDT)." />
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
+        <Card title="Buyers against sellers" sub="orders waiting on Delta, closest 15 prices each side" testid="mkt-depth"><Depth book={m?.book} last={last} /></Card>
+        <Card title="Who is pushing?" testid="mkt-push">
+          <div className="flex items-baseline justify-between"><span className="font-mono text-[30px] font-bold leading-none text-slate-50">{n(last, 1)}</span>{day != null && <span className={`font-mono text-[15px] font-semibold ${day >= 0 ? "text-teal-300" : "text-red-300"}`}>{day >= 0 ? "▲" : "▼"} {Math.abs(day * 100).toFixed(2)}%</span>}</div>
+          {lo && hi && hi > lo && <div className="mt-3"><div className="relative h-2 rounded-full bg-gradient-to-r from-red-500/50 via-slate-600 to-teal-500/50"><i className="absolute -top-1 h-4 w-1 rounded-sm bg-amber-400" style={{ left: `${Math.max(0, Math.min(99, ((last - lo) / (hi - lo)) * 100))}%`, transition: "left .5s" }} /></div><div className="mt-1 flex justify-between font-mono text-[11px] text-slate-500"><span>low {n(lo, 0)}</span><span className="font-sans">24 hours</span><span>high {n(hi, 0)}</span></div></div>}
+          <div className="mt-4 space-y-4">
+            <Tug label="Orders waiting" a={sum(m?.book?.bids)} b={sum(m?.book?.asks)} sub="green: buyers in the book, red: sellers" />
+            <Tug label="Trades just done" a={vol("buy")} b={vol("sell")} sub={`by size, ${tape.length} trades since you opened this page`} />
+            {ls ? <Tug label="Accounts long / short" a={ls} b={1} sub="OKX traders, last hour" /> : null}
+          </div>
+        </Card>
+      </div>
+      <Card title="Live trades" sub="each circle is one trade: bigger is more BTC, green bought, red sold" testid="mkt-bubbles"><Bubbles rows={tape} /></Card>
       <div className="grid gap-4 lg:grid-cols-3">
         <Card title="Delta BTCUSD quote" testid="delta-quote" right={<Chip status={m?.ws?.status === "connected" ? "PASS" : "WAIT"} label={`WS ${m?.ws?.status || "—"}`} />}>
           <KV k="Last (USD)" v={n(t?.last, 1)} testid="mkt-last" /><KV k="Best bid / ask" v={`${n(m?.quote?.bid, 1)} / ${n(m?.quote?.ask, 1)}`} />

@@ -29,19 +29,22 @@ const dayKey = (ts) => new Date((ts + 19800) * 1000).toISOString().slice(0, 10);
 const TABS = "flex rounded-md border border-line p-0.5";
 const tabCls = (on) => `rounded px-2 py-0.5 font-mono text-[11.5px] ${on ? "bg-amber-500/15 text-amber-200" : "text-slate-400 hover:text-slate-100"}`;
 
-function Tabs({ items, value, onChange, label }) {
+export function Tabs({ items, value, onChange, label }) {
   return <div className={TABS} role="tablist" aria-label={label}>{items.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={value === k} onClick={() => onChange(k)} className={tabCls(value === k)}>{l}</button>)}</div>;
 }
 
-function useWidth(first = 600) {
+export function useWidth(first = 600) {
   const ref = useRef(null);
-  const [w, setW] = useState(first);
-  useEffect(() => {
-    if (!ref.current) return undefined;
-    const o = new ResizeObserver(([e]) => setW(Math.max(240, Math.round(e.contentRect.width))));
-    o.observe(ref.current);
-    return () => o.disconnect();
-  }, []);
+  const [w, setW] = useState(first), seen = useRef({});
+  useEffect(() => {                                     // every render on purpose: a chart that waited for its data gets its box later than the first render
+    if (ref.current === seen.current.el) return;
+    seen.current.o?.disconnect();
+    seen.current = { el: ref.current };
+    if (!ref.current) return;
+    seen.current.o = new ResizeObserver(([e]) => setW(Math.max(240, Math.round(e.contentRect.width))));
+    seen.current.o.observe(ref.current);
+  });
+  useEffect(() => () => seen.current.o?.disconnect(), []);
   return [ref, w];
 }
 
@@ -154,10 +157,13 @@ export function MarketGauge({ m }) {
 }
 
 // ---------------------------------------------------------------- 5. open trade, or the next one
-function Payoff({ g, btc }) {
+let payoffNo = 0;
+/** Profit at expiry against BTC's price. lines: extra marks [{x, label, color}]. H: height. */
+export function Payoff({ g, btc, lines = [], H = 150 }) {
+  const [id] = useState(() => `po${(payoffNo += 1)}`);
   const [ref, w] = useWidth(330);
   const [hx, setHx] = useState(null);
-  const H = 150, T = 12, B = 20;
+  const T = lines.length ? 22 : 12, B = 20;
   const xs = g.points.map((p) => p[0]), ys = g.points.map((p) => p[1]);
   const x0 = xs[0], x1 = xs[xs.length - 1], hi = Math.max(...ys, 0), lo = Math.max(Math.min(...ys, 0), -2.2 * Math.max(hi, 1));   // a very deep loss side is cut so the profit side stays readable
   const X = (v) => ((v - x0) / (x1 - x0)) * w, Y = (v) => T + ((hi - v) / (hi - lo || 1)) * (H - T - B);
@@ -169,11 +175,12 @@ function Payoff({ g, btc }) {
     <div ref={ref} onMouseLeave={() => setHx(null)} onMouseMove={(e) => { const r = ref.current.getBoundingClientRect(); setHx(x0 + ((e.clientX - r.left) / r.width) * (x1 - x0)); }}>
       <div className="flex justify-between font-mono text-[11.5px]"><span className="text-slate-400">{hx == null ? "If BTC settles where it is now" : `If BTC settles at ${n(p, 0)}`}</span><b className={tone(v)}>{signedUsd(v, 0)}</b></div>
       <svg width={w} height={H} className="block overflow-hidden" role="img" aria-label="Profit at expiry against BTC's price, before fees">
-        <defs><clipPath id="po-up"><rect x="0" y="0" width={w} height={Y(0)} /></clipPath><clipPath id="po-dn"><rect x="0" y={Y(0)} width={w} height={Math.max(0, H - B - Y(0))} /></clipPath></defs>
-        <path d={area} fill={UP} fillOpacity="0.16" clipPath="url(#po-up)" /><path d={area} fill={DOWN} fillOpacity="0.16" clipPath="url(#po-dn)" />
+        <defs><clipPath id={`${id}u`}><rect x="0" y="0" width={w} height={Y(0)} /></clipPath><clipPath id={`${id}d`}><rect x="0" y={Y(0)} width={w} height={Math.max(0, H - B - Y(0))} /></clipPath></defs>
+        <path d={area} fill={UP} fillOpacity="0.16" clipPath={`url(#${id}u)`} /><path d={area} fill={DOWN} fillOpacity="0.16" clipPath={`url(#${id}d)`} />
         <line x1="0" x2={w} y1={Y(0)} y2={Y(0)} stroke="#4d555f" />
-        <path d={path} fill="none" stroke={UP} strokeWidth="2" clipPath="url(#po-up)" /><path d={path} fill="none" stroke={DOWN} strokeWidth="2" clipPath="url(#po-dn)" />
+        <path d={path} fill="none" stroke={UP} strokeWidth="2" clipPath={`url(#${id}u)`} /><path d={path} fill="none" stroke={DOWN} strokeWidth="2" clipPath={`url(#${id}d)`} />
         {g.breakeven.map((b) => <g key={b}><line x1={X(b)} x2={X(b)} y1={Y(0) - 4} y2={H - B} stroke={AXIS} strokeDasharray="2 3" /><text x={Math.max(20, Math.min(w - 20, X(b)))} y={H - 6} textAnchor="middle" fontSize="10.5" fill="#9099a5" fontFamily={MONO}>{n(b, 0)}</text></g>)}
+        {lines.filter((l) => l.x > x0 && l.x < x1).map((l) => <g key={l.label + l.x}><line x1={X(l.x)} x2={X(l.x)} y1={T - 8} y2={H - B} stroke={l.color} strokeWidth="1" strokeDasharray="5 3" /><text x={Math.max(24, Math.min(w - 24, X(l.x)))} y={10} textAnchor="middle" fontSize="10.5" fill={l.color} fontFamily={MONO}>{l.label}</text></g>)}
         <line x1={X(p)} x2={X(p)} y1={T - 6} y2={H - B} stroke="#f0a000" strokeWidth="1.5" /><circle cx={X(p)} cy={Math.min(H - B, Y(v))} r="4.5" fill="#f0a000" stroke="#11151b" strokeWidth="2" />
       </svg>
     </div>

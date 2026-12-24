@@ -5,6 +5,7 @@ import { n, signedUsd } from "@/lib/fmt";
 import { StopPrices } from "@/components/desk/StopPrices";
 import { SoloDecision } from "@/components/desk/SoloDecision";
 import { ONE } from "@/lib/names";
+import { DayDial } from "@/components/desk/PageViz";
 
 // The strategy board (owner, 22 Dec 2026; admin only): the time now, what is running, what comes next and which rule applies in today's market.
 // Server: backend/board.py, from the strategies' own rules and paper trades. It reads only: nothing here places an order.
@@ -15,6 +16,7 @@ const STRATS = {
   "Saturday Fly": { text: "text-violet-300", bar: "bg-violet-400", line: "border-violet-400", calc: "saturday" },
 };
 const LANES = Object.keys(STRATS);
+const KEY = { [ONE]: "solo", "Option Picks": "picks", "Saturday Fly": "fly" };
 const OTHER = { text: "text-slate-300", bar: "bg-slate-400", line: "border-slate-400" };              // a name this page does not know (an older or newer server): shown plainly, never a crash
 const styleOf = (name) => STRATS[name] || OTHER;
 const MKT = { Up: "text-teal-300 border-teal-500/40 bg-teal-500/10", Range: "text-amber-300 border-amber-500/40 bg-amber-500/10", Down: "text-red-300 border-red-500/40 bg-red-500/10" };
@@ -146,31 +148,31 @@ export function StrategyBoard() {
   if (!d) return <section className="rounded-lg border border-line2 bg-panel/70 px-4 py-6 text-center text-[13px] text-slate-400" data-testid="strategy-board">{error ? `The strategy board could not load: ${error}` : "Loading the strategy board…"}</section>;
   const m = d.market || {}, nx = up.find((x) => x.ts > now) || d.next;
   const run = d.running || [], names = run.map((r) => r.name);
+  const arcs = [...run.filter((r) => KEY[r.name]).map((r) => ({ s: KEY[r.name], name: r.name, from: Math.max(r.since_ts, now - 43200), to: Math.min(r.end_ts, now + 43200), state: "open" })),
+    ...(d.coming || []).filter((x) => x.state === "run" && KEY[x.name] && x.ts > now && x.ts < now + 86400).map((x) => ({ s: KEY[x.name], name: x.name, from: x.ts, to: Math.min(x.end_ts, now + 86400), state: "next" }))];
   return (
     <section className="rounded-lg border border-line2 bg-panel/70 px-3 py-3 sm:px-4" data-testid="strategy-board">
-      <div className="grid gap-x-6 gap-y-2 md:grid-cols-[auto_minmax(0,1fr)_auto] md:items-end">
-        <div>
-          <div className="font-mono text-[34px] font-bold leading-none tabular-nums text-slate-50" data-testid="board-clock">{inIst(now, { hour: "2-digit", minute: "2-digit", second: "2-digit" })}</div>
-          <div className="mt-1 text-[12px] text-slate-400">{inIst(now, { weekday: "long", day: "numeric", month: "long" })}, India time</div>
-        </div>
+      <div className="grid items-center gap-x-8 gap-y-3 lg:grid-cols-[290px_minmax(0,1fr)]">
+        <div><DayDial arcs={arcs} now={now} next={nx ? { s: KEY[nx.name], name: nx.name, ts: nx.ts } : null} />
+          <div className="mt-1 flex justify-center gap-3 text-[11.5px]">{LANES.map((k) => <span key={k} className={STRATS[k].text}><i className={`mr-1 inline-block h-2 w-2 rounded-full ${STRATS[k].bar}`} />{k}</span>)}</div></div>
         <div className="min-w-0">
-          <div className="text-[16px] font-semibold text-slate-100" data-testid="board-headline">{names.length ? `${names.join(" and ")} ${names.length > 1 ? "are" : "is"} running` : "No strategy is running now"}</div>
+      <div>
+        <div className="min-w-0">
+          <div className="text-[12.5px] text-slate-400">{inIst(now, { weekday: "long", day: "numeric", month: "long" })}, India time</div>
+          <div className="mt-0.5 text-[21px] font-semibold text-slate-50" data-testid="board-headline">{names.length ? `${names.join(" and ")} ${names.length > 1 ? "are" : "is"} running` : "No strategy is running now"}</div>
           <div className="mt-1 flex flex-wrap items-center gap-2 text-[12.5px] text-slate-300">
             <span className={`rounded-full border px-2 py-0.5 text-[12px] font-semibold ${MKT[m.type] || "border-line2 text-slate-400"}`}>{m.type ? `${m.type} market` : "Market type not known"}</span>
             {m.btc != null && <span>BTC <span className="font-mono text-slate-100">{money(m.btc, 0)}</span></span>}
             {m.chg30 != null && <span className={`font-mono ${pnlTone(m.chg30)}`}>{m.chg30 > 0 ? "+" : "−"}{Math.abs(m.chg30 * 100).toFixed(1)}% <span className="font-sans text-slate-400">in 30 days</span></span>}
           </div>
         </div>
-        {nx && (
-          <div className="md:text-right">
-            <div className="font-mono text-[24px] font-bold leading-none tabular-nums text-slate-50" data-testid="board-countdown">{left(nx.ts - now)}</div>
-            <div className="mt-1 text-[12px] text-slate-400">to <span className={styleOf(nx.name).text}>{nx.name}</span>, {nx.time} {nx.day}</div>
-          </div>)}
       </div>
       {d.advice?.length > 0 && (
         <ul className="mt-3 space-y-1 border-t border-line pt-2.5" data-testid="board-advice">{d.advice.map((a) => (
           <li key={a.text} className="flex gap-2 text-[12.5px] leading-snug text-slate-200"><span className={`mt-[6px] h-1.5 w-1.5 shrink-0 rounded-full ${TONE[a.tone] || "bg-slate-400"}`} /><span className="max-w-[110ch]">{a.text}</span></li>))}</ul>)}
       {d.bar && <TimeBar bar={d.bar} now={now} />}
+        </div>
+      </div>
       {d.solo && <div className="mt-4"><SoloDecision s={d.solo} links testid="board-solo" /></div>}
       <div className="mt-4 grid gap-x-8 gap-y-4 lg:grid-cols-2 lg:grid-rows-[auto_1fr]">
         <div>

@@ -5,7 +5,8 @@ import { Card, PageHead, Empty, RuleCard, usePaged, Tabs } from "@/components/de
 import SaturdayPaper from "@/pages/SaturdayPaper";
 import { Btn } from "@/components/desk/forms";
 import { n, signedUsd } from "@/lib/fmt";
-import { LineChart, VIZ } from "@/components/desk/charts";
+import { Growth, TradeWall } from "@/components/desk/PageViz";
+import TradeNow from "@/components/desk/TradeNow";
 import { useViewSize, ViewSizeBar } from "@/components/desk/ViewSize";
 import { qtyFor, satflyAtSize } from "@/lib/sizing";
 
@@ -169,6 +170,7 @@ export default function SaturdaySL2x() {
     return (
       <div className="space-y-4" data-testid="saturday-sl2x">
         <PageHead title={d.name} sub="Paper trading · live on Delta's prices · paper only, no orders are placed" right={tabs} />
+        <TradeNow s="fly" />
         <SaturdayPaper embedded />
       </div>
     );
@@ -177,13 +179,13 @@ export default function SaturdaySL2x() {
   return (
     <div className="space-y-4" data-testid="saturday-sl2x">
       <PageHead title={d.name} sub={`${sizeLabel} · backtest ${dmy(d.first_day)} → ${dmy(d.last_day)}`} right={tabs || undefined} />
+      <div className={`grid items-start gap-4 ${viewer ? "" : "xl:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]"}`}>
+        {!viewer && <TradeNow s="fly" />}
+        <div className="min-w-0 space-y-4"><TradeWall title="Every Saturday since 2024" sub="backtest, one square a week" testid="sat-wall" items={trades.map((t) => ({ day: t.day, net: t.net, text: viewer ? "" : `BTC ${n(t.spot, 0)} to ${n(t.settle, 0)}, profit zone ${n(t.wing_put, 0)} to ${n(t.wing_call, 0)} around ${n(t.body, 0)}` }))} />
+          {curve?.length > 1 && <Growth title="Capital after each trade" sub={viewer ? `From ${usd0(capital)}, fixed capital` : `From ${usd0(capital)}, fixed capital, half size in volatile weeks`} points={curve.map((c) => [c.t, c.v])} start={capital} drop={!viewer} color="#8b5cf6" testid="sat-curve" />}</div>
+      </div>
       {!viewer && <ViewSizeBar vs={vs} rule={SAT_RULE} testid="sat-view" />}
       <Totals s={s} viewer={viewer} />
-      {curve?.length > 1 && (
-        <Card title="Capital after each trade" sub={viewer ? `From ${usd0(capital)}, fixed capital` : `From ${usd0(capital)}, fixed capital, half size in volatile weeks`}>
-          <LineChart series={[{ name: "Capital $", color: VIZ.s1, points: curve }]} xFmt={(v) => v} yFmt={(v) => n(v, 0)} unit=" $" height={170} testid="sat-curve" />
-        </Card>
-      )}
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
         <Yearly rows={yearly} capital={capital} />
         <Monthly rows={monthly} />

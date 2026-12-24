@@ -7,30 +7,13 @@ import { Card, Chip, PageHead, Note, More, KpiStrip, Tabs, Empty, usePaged } fro
 import { Field, Input, Btn } from "@/components/desk/forms";
 import { LineChart, MonthBars, VIZ } from "@/components/desk/charts";
 import { n, signedUsd, ist, ago } from "@/lib/fmt";
+import { Fuel, MonthPath } from "@/components/desk/PageViz";
 
 const tone = (v) => (v > 0 ? "text-teal-300" : v < 0 ? "text-red-300" : "text-slate-300");
 const usd0 = (v) => (v == null ? "—" : `${v < 0 ? "−" : ""}$${n(Math.abs(v), 0)}`);
 const pc = (v, d = 1) => (v == null ? "—" : `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v).toFixed(d)}%`);
 const NAMES = { elite: "Elite 4 Edge", optpicks: "Option Picks", flush: "Flush Short" };
 const GROUPS = [["elite", "Elite 4 Edge"], ["optpicks", "Option Picks · pick 5"], ["flush", "Flush Short v3"], ["server", "Server and data feed"]];
-
-/* -------- this month: loss limit … 0 … target */
-function MonthBar({ m }) {
-  const span = m.loss_limit + m.target || 1;
-  const zero = (m.loss_limit / span) * 100;
-  const pos = Math.max(0, Math.min(100, ((m.net + m.loss_limit) / span) * 100));
-  return (
-    <div data-testid="fund-month-bar">
-      <div className="relative h-2.5 rounded-sm border border-line bg-panel2">
-        <div className={`absolute inset-y-0 ${m.net >= 0 ? "bg-teal-500/70" : "bg-red-500/70"}`} style={{ left: `${Math.min(zero, pos)}%`, width: `${Math.abs(pos - zero)}%` }} />
-        <div className="absolute -inset-y-1 w-px bg-slate-300" style={{ left: `${zero}%` }} />
-      </div>
-      <div className="mt-1 flex justify-between font-mono text-[10.5px] text-slate-500">
-        <span>month stop {usd0(-m.loss_limit)}</span><span>{m.key} · {signedUsd(m.net)} ({pc(m.pct, 2)})</span><span>target {usd0(m.target)}</span>
-      </div>
-    </div>
-  );
-}
 
 /* -------- money in use, by strategy, against the fund */
 function UseBar({ d }) {
@@ -53,10 +36,20 @@ function UseBar({ d }) {
 
 function Overview({ d, act, busy }) {
   const f = d.fund;
+  const [yy, mm] = f.month.key.split("-").map(Number);
+  const closed = (d.ledger || []).filter((x) => x.decision === "TAKEN" && x.status === "CLOSED" && x.net != null && x.exit_t && new Date((x.exit_t + 19800) * 1000).toISOString().slice(0, 7) === f.month.key).map((x) => ({ ts: x.exit_t, net: x.net })).sort((a, b) => a.ts - b.ts);
   return (
     <div className="space-y-3">
       <Card title="This month" sub={`Target ${f.month.target_pct}% of the fund · ${f.month.days_left} days left`} testid="fund-month">
-        <MonthBar m={f.month} />
+        <div className="grid items-start gap-x-6 gap-y-4 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+          <div><MonthPath year={yy} month={mm} rows={closed} target={f.month.target} loss={f.month.loss_limit} now={Date.now() / 1000} /><p className="mt-1 text-[11.5px] text-slate-500">Solid line: this month's closed trades. Dotted line: the steady way to the target. Green zone: target reached. Red zone: the month is stopped.</p></div>
+          <div className="space-y-4">
+            <Fuel label="Whole fund, loss from its peak" used={-f.dd} limit={f.dd_limit} text={`${usd0(-f.dd)} of ${usd0(f.dd_limit)}`} />
+            {d.strategies.map((s) => <Fuel key={s.key} label={NAMES[s.key]} used={-s.dd} limit={s.dd_limit} text={`${usd0(-s.dd)} of ${usd0(s.dd_limit)}`} sub={s.paused ? `Paused: ${s.paused}` : null} />)}
+            <Fuel label="Money in use" used={f.in_use_pct} limit={f.max_use_pct} text={`${n(f.in_use_pct, 0)}% of ${f.max_use_pct}%`} color="#38bdf8" />
+            <p className="text-[11.5px] text-slate-500">Each bar fills as a limit is used up. When a loss bar is full, that strategy stops.</p>
+          </div>
+        </div>
       </Card>
       <Card title="Decisions now" sub="What the fund is doing with each strategy, from its rules" testid="fund-decisions" pad={false}>
         <div className="divide-y divide-line/60">

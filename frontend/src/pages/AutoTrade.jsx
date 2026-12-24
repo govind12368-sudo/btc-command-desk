@@ -7,6 +7,7 @@ import { Btn, Field, Input } from "@/components/desk/forms";
 import { n, ist } from "@/lib/fmt";
 import { PushCard } from "@/components/desk/Push";
 import { SoundPicker } from "@/components/desk/SoundPicker";
+import { DayMeter, Flow, TradeBars } from "@/components/desk/PageViz";
 import BotStrategies from "@/components/desk/BotStrategies";
 import DeltaKeys from "@/components/desk/DeltaKeys";
 import { DayFilterBar, FilterSummary, SupportLine, useDayFilter, useSupport, matches, isActive, LABEL_TYPE } from "@/components/desk/DayFilter";
@@ -116,33 +117,6 @@ function useNow() {
   return t;
 }
 
-function PnlMeter({ today }) {
-  const { total, loss_limit: loss, target, usd_inr: rate } = today;
-  const span = loss + target;
-  const zero = (loss / span) * 100;
-  const pos = Math.max(0, Math.min(100, ((total + loss) / span) * 100));
-  const used = total < 0 ? Math.min(100, (-total / loss) * 100) : 0;
-  const reached = total > 0 ? Math.min(100, (total / target) * 100) : 0;
-  return (
-    <div data-testid="autotrade-meter">
-      <div className="relative mt-1 h-3.5 rounded border border-line bg-panel2" role="img"
-        aria-label={`Today's profit and loss ${money(total)} between a loss limit of ${loss} dollars and a target of ${target} dollars`}>
-        <div className={`absolute top-0 h-full rounded-sm ${total >= 0 ? "bg-teal-400" : "bg-red-400"}`} style={{ left: `${Math.min(zero, pos)}%`, width: `${Math.abs(pos - zero)}%` }} />
-        <div className="absolute -top-1 h-[22px] w-px bg-slate-300" style={{ left: `${zero}%` }} />
-      </div>
-      <div className="relative mt-1.5 h-9 text-[11px] text-slate-400">
-        <span className="absolute left-0">Stop at −${n(loss, 0)}<br />{inr(-loss * rate)}</span>
-        <span className="absolute -translate-x-1/2" style={{ left: `${zero}%` }}>0</span>
-        <span className="absolute right-0 text-right">Stop at +${n(target, 0)}<br />{inr(target * rate)}</span>
-      </div>
-      <div className="mt-1 grid grid-cols-2 gap-2 text-[11.5px] text-slate-400">
-        <div>Loss limit used <span className="font-mono text-slate-200">{n(used, 0)}%</span></div>
-        <div className="text-right">Target reached <span className="font-mono text-slate-200">{n(reached, 0)}%</span></div>
-      </div>
-    </div>
-  );
-}
-
 function Fig({ label, value, sub, tone = "text-slate-50" }) {
   return (
     <div className="rounded-lg border border-line bg-panel2/60 px-3 py-2">
@@ -212,6 +186,33 @@ function Pushover() {
   );
 }
 
+const hhmm = (v) => (v ? ist(v) : null);
+/** Where the bot is now on the way of one order, the day against its two limits, and the last trades as bars. */
+function OrderPath({ d }) {
+  const t = d.open_trade, armed = (d.armed || []).length, blocked = d.halt || d.paused || d.news?.block, last = (d.journal || [])[0], sg = (d.signals || [])[0];
+  const x = t || last, st = (on, now) => (now ? "now" : on ? "done" : "wait");
+  const steps = [
+    { name: "Signal", state: t ? "done" : armed ? "now" : "now", text: t ? `${PLAN[t.plan] || "Signal"} ${t.bot_dir || ""}` : armed ? `${armed} waiting for its price` : `Watching. Last: ${sg ? `${sg.strategy || "signal"} ${hhmm(sg.captured_at)}` : "none yet"}` },
+    { name: "Safety checks", state: blocked ? "bad" : t ? "done" : "wait", text: d.halt ? "Stopped for today" : d.paused ? "Paused" : d.news?.block ? "Big news: no new trade" : d.news?.next ? `Clear. Next news: ${d.news.next.title}, ${d.news.next.time_ist}` : "News, limits and price gap" },
+    { name: "Order", state: st(!!t), text: t ? `Filled at ${n(t.entry, 1)}` : "Market or limit, sent at once" },
+    { name: "Stop and target", state: st(!!t && t.bracket_confirmed !== false), text: t ? `${n(t.stop, 0)} and ${n(t.target, 0)}` : "Both placed on Delta with the entry" },
+    { name: "Exit", state: t ? "now" : "wait", text: t ? "Waiting for stop, target or time" : "Stop, target or time" }];
+  const bars = [...(d.journal || [])].filter((r) => r.net_usd != null && r.mode === d.mode).reverse().slice(-26).map((r) => ({ key: r.signal_id + r.exit_time, net: r.net_usd, text: `${hhmm(r.exit_time)}, ${PLAN[r.plan] || r.plan || "trade"} ${r.bot_dir}, ${String(r.exit_reason || "").toLowerCase()}:` }));
+  return (
+    <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_300px]">
+      <div className="space-y-4">
+        <Card title="The way of one order" sub={t ? "a trade is open now" : "green is done, amber is where the bot is"} testid="autotrade-flow"><Flow steps={steps} />
+          {!t && x && <p className="mt-3 border-t border-line pt-2 text-[12px] text-slate-400">Last trade: {PLAN[x.plan] || x.plan} {x.bot_dir}, in {hhmm(x.fill_time)} at <span className="font-mono text-slate-200">{n(x.entry, 1)}</span>, out {hhmm(x.exit_time)} at <span className="font-mono text-slate-200">{n(x.exit_price, 1)}</span>, <b className={`font-mono ${pnlTone(x.net_usd)}`}>{money(x.net_usd)}</b>.</p>}</Card>
+        <Card title="Last trades" sub={`${bars.length} closed in ${MODE_NAME[d.mode]} mode, after fees`} testid="autotrade-bars"><TradeBars items={bars} height={110} fmt={money} /></Card>
+      </div>
+      <Card title="Today" sub="loss stop to profit target" testid="autotrade-meter"><DayMeter value={d.today.total} loss={d.today.loss_limit} target={d.today.target} />
+        <div className={`-mt-1 text-center font-mono text-[28px] font-bold leading-none ${pnlTone(d.today.total)}`}>{money(d.today.total)}</div>
+        <p className="mt-2 text-center text-[12px] leading-snug text-slate-400">New trades stop for the day at either end.</p></Card>
+    </div>
+  );
+}
+const PLAN = { FLUSH: "Flush Short", RUNS: "Candle Runs", PLAN_A: "Plan A", FOLLOW: "Follow" };
+
 export default function AutoTrade() {
   const { data: d, reload } = useFetch("/autotrade", 2000);
   const now = useNow();
@@ -252,6 +253,7 @@ export default function AutoTrade() {
     <div className="space-y-4" data-testid="autotrade-page">
       <PageHead title="Auto-trade" sub={d.source === "strategies" ? "Takes only Flush Short and Candle Runs trades (live positions from those pages), one trade at a time. Flush Short: SHORT at the signal entry, 1.25R target, 6-hour exit. Candle Runs: market entry within 30 minutes of the 4h signal, shared stop, target = the largest target of the strategies that signalled, 7-day exit." : `Scalp signals only, one trade at a time, 6-hour exit. Direction: ${["Plan A (reverse 1:2) always", "follow the signal always", "Day-type switch only – range day → Plan A, trend day with the signal → follow, anything else → no trade"][d.settings.direction_mode] || ""}.`}
         right={<span className="flex items-center gap-2"><Chip status={MODE_CHIP[d.mode]} label={`${MODE_NAME[d.mode].toUpperCase()} MODE`} testid="autotrade-mode" /><Chip status={STATUS_CHIP[d.status]} label={d.status.toUpperCase()} testid="autotrade-status" /></span>} />
+      <OrderPath d={d} />
       <BotStrategies />
 
       {d.mode === "PAPER" && <Note>Paper mode: trades are simulated from the live Delta price with the same rules, sizing and fees. No order is sent to the exchange.</Note>}
@@ -260,13 +262,13 @@ export default function AutoTrade() {
       {d.paused && !d.halt && <Note tone="amber">{d.pause_reason ? `New trades are paused. ${d.pause_reason}. Check the fills in the journal, then press Resume.` : "New trades are paused. Press Resume to continue."}</Note>}
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <Card title="Today" sub={`Trading day ${d.today.day} (00:00–23:59 IST) · ${MODE_NAME[d.mode]} mode`} testid="autotrade-today">
+        <Card title="Today in figures" sub={`Trading day ${d.today.day} (00:00–23:59 IST) · ${MODE_NAME[d.mode]} mode`} testid="autotrade-today">
           <div className="grid grid-cols-3 gap-2">
             <Fig label="Today's P&L" value={money(d.today.total)} sub={inr(d.today.total * rate)} tone={pnlTone(d.today.total)} />
             <Fig label="Closed trades" value={money(d.today.realized)} sub={inr(d.today.realized * rate)} tone={pnlTone(d.today.realized)} />
             <Fig label="Open trade" value={money(d.today.unrealized)} sub="after fees" tone={pnlTone(d.today.unrealized)} />
           </div>
-          <div className="mt-3"><PnlMeter today={d.today} /></div>
+          <p className="mt-3 text-[12px] text-slate-400">Stops for the day at {money(-d.today.loss_limit)} ({inr(-d.today.loss_limit * rate)}) or {money(d.today.target)} ({inr(d.today.target * rate)}).</p>
         </Card>
 
         <Card title="Controls" sub={`BTC last price ${d.price ? n(d.price, 1) : "—"}${d.paper_balance_inr != null ? ` · paper balance ${inr(d.paper_balance_inr)}` : ""}`} testid="autotrade-controls">

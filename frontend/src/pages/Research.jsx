@@ -2,6 +2,7 @@ import React from "react";
 import { Link } from "react-router-dom";
 import { useFetch } from "@/hooks/useFetch";
 import { Card, PageHead, KpiStrip, Note, Empty } from "@/components/desk/ui";
+import { Funnel, YearHeat } from "@/components/desk/PageViz";
 import { signedUsd, ist } from "@/lib/fmt";
 
 // Research & Edge (owner, 28 Nov 2026): the data loaded, every strategy search, what passed each check, and the results of the
@@ -175,13 +176,17 @@ export default function Research() {
     <div className="space-y-3" data-testid="research-page">
       <PageHead title="Research & Edge"
         sub="How the strategies on this site were found: the data we loaded, every search we ran, what passed each check, and what the strategies we kept have made after fees." />
+      <div className="grid items-start gap-3 xl:grid-cols-2">
+        <Card title="From every rule tested to the few we kept" testid="research-viz-funnel"><Funnel rows={d.funnel || []} tested={t.tested || 0} kept={t.kept || 0} /></Card>
+        <Card title="What the kept strategies made, year by year" sub="backtest, net after fees ÷ capital" testid="research-viz-years">
+          {counted.length ? <YearHeat rows={counted.map((r) => ({ name: r.strategy.replace(" · fixed size", ""), yearly: r.yearly, capital: r.capital }))} /> : <Empty>The results appear once each page has computed them.</Empty>}
+          <p className="mt-2 text-[11.5px] leading-snug text-slate-500">Green is a profit, red a loss; a stronger colour is a bigger result. Each strategy uses its own capital and leverage, so compare the colours along a row, not down a column.</p>
+        </Card>
+      </div>
       <KpiStrip testid="research-kpis" items={[
         { label: "Price history loaded", value: `${t.years} years`, sub: t.since ? `longest series since ${day(t.since)}` : null },
-        { label: "Versions backtested", value: int(t.tested), sub: `${t.searches} separate searches` },
-        { label: "Strategies kept", value: int(t.kept), sub: "now in paper trading", cls: "text-teal-300" },
         kept.length ? { label: "Proven", value: `${proven} of ${profitable}`, sub: "profitable strategies meet every bar (no repeats)", cls: "text-teal-300" } : null,
         comb ? { label: "All together, no repeats", value: signedUsd(comb.net, 0), sub: `${int(comb.trades)} trades · ${pctTxt(comb.win_rate)} won · ${comb.ideas} ideas`, cls: pnlTone(comb.net) } : null,
-        { label: "Kept share", value: `1 in ${int(Math.round((t.tested || 0) / Math.max(t.kept || 1, 1)))}`, sub: "of the versions tested" },
       ]} />
       <Card title="Data loaded" sub="Real exchange data, each value as it was known at the time" testid="research-data-card"><DataTable rows={d.data || []} /></Card>
       <Card title="Every search, and what passed" sub="One version = one rule set on one timeframe, with one exit and one direction · searches that kept nothing are not listed" testid="research-funnel-card">

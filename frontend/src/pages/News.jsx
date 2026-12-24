@@ -6,6 +6,8 @@ import { api, errText } from "@/lib/api";
 import { Card, Chip, PageHead, Empty, Note } from "@/components/desk/ui";
 import { Field, Input, Select, Btn, Area } from "@/components/desk/forms";
 import { ist, ago } from "@/lib/fmt";
+import { useNow } from "@/components/desk/DashCharts";
+import { Countdown, EventLine, IMPACT } from "@/components/desk/PageViz";
 
 const CATS = ["", "Macro & central banks", "Geopolitical risk", "Regulation & legal", "ETF & institutional", "Security & exchanges", "Bitcoin", "Business & global"];
 
@@ -86,6 +88,28 @@ function Events({ isAdmin }) {
   );
 }
 
+/** The next big release, what else is coming, and how loud the news is. The bars are buttons: they filter the list below. */
+function Radar({ imp, setImp, cat, setCat, isAdmin }) {
+  const { data: ev } = useFetch("/events", 60000), { data: nw } = useFetch("/news?page=1&size=100", 60000);
+  const now = useNow();
+  const events = [...(ev?.manual || []).map((e) => ({ ts: Date.parse(e.scheduled_utc) / 1000, title: e.title, impact: e.impact, publisher: "your note" })), ...(ev?.calendar_data || []).filter((e) => !e.date_only).map((e) => ({ ts: Date.parse(e.time) / 1000, title: e.title, impact: e.impact, publisher: e.publisher }))].filter((e) => e.ts > now).sort((a, b) => a.ts - b.ts);
+  const big = events.find((e) => e.impact === "HIGH" || e.impact === "CRITICAL") || events[0], items = nw?.items || [], by = (f) => items.reduce((a, x) => { for (const k of f(x)) a[k] = (a[k] || 0) + 1; return a; }, {});
+  const I = by((x) => [x.impact]), C = Object.entries(by((x) => x.categories || [])).sort((a, b) => b[1] - a[1]).slice(0, 6), cm = Math.max(1, ...C.map((x) => x[1]));
+  return (
+    <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+      <Card title="What is coming" sub="US releases and the Fed, India time" testid="news-coming">
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2">{big ? <><Countdown ts={big.ts} now={now} span={7 * 86400} color={IMPACT[big.impact]} size={118} label={big.title} /><div className="min-w-[180px] flex-1"><div className="text-[12px] text-slate-400">Next big one</div><div className="text-[18px] font-semibold leading-snug text-slate-50">{big.title}</div><div className="text-[12.5px] text-slate-300">{ist(new Date(big.ts * 1000).toISOString())}</div><div className="mt-1 text-[12px] text-slate-400">BTC can jump at this minute.{isAdmin ? " Auto-Trade opens no new trade shortly before and after a high-impact release." : ""}</div></div></> : <p className="text-[13px] text-slate-400">{ev ? "No timed release is in the calendar." : "Loading the calendar…"}</p>}</div>
+        {events.length > 0 && <div className="mt-3"><EventLine events={events} now={now} /></div>}
+      </Card>
+      <Card title="How loud is the news?" sub={`latest ${items.length} headlines`} testid="news-loud">
+        <div className="grid grid-cols-4 gap-2">{["CRITICAL", "HIGH", "MEDIUM", "LOW"].map((k) => <button key={k} type="button" aria-pressed={imp === k} onClick={() => setImp(imp === k ? "" : k)} className={`rounded-md border px-1 py-2 text-center ${imp === k ? "border-slate-100" : "border-line hover:border-line2"}`} style={{ background: `${IMPACT[k]}1c` }}><b className="block font-mono text-[22px] leading-none" style={{ color: IMPACT[k] }}>{I[k] || 0}</b><span className="text-[11px] text-slate-300">{k[0] + k.slice(1).toLowerCase()}</span></button>)}</div>
+        <p className="mt-2 text-[11.5px] text-slate-500">Press a box or a bar to filter the headlines below.</p>
+        <ul className="mt-1.5 space-y-1">{C.map(([k, v]) => <li key={k}><button type="button" aria-pressed={cat === k} onClick={() => setCat(cat === k ? "" : k)} className={`relative flex w-full items-center justify-between overflow-hidden rounded-sm border px-2 py-1 text-[12px] ${cat === k ? "border-slate-100 text-slate-50" : "border-transparent text-slate-300 hover:border-line2"}`}><i className="absolute inset-y-0 left-0 bg-sky-400/20" style={{ width: `${(v / cm) * 100}%` }} /><span className="relative truncate">{k}</span><b className="relative font-mono">{v}</b></button></li>)}</ul>
+      </Card>
+    </div>
+  );
+}
+
 export default function News() {
   const { isAdmin } = useDesk();
   const [cat, setCat] = useState("");
@@ -98,6 +122,7 @@ export default function News() {
   return (
     <div className="space-y-4">
       <PageHead title="News & Events" sub="Information only. Headlines, event windows, calendar coverage and review confirmations do not affect readiness, trade decisions, BTC Direction or Trade Planner. Free publisher RSS and official BLS, BEA and Fed schedules remain available; headline impact uses keyword rules." />
+      <Radar {...{ imp, setImp, cat, setCat, isAdmin }} />
       <DailyReview isAdmin={isAdmin} />
       <Card title="Global News Radar" sub={data?.classification_note} testid="news-list">
         <div className="flex flex-wrap gap-2 mb-3">

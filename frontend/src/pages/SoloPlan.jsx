@@ -6,6 +6,8 @@ import { Card, Empty, Note, RuleCard } from "@/components/desk/ui";
 import { Input, Btn } from "@/components/desk/forms";
 import { n, signedUsd } from "@/lib/fmt";
 import { LineChart, VIZ } from "@/components/desk/charts";
+import { Growth, MonthMap, Ruler } from "@/components/desk/PageViz";
+import TradeNow from "@/components/desk/TradeNow";
 import { qtyFor, sizeRows } from "@/lib/sizing";
 import { SoloDecision } from "@/components/desk/SoloDecision";
 import { ONE } from "@/lib/names";
@@ -349,6 +351,29 @@ function BacktestTab({ bt, size }) {
   );
 }
 
+/** The backtest by month at the viewer's size (fixed capital): the same quantity rule as tab B. */
+function monthsOf(rows, size, maxLots) {
+  const by = {}, curve = []; let bal = size.cap;
+  for (const r of rows || []) {
+    const q = Math.min(qtyFor(size.cap, levOf(r.kind, size), r.nlegs || 1, r.spot), (maxLots || 5000) / 1000), k = r.day.slice(0, 7), net = r.net_btc * q, x = (by[k] = by[k] || { month: k, net: 0, trades: 0, wins: 0 });
+    bal += net; curve.push([r.day, bal]); x.net += net; x.trades += 1; x.wins += net > 0 ? 1 : 0;
+  }
+  return { months: Object.values(by).map((x) => ({ ...x, win_rate: x.wins / x.trades })).sort((a, b) => (a.month < b.month ? -1 : 1)), curve };
+}
+
+/** Where BTC stands for the next check: the three market zones on one price line. */
+function Zones({ d, now }) {
+  const x = (d.decision?.checks || [])[0], L = x?.levels, btc = d.decision?.btc || now?.btc;
+  if (!L?.down_below || !btc) return null;
+  const min = Math.min(btc, L.down_below) * 0.95, max = Math.max(btc, L.up_above) * 1.05, near = btc < L.down_below ? L.down_below : btc > L.up_above ? L.up_above : Math.abs(btc - L.down_below) < Math.abs(btc - L.up_above) ? L.down_below : L.up_above;
+  return (
+    <Card title={`Which trade at ${x.time} ${x.day}?`} sub="decided by BTC's price against 30 days ago" testid="solo-zones">
+      <Ruler min={min} max={max} value={btc} zones={[{ name: "Down", sub: x.cells?.Down, to: L.down_below, color: "#ff5f6d" }, { name: "Range", sub: x.cells?.Range, to: L.up_above, color: "#f0a000" }, { name: "Up", sub: x.cells?.Up, color: "#2fcb84" }]} />
+      <p className="mt-1 text-[12.5px] text-slate-400">BTC must move <b className="font-mono text-slate-100">{near > btc ? "+" : "−"}{(Math.abs(near / btc - 1) * 100).toFixed(1)}%</b> to change the zone. The price one minute before the check decides.</p>
+    </Card>
+  );
+}
+
 function BotSettings({ s, onSaved }) {
   const [v, setV] = useState({ capital: String(s.capital), lev_day: String(s.lev_day), lev_night: String(s.lev_night), lev_down: String(s.lev_down) });
   const [msg, setMsg] = useState(null);
@@ -428,6 +453,7 @@ export default function SoloPlan() {
   if (error && !d) return <Empty>Could not load this page: {error}</Empty>;
   if (!d) return <Empty>Loading…</Empty>;
   const s = d.summary, m = d.market_now, size = vs.size;
+  const { months, curve } = monthsOf(bt?.trades, size, bt?.max_lots);
   const qty = (r, c) => qtyFor(c, levOf(r.kind, size), r.nlegs || 1, r.spot);
   const P = sizeRows([...d.journal].reverse().map((j) => ({ ...j, day: j.expiry })), qty, size.cap);
   const openRows = (d.open || []).map((o) => { const q = qty({ kind: o.kind, nlegs: o.nlegs, spot: o.spot }, size.cap); return { ...o, my_qty: q, my_pnl: o.pnl_now_btc != null ? o.pnl_now_btc * q : null }; });
@@ -449,6 +475,12 @@ export default function SoloPlan() {
         </div>
       </div>
       {!st.enabled && <Note tone="amber">Paper trading is paused: no check is traded until you start it again (tab C).</Note>}
+      <Zones d={d} now={m} />
+      <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
+        <TradeNow s="solo" />
+        {months.length > 0 && <div className="min-w-0 space-y-3"><MonthMap title="Every month since 2024" sub={`backtest at your size, $${n(size.cap, 0)}, after costs`} months={months} testid="solo-months" />
+          <Growth title="Balance" sub="same backtest, same size every trade" points={curve} start={size.cap} drop color="#f472b6" height={150} testid="solo-growth" /></div>}
+      </div>
       <SoloDecision s={d.decision} />
       <SizeBar vs={vs} bot={{ cap: st.capital, day: st.lev_day, night: st.lev_night, down: st.lev_down }} stress={bt?.stress} />
       <Ticket tk={tk} size={size} />

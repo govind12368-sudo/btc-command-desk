@@ -3,7 +3,7 @@ import { useSoften } from "@/lib/present";
 import { useFetch } from "@/hooks/useFetch";
 import { Card, PageHead, Note, usePaged, RuleCard } from "@/components/desk/ui";
 import { n, signedUsd, ist } from "@/lib/fmt";
-import { LineChart, VIZ } from "@/components/desk/charts";
+import { Fig, Ruler, TradeBars } from "@/components/desk/PageViz";
 
 const pnlTone = (v) => (v > 0 ? "text-teal-300" : v < 0 ? "text-red-300" : "text-slate-300");
 const pctTxt = (v) => (v == null ? "—" : `${Math.round(v * 100)}%`);
@@ -84,13 +84,19 @@ export default function FlushShort() {
           <div className="text-[13px] font-semibold text-slate-50">{d.market_now.active ? "Flush Short is active: it is watching for its next trade." : "Flush Short is standing aside: market conditions do not suit it right now."}</div>
         </div>
       )}
-      {d.market_now && !viewer && (
-        <div className={`rounded-lg border px-4 py-3 ${d.market_now.active ? "border-red-500/50 bg-red-950/20" : "border-slate-600 bg-panel2/60"}`} data-testid="flush-market">
-          <div className="text-[12px] text-slate-400">Market now (BTC over the last 30 days)</div>
-          <div className="text-lg font-bold text-slate-50">{d.market_now.type} market · {(d.market_now.chg30 * 100).toFixed(1)}%</div>
-          <div className="text-[12.5px] text-slate-300">{d.market_now.active ? "Flush Short is ACTIVE: it will take qualifying SHORT breakdown signals." : "Flush Short is STANDING ASIDE: it only trades when BTC is down more than 5% over 30 days. In up and range markets no tested rule beat luck."}</div>
-        </div>
-      )}
+      <div className={`grid items-start gap-4 ${viewer ? "" : "xl:grid-cols-2"}`}>
+        {!viewer && d.market_now && (
+          <Card title="Is it switched on?" sub="BTC over 30 days: it trades only in the red zone" testid="flush-thermo">
+            <Ruler min={-0.3} max={0.3} value={Math.max(-0.3, Math.min(0.3, d.market_now.chg30))} fmt={(v) => `${v > 0 ? "+" : "−"}${Math.abs(v * 100).toFixed(1)}%`} label="now" zones={[{ name: "Down", sub: "it trades", to: -0.05, color: "#ff5f6d" }, { name: "Range", sub: "waits", to: 0.05, color: "#7b8490" }, { name: "Up", sub: "waits", color: "#7b8490" }]} />
+            <p className="mt-1 text-[13px] text-slate-200" data-testid="flush-market">{d.market_now.active ? <><b className="text-red-300">On.</b> It takes the next SHORT breakdown signal that meets its rules.</> : <><b className="text-slate-50">Off.</b> It trades only when BTC is down more than 5% over 30 days.</>}</p>
+            {ev?.by_market && <div className="mt-3 border-t border-line pt-3"><div className="mb-2 text-[12px] text-slate-400">Why only in a down market: share of winning trades in the 26-month replay</div>
+              <div className="space-y-1.5">{["Down", "Range", "Up"].filter((k) => ev.by_market[k]).map((k) => { const x = ev.by_market[k]; return <div key={k} className="grid grid-cols-[48px_minmax(0,1fr)_128px] items-center gap-2 text-[12px]"><span className="text-slate-300">{k}</span><span className="relative block h-4 rounded-sm bg-panel2/70"><i className="absolute inset-y-0 left-0 rounded-sm" style={{ width: `${x.win * 100}%`, background: Math.abs(x.usd) < 1 ? "#7b8490b3" : x.usd > 0 ? "#2fcb84b3" : "#ff5f6db3" }} /></span><span className="text-right font-mono text-slate-200">{Math.round(x.win * 100)}% <span className={pnlTone(x.usd)}>{Math.abs(x.usd) < 1 ? "$0" : signedUsd(x.usd, 0)}</span><span className="text-slate-500"> ×{x.n}</span></span></div>; })}</div></div>}
+          </Card>)}
+        <Card title="Every trade" sub="after fees, oldest on the left" testid="flush-bars" right={<span className={`font-mono text-[15px] font-bold ${pnlTone(s?.net)}`}>{signedUsd(s?.net, 0)}</span>}>
+          <TradeBars height={viewer ? 130 : 150} items={[...rows0].reverse().filter((r) => r.status === "CLOSED").map((r) => ({ key: r.signal_id, net: r.net, text: `${r.time_ist.slice(0, 16)}, sold at ${n(r.entry, 0)}, ${r.result === "Target" ? "target reached" : r.result === "Stop" ? "stopped" : "closed by time"}:` }))} />
+          {curve.length > 0 && <dl className="mt-3 grid grid-cols-3 gap-2 border-t border-line pt-2"><Fig label="Won" value={`${s?.wins ?? 0} of ${s?.closed ?? 0}`} /><Fig label="Average trade" value={signedUsd(s?.closed ? s.net / s.closed : null, 0)} cls={pnlTone(s?.net)} /><Fig label="Trades open" value={s?.open ?? 0} /></dl>}
+        </Card>
+      </div>
       <Totals s={s} viewer={viewer} />
       {ev && (
         <Note>
@@ -98,11 +104,6 @@ export default function FlushShort() {
           First half {pctTxt(ev.first_half.win)} / {signedUsd(ev.first_half.usd)}, second half {pctTxt(ev.second_half.win)} / {signedUsd(ev.second_half.usd)}.
           {ev.by_market && ` Same rules by market: ${Object.entries(ev.by_market).map(([k, v]) => `${k} ${v.n} trades, ${pctTxt(v.win)}, ${signedUsd(v.usd)}`).join(" · ")}.`} {ev.note}
         </Note>
-      )}
-      {curve.length > 1 && (
-        <Card title="Cumulative net P&L" sub="Closed trades, after fees">
-          <LineChart series={[{ name: "Net P&L $", color: VIZ.s1, points: curve }]} xFmt={(v) => v} yFmt={(v) => n(v, 0)} unit=" $" height={150} />
-        </Card>
       )}
       <Card title="Journal" sub={viewer ? "Newest first. Click a row for the fill, exit and fees." : "Newest first. Click a row for RSI, ATR, trends, fees and the reason."}
         right={viewer ? null : <label className="flex items-center gap-1.5 text-xs text-slate-300"><input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} /> Show skipped signals ({d.signals_checked ?? 0} checked)</label>}

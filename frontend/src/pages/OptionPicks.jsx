@@ -7,7 +7,8 @@ import { Card, PageHead, Note, RuleCard } from "@/components/desk/ui";
 import { Btn, Field, Input } from "@/components/desk/forms";
 import { n, signedUsd } from "@/lib/fmt";
 import { StopPrices } from "@/components/desk/StopPrices";
-import { LineChart, VIZ } from "@/components/desk/charts";
+import { Growth, MonthMap, TradeBars } from "@/components/desk/PageViz";
+import TradeNow from "@/components/desk/TradeNow";
 import { useViewSize, ViewSizeBar } from "@/components/desk/ViewSize";
 
 // Owner, 14 Dec 2026: the bar at the top shows the whole page (backtest, paper journal, comparison) at any capital and leverage per
@@ -129,11 +130,7 @@ function StrategyBacktest({ s, b, historyTo, sizeLabel, viewer }) {
         Balance {usd0(st.final_equity ?? s.capital + st.net)} from {usd0(s.capital)} ({st.return >= 0 ? "+" : ""}{pct(st.return, 0)})
         {!viewer && st.view2_net != null && <> · with 5% worse fills and 2× fees: <span className={tone(st.view2_net)}>{signedUsd(st.view2_net, 0)}</span> · real trades at the fill price on {pct(st.real_fill, 0)} of days</>}
       </div>
-      {curve.length > 1 && (
-        <Card title="Account balance" sub={viewer ? `From ${usd0(s.capital)}` : `From ${usd0(s.capital)} · ${sizeLabel} · backtest 1 Jan 2024 → ${historyTo}, then the server's own daily backtest`}>
-          <LineChart series={[{ name: "Balance $", color: VIZ.s1, points: curve }]} xFmt={(v) => v} yFmt={(v) => n(v, 0)} unit=" $" height={150} />
-        </Card>
-      )}
+      {curve.length > 1 && <Growth title="Account balance" sub={viewer ? `From ${usd0(s.capital)}` : `From ${usd0(s.capital)} · ${sizeLabel} · backtest 1 Jan 2024 → ${historyTo}, then the server's own daily backtest`} points={curve.map((c) => [c.t, c.v])} start={s.capital} drop={!viewer} testid="opt-growth" />}
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
         <Card title="Yearly" sub="Net after fees">
           <div className="overflow-x-auto scroll-thin"><table className="desk-table">
@@ -299,6 +296,15 @@ export default function OptionPicks() {
       <PageHead title="Option Picks" sub={sub} />
       {!viewer && <Note>This page is paper only: no orders are sent and no alerts. The same rules run as the <Link to="/straddle-bot?bot=op" className="text-amber-300 underline">Option Picks bot</Link> (paper by default; real orders only after its Live checklist and only when you switch them on).</Note>}
       {d.error && <Note tone="red">{viewer ? "The latest update is delayed. It retries automatically." : `Last update failed: ${d.error}`}</Note>}
+      {!viewer ? (
+        <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
+          <TradeNow s="picks" />
+          <div className="min-w-0 space-y-4">
+            {s && d.backtest?.[s.key]?.monthly?.length > 0 && <MonthMap title="Every month since 2024" sub="backtest, after fees" months={d.backtest[s.key].monthly} testid="opt-months" />}
+            {(d.live || []).some((t) => t.net != null) && <Card title="Paper trades" sub="live prices, after fees, oldest on the left" testid="opt-paper-bars"><TradeBars height={110} fmt={(v) => signedUsd(v, 0)} items={[...d.live].filter((t) => t.net != null).slice(0, 30).reverse().map((t) => ({ key: t.id, net: t.net, text: `${t.day}${t.old_rule ? ", old 17:00 rule" : ""}, ${t.legs?.some((l) => l.exit === "Stop") ? "a leg was stopped" : "held to settlement"}:` }))} /></Card>}
+          </div>
+        </div>
+      ) : s && d.backtest?.[s.key]?.monthly?.length > 0 && <MonthMap title="Every month since 2024" sub="backtest, after fees" months={d.backtest[s.key].monthly} testid="opt-months" />}
       {!viewer && d.strategies?.length > 0 && <Today d={d} />}
       {d.is_admin && <ViewSizeBar vs={vs} rule={OPT_RULE} testid="opt-view" />}
       {d.is_admin && <Sizing d={d} reload={reload} />}
