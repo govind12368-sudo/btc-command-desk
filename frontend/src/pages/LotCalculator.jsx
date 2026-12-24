@@ -523,9 +523,9 @@ function SoloCalc({ v, setV, asked }) {
   const dec = q?.decision, nx = (dec?.checks || [])[0], rule = res?.rule;
   return (
     <div className="space-y-3" data-testid="calc-solo">
-      <div className="rounded-lg border border-pink-400/40 bg-pink-500/[0.03] px-3 py-2.5 sm:px-4" data-testid="solo-calc-pick">
+      <div className="rounded-lg border border-plan/40 bg-plan/[0.03] px-3 py-2.5 sm:px-4" data-testid="solo-calc-pick">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-[13px] font-semibold text-slate-50"><span className="text-pink-300">{ONE}</span> · one trade at a time: pick the trade</span>
+          <span className="text-[13px] font-semibold text-slate-50"><span className="text-plan">{ONE}</span> · one trade at a time: pick the trade</span>
           <Seg testid="solo-trade" value={trade} onChange={pick} options={SOLO_TRADES} />
         </div>
         <p className="mt-1.5 text-[12px] leading-snug text-slate-300"><b className="text-slate-100">{SOLO_TRADES.find(([k]) => k === trade)[1]}</b> is sold at {SOLO_WHEN[trade]}, only when no other trade of the plan is open.

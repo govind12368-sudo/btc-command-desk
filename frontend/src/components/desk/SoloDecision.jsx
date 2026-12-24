@@ -36,9 +36,9 @@ export function SoloDecision({ s, title = "Which trade takes the seat", links = 
   if (!s) return null;
   const rows = s.checks || [], seat = s.seat || {};
   return (
-    <section className="rounded-lg border border-pink-400/40 bg-pink-500/[0.03] px-3 py-2.5 sm:px-4" data-testid={testid}>
+    <section className="rounded-lg border border-plan/40 bg-plan/[0.03] px-3 py-2.5 sm:px-4" data-testid={testid}>
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-        <h3 className="text-[14px] font-semibold text-slate-50"><span className="text-pink-300">{ONE}</span> · {title}</h3>
+        <h3 className="text-[14px] font-semibold text-slate-50"><span className="text-plan">{ONE}</span> · {title}</h3>
         <div className="flex flex-wrap items-center gap-2 text-[12px]">
           {s.btc != null && <span className="text-slate-400">BTC <span className="font-mono text-slate-200">${n(s.btc, 0)}</span>{s.chg30 != null ? <>, <span className="font-mono text-slate-200">{pctTxt(s.chg30)}</span> in 30 days: <b className={MKT_TXT[s.market]}>{s.market}</b></> : null}</span>}
           <span className={`rounded-full border px-2 py-0.5 font-semibold ${seat.taken ? "border-amber-400/60 bg-amber-500/10 text-amber-200" : "border-teal-400/60 bg-teal-500/10 text-teal-200"}`} data-testid="solo-seat">

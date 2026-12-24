@@ -11,7 +11,7 @@ import { DayDial } from "@/components/desk/PageViz";
 // Server: backend/board.py, from the strategies' own rules and paper trades. It reads only: nothing here places an order.
 // Three strategies since 23 Dec 2026 (owner): the Market Plan and Night Strangle left the site; the One Trade Plan sells their strangles itself.
 const STRATS = {
-  [ONE]: { text: "text-pink-300", bar: "bg-pink-400", line: "border-pink-400", calc: "solo" },      // one trade at a time: its own block below says which trade takes the seat
+  [ONE]: { text: "text-plan", bar: "bg-plan", line: "border-plan", calc: "solo" },      // one trade at a time: its own block below says which trade takes the seat
   "Option Picks": { text: "text-sky-300", bar: "bg-sky-400", line: "border-sky-400", calc: "picks" },
   "Saturday Fly": { text: "text-violet-300", bar: "bg-violet-400", line: "border-violet-400", calc: "saturday" },
 };

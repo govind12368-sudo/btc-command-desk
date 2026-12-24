@@ -479,7 +479,7 @@ export default function SoloPlan() {
       <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
         <TradeNow s="solo" />
         {months.length > 0 && <div className="min-w-0 space-y-3"><MonthMap title="Every month since 2024" sub={`backtest at your size, $${n(size.cap, 0)}, after costs`} months={months} testid="solo-months" />
-          <Growth title="Balance" sub="same backtest, same size every trade" points={curve} start={size.cap} drop color="#f472b6" height={150} testid="solo-growth" /></div>}
+          <Growth title="Balance" sub="same backtest, same size every trade" points={curve} start={size.cap} drop color="#f3e0b5" height={150} testid="solo-growth" /></div>}
       </div>
       <SoloDecision s={d.decision} />
       <SizeBar vs={vs} bot={{ cap: st.capital, day: st.lev_day, night: st.lev_night, down: st.lev_down }} stress={bt?.stress} />

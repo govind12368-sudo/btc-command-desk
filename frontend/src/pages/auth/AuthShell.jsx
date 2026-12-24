@@ -3,6 +3,7 @@ import { Sun, Moon } from "lucide-react";
 import { DevCredit, FreeBadge, SiteFooter } from "@/components/brand/Branding";
 import Logo from "@/components/brand/Logo";
 import { APP_NAME } from "@/config/brand";
+import MarketHero from "./MarketHero";
 
 export function useAuthTheme() {
   const [theme, setTheme] = useState(() => localStorage.getItem("desk-auth-theme") || "dark");
@@ -15,8 +16,8 @@ export default function AuthShell({ title, sub, children, wide = false }) {
   const light = theme === "light";
   return (
     <div data-testid="auth-shell" className={`auth-bg relative min-h-screen overflow-hidden ${light ? "auth-light text-slate-800" : "text-slate-100"}`}>
-      <div className="auth-orb auth-orb-a" /><div className="auth-orb auth-orb-b" /><div className="auth-orb auth-orb-c" />
-      <header className="relative z-10 flex items-center justify-between gap-3 px-4 py-4 sm:px-8">
+      <div className="auth-orb auth-orb-a" />
+      <header className="relative z-10 flex items-center justify-between gap-3 px-4 py-4 sm:px-8 xl:px-12">
         <div className="flex items-center gap-2.5">
           <Logo size={38} />
           <div className="leading-tight">
@@ -29,8 +30,9 @@ export default function AuthShell({ title, sub, children, wide = false }) {
           {light ? <Moon size={16} /> : <Sun size={16} />}
         </button>
       </header>
-      <main className="relative z-10 flex justify-center px-4 pb-4 pt-2 sm:pt-6">
-        <div className={`auth-card w-full ${wide ? "max-w-[520px]" : "max-w-[440px]"} ${light ? "auth-card-light" : ""}`} data-testid="auth-card">
+      <main className="relative z-10 mx-auto grid max-w-[1560px] items-center gap-6 px-4 pb-4 pt-1 sm:px-8 lg:grid-cols-[minmax(0,1fr)_auto] lg:gap-12 lg:pt-4 xl:gap-16 xl:px-12">
+        <MarketHero light={light} />
+        <div className={`auth-card mx-auto w-full lg:w-[420px] xl:w-[440px] ${wide ? "max-w-[520px]" : "max-w-[440px]"} ${light ? "auth-card-light" : ""}`} data-testid="auth-card">
           <div className="mb-5 flex justify-center"><FreeBadge light={light} /></div>
           <h1 className="text-center text-2xl font-bold tracking-tight sm:text-[28px]">{title}</h1>
           {sub && <p className={`mt-1.5 text-center text-sm ${light ? "text-slate-600" : "text-slate-400"}`}>{sub}</p>}

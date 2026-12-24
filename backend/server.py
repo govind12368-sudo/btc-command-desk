@@ -987,6 +987,16 @@ async def health():
     return {"ok": True, "time": iso(now_utc()), "bot": straddle.alive()}
 
 
+@api.get("/public/btc")
+async def public_btc():
+    """The sign-in page's BTC price: public market data only, no sign-in needed. See pubprice.py for what it must never hold."""
+    import pubprice
+    out = await pubprice.view()
+    if out is None:
+        raise HTTPException(503, "No price yet")
+    return out
+
+
 @api.get("/admin/server")
 async def admin_server(u=Depends(admin_user)):
     """Server capacity and how the site uses it (admin only): CPU, memory, disk, load, backend, MongoDB, 7-day history."""

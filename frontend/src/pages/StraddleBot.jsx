@@ -414,7 +414,7 @@ function BotSwitch({ bot, setBot, bots }) {
   );
 }
 
-const WHY = [[/depth/i, "Too few buyers near the price", "#f0a000"], [/spread/i, "Price gap too wide", "#38bdf8"], [/stale|clock|drift/i, "Late price or clock", "#8b5cf6"], [/put.*(under|below)|below \$/i, "Put too cheap", "#7b8490"], [/one leg/i, "Only one side filled", "#ff5f6d"], [/slip/i, "Price moved too far", "#f472b6"]];
+const WHY = [[/depth/i, "Too few buyers near the price", "#f0a000"], [/spread/i, "Price gap too wide", "#38bdf8"], [/stale|clock|drift/i, "Late price or clock", "#8b5cf6"], [/put.*(under|below)|below \$/i, "Put too cheap", "#7b8490"], [/one leg/i, "Only one side filled", "#ff5f6d"], [/slip/i, "Price moved too far", "#f3e0b5"]];
 const whyOf = (t) => WHY.find(([re]) => re.test(t || "")) || [null, "Other reason", "#7b8490"];
 /** Every day of the bot as one square (traded or skipped, and why), and the time to the next entry. */
 function DayStrip({ bot, d }) {

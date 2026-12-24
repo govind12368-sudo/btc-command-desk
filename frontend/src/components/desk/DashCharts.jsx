@@ -15,7 +15,7 @@ const DashPrice = lazy(loadPage(() => import("@/components/desk/DashPrice")));
 
 // One colour per strategy, the same in every chart (checked for colour blindness, every pair). Money is always green or red with its sign.
 export const S = {
-  solo: { name: ONE, short: "Plan", color: "#f472b6", to: "/solo-plan" }, picks: { name: "Option Picks", short: "Picks", color: "#38bdf8", to: "/option-picks" },
+  solo: { name: ONE, short: "Plan", color: "#f3e0b5", to: "/solo-plan" }, picks: { name: "Option Picks", short: "Picks", color: "#38bdf8", to: "/option-picks" },
   fly: { name: "Saturday Fly", short: "Fly", color: "#8b5cf6", to: "/saturday-sl2x" }, elite: { name: "Elite 4 Edge", short: "Elite", color: "#f7b21f", to: "/elite-4-edge" },
   flush: { name: "Flush Short", short: "Flush", color: "#c2703d", to: "/flush-short" },
 };
