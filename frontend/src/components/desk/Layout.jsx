@@ -3,7 +3,7 @@ import { RETIRED, isRetired } from "@/lib/retired";
 import { ONE } from "@/lib/names";
 import { NavLink, Outlet, useLocation, Link, Navigate } from "react-router-dom";
 import { Workflow, BadgeCheck,
-  LayoutDashboard, Activity, Zap, TrendingUp, Columns3, Radar, Telescope, Newspaper, BookOpen, ShieldCheck, Settings, Stethoscope, Lightbulb, Menu, X,
+  LayoutDashboard, Activity, Zap, TrendingUp, Columns3, Repeat, Telescope, Newspaper, BookOpen, ShieldCheck, Settings, Stethoscope, Lightbulb, Menu, X,
   RefreshCw, LogOut, WifiOff, UserCircle, Users, ChevronDown, FlaskConical, Bot, TrendingDown, Layers, Gem, Server, Target, HeartPulse,
   PanelLeftClose, PanelLeftOpen, Timer, SlidersHorizontal, Eye, EyeOff, Lock, Globe, PieChart, Microscope, CalendarDays, ClipboardList, Calculator, Compass, MoonStar, Armchair } from "lucide-react";
 import { SiteFooter } from "@/components/brand/Branding";
@@ -32,14 +32,17 @@ const USER_LABEL = { "/saturday-sl2x": "Saturday Pick" };
 const navLabel = (to, label, isAdmin) => (isAdmin ? label : USER_LABEL[to] || label);
 
 const NAV_GROUPS_ALL = [
-  ["Market", [["/", "BTC Dashboard", LayoutDashboard], ["/strategy-board", "Strategy Board", Timer], ["/market", "Live Market", Activity], ["/scanner", "BTC Scanner", Radar], ["/intel", "Market Intelligence", Telescope], ["/news", "News & Events", Newspaper]]],
+  ["Market", [["/", "BTC Dashboard", LayoutDashboard], ["/strategy-board", "Strategy Board", Timer], ["/market", "Live Market", Activity], ["/intel", "Market Intelligence", Telescope], ["/news", "News & Events", Newspaper]]],
   ["Signals", [["/scalping", "Scalping Signal", Zap], ["/swing", "Swing Signal", TrendingUp], ["/pillars", "Five Pillars", Columns3], ["/validation", "Trade Validation", ShieldCheck]]],
   ["Strategies", [["/research", "Research & Edge", Microscope], ["/plan-a", "Plan A – Live", FlaskConical], ["/flush-short", "Flush Short", TrendingDown], ["/candle-runs", "Candle Runs", Layers],
-    ["/elite-4-edge", "Elite 4 Edge", Gem], ["/option-picks", "Option Picks", Target], ["/saturday-sl2x", "Saturday Fly", CalendarDays], ["/market-plan", "Market Plan", Compass], ["/night-range", "Night Strangle", MoonStar], ["/solo-plan", ONE, Armchair], ["/combined", "3 Strategies Together", Layers], ["/real-account", "Real Account Tested", BadgeCheck], ["/straddle-bot", "Straddle Bot", Bot], ["/strategy-results", "Backtest Results", ClipboardList], ["/lot-calculator", "Lot Calculator", Calculator], ["/observer", "Strategy Observer", Telescope]]],
-  ["Trading", [["/fund-manager", "Fund Manager", PieChart], ["/option-bot", "Option Bot", Workflow], ["/auto-trade", "Auto-Trade", Bot], ["/journal", "Trade Journal", BookOpen], ["/regime", "Regime Journal", BookOpen]]],
+    ["/elite-4-edge", "Elite 4 Edge", Gem], ["/option-picks", "Option Picks", Target], ["/saturday-sl2x", "Saturday Fly", CalendarDays], ["/market-plan", "Market Plan", Compass], ["/night-range", "Night Strangle", MoonStar], ["/solo-plan", ONE, Armchair], ["/combined", "3 Strategies Together", Layers], ["/real-account", "Real Account Tested", BadgeCheck], ["/strategy-results", "Backtest Results", ClipboardList], ["/lot-calculator", "Lot Calculator", Calculator], ["/observer", "Strategy Observer", Telescope]]],
+  ["Trading", [["/fund-manager", "Fund Manager", PieChart], ["/auto-trade", "Auto-Trade", Bot], ["/straddle-bot", "Straddle Bot", Repeat], ["/option-bot", "Option Bot", Workflow], ["/journal", "Trade Journal", BookOpen], ["/regime", "Regime Journal", BookOpen]]],
   ["System", [["/data-health", "Data Health", HeartPulse], ["/server", "Server", Server], ["/settings", "Settings", Settings], ["/audit", "System Audit", Stethoscope],
     ["/upgrades", "Upgrade Requests", Lightbulb], ["/account", "Account Settings", UserCircle], ["/users", "User Management", Users]]],
 ];
+// The order bots sit under Auto-Trade: indented in the menu, and as tabs on top of the three pages (owner, 24 Dec 2026).
+const BOT_PAGES = ["/auto-trade", "/straddle-bot", "/option-bot"];
+const UNDER = new Set(BOT_PAGES.slice(1));
 export { RETIRED, isRetired };
 export const NAV_GROUPS = NAV_GROUPS_ALL.map(([name, items]) => [name, items.filter(([to]) => !RETIRED.has(to))]).filter(([, items]) => items.length);
 export const NAV = NAV_GROUPS.flatMap(([, items]) => items);
@@ -67,7 +70,7 @@ function NavList({ onNav, rail }) {
           {!rail && <div className="px-2 pb-1 pt-1.5 font-mono text-[10px] tracking-wide text-slate-500">{name}</div>}
           {items.map(([to, name, Icon]) => { const label = navLabel(to, name, isAdmin); return (
             <NavLink key={to} to={to} end={to === "/"} onClick={onNav} title={rail ? label : undefined} data-testid={`nav-${label.toLowerCase().replace(/[^a-z]+/g, "-")}`}
-              className={({ isActive }) => `group relative flex items-center gap-2.5 rounded-sm ${rail ? "justify-center px-0 py-2" : "px-2 py-[5px]"} text-[13px] transition-colors ${isActive
+              className={({ isActive }) => `group relative flex items-center gap-2.5 rounded-sm ${rail ? "justify-center px-0 py-2" : UNDER.has(to) ? "ml-[15px] border-l border-line py-[5px] pl-3 pr-2" : "px-2 py-[5px]"} text-[13px] transition-colors ${isActive
                 ? "bg-amber-500/[0.09] text-amber-300 before:absolute before:inset-y-1 before:left-0 before:w-[2px] before:bg-amber-400"
                 : "text-slate-400 hover:bg-raised hover:text-slate-100"}`}>
               <Icon size={15} className="shrink-0" />
@@ -77,6 +80,19 @@ function NavList({ onNav, rail }) {
           ); })}
         </div>
       ))}
+    </nav>
+  );
+}
+
+/** Auto-Trade, Straddle Bot, Option Bot: one place, three tabs. */
+function BotTabs({ path }) {
+  if (!BOT_PAGES.includes(path)) return null;
+  return (
+    <nav aria-label="Trading bots" data-testid="bot-tabs" className="mb-4 flex gap-1 overflow-x-auto border-b border-line">
+      {BOT_PAGES.map((to) => {
+        const [, label, Icon] = NAV.find(([p]) => p === to), on = to === path;
+        return <Link key={to} to={to} aria-current={on ? "page" : undefined} className={`-mb-px flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2 text-[13px] font-semibold transition-colors ${on ? "border-amber-400 text-amber-300" : "border-transparent text-slate-400 hover:text-slate-100"}`}><Icon size={14} /> {label}</Link>;
+      })}
     </nav>
   );
 }
@@ -316,7 +332,7 @@ export default function Layout() {
             <WifiOff size={14} /> {online ? "Server unreachable." : "You are offline."} Values on screen are the last received and are NOT live. Do not trade from them.
           </div>
         )}
-        <div key={loc.pathname} className="page-enter mx-auto max-w-[1720px] p-3 sm:p-4"><SecurityBanner />{hiddenForUsers ? <Navigate to="/" replace /> : <PageError detail={isAdmin}><Suspense fallback={<div className="grid min-h-[40vh] place-items-center font-mono text-[12px] text-slate-500">Loading…</div>}><Outlet /></Suspense></PageError>}</div>
+        <div key={loc.pathname} className="page-enter mx-auto max-w-[1720px] p-3 sm:p-4"><SecurityBanner />{isAdmin && <BotTabs path={loc.pathname} />}{hiddenForUsers ? <Navigate to="/" replace /> : <PageError detail={isAdmin}><Suspense fallback={<div className="grid min-h-[40vh] place-items-center font-mono text-[12px] text-slate-500">Loading…</div>}><Outlet /></Suspense></PageError>}</div>
         <SiteFooter />
       </main>
       <BottomBar groups={groups} onMenu={() => setOpen(true)} />

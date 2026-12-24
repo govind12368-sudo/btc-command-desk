@@ -175,3 +175,11 @@ def test_site_name_is_the_new_one_and_old_server_settings_do_not_bring_the_old_n
     assert name("  ")[0] == "My BTC Partner"
     assert name("Some Other Desk")[0] == "Some Other Desk"      # an owner's own choice still wins
     sys.modules.pop("core", None)
+
+
+def test_the_scanner_page_is_gone_and_its_readings_are_still_recorded():
+    """Owner, 24 Dec 2026: the page's calls were right about half the time on 8 years of history."""
+    import os
+    import ui_prefs
+    src = open(os.path.join(os.path.dirname(os.path.dirname(__file__)), "server.py")).read()
+    assert "/scanner" not in ui_prefs.PAGES and '"/scanner"' not in src and "scanner.loop(" in src

@@ -139,7 +139,7 @@ def cards(st, scan, I, events):
     """One short card per module, in plain words, each with a link to its page."""
     st, scan, out = st or {}, scan or {}, []
     intr, sw, day = scan.get("intraday") or {}, scan.get("swing") or {}, scan.get("day_type") or {}
-    out.append({"key": "scanner", "title": "BTC Scanner", "to": "/scanner", "ok": bool(intr.get("factors")),
+    out.append({"key": "scanner", "title": "BTC Scanner", "to": "/", "ok": bool(intr.get("factors")),
                 "headline": f"Today {intr.get('decision', '—')} · Swing {sw.get('decision', '—')}", "tone": label(r_scanner(scan, "intraday")[0]),
                 "lines": [{"k": "Day type", "v": day.get("label") or "—"},
                           {"k": "Today view", "v": f"{intr.get('for_buy', 0)} for buy, {intr.get('for_sell', 0)} for sell, {intr.get('neutral', 0)} neutral"},
@@ -217,7 +217,7 @@ def summary(st, scan, I, events, books=None, rows=None, auto=None, snaps=None, s
     plans = [plan_link(st.get("scalp"), reads["intraday"], "Scalping plan", "/scalping"), plan_link(st.get("swing"), reads["swing"], "Swing plan", "/swing")]
     day = (scan or {}).get("day_type") or {}
     if day.get("label") and (scan or {}).get("playbook"):
-        plans[0]["playbook"] = {"day_type": day["label"], "text": scan["playbook"], "to": "/scanner"}
+        plans[0]["playbook"] = {"day_type": day["label"], "text": scan["playbook"], "to": "/"}
     return {"updated": iso(now_utc()), "price": st.get("price"), "decision": (st.get("decision") or {}).get("decision"), "reads": reads, "weights": WEIGHTS,
             "plans": plans, "books": paper_books(books, rows, snaps), "auto": auto, "support_now": support_now,
             "cards": cs, "event_risk": next((c["event_risk"] for c in cs if c.get("event_risk")), None), "note": NOTE}

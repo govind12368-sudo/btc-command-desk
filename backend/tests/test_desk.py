@@ -69,7 +69,7 @@ def test_summary_links_plans_without_changing_them(desk):
     scalp, swing = s["plans"]
     assert scalp["fit"] == "NO_SIGNAL" and "SHORT signal would have the wider picture behind it" in scalp["text"] and scalp["to"] == "/scalping"
     assert swing["fit"] == "AGAINST" and swing["status"] == "BUY" and swing["direction"] == "LONG" and swing["levels"]["entry"] == 64000 and "signal and its checks are unchanged" in swing["text"]
-    assert scalp["playbook"] == {"day_type": "Trend down", "text": "Trend down: follow SHORT signals.", "to": "/scanner"} and "playbook" not in swing
+    assert scalp["playbook"] == {"day_type": "Trend down", "text": "Trend down: follow SHORT signals.", "to": "/"} and "playbook" not in swing
     assert "this SHORT plan" in desk.plan_link({"direction": "SHORT", "status": "PLAN ONLY"}, {"score": -60, "label": "BEARISH"}, "x", "/x")["text"]
     read = {"score": 40, "label": "LEAN BULLISH"}
     assert desk.plan_link({"direction": "LONG"}, read, "x", "/x")["fit"] == "AGREES" and desk.plan_link({"direction": "SHORT"}, read, "x", "/x")["fit"] == "AGAINST"

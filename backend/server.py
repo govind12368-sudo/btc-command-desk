@@ -1797,11 +1797,6 @@ async def strategy_audit(u=Depends(admin_user)):
     return plan_a.audit()
 
 
-@api.get("/scanner")
-async def scanner_get(u=Depends(viewer.page("/scanner"))):
-    return await scanner.public(engine.STATE)
-
-
 @api.get("/plan-a/feed.csv")
 async def plan_a_feed(token: str = Query(..., max_length=80)):
     """Read-only CSV for Google Sheets IMPORTDATA. Protected by a secret link token (no login)."""

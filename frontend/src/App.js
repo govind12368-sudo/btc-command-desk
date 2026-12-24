@@ -17,7 +17,6 @@ const StrategyBoardPage = lazy(loadPage(() => import("@/pages/StrategyBoardPage"
 const Market = lazy(loadPage(() => import("@/pages/Market")));
 const StrategyPage = lazy(loadPage(() => import("@/pages/StrategyPage")));
 const Pillars = lazy(loadPage(() => import("@/pages/Pillars")));
-const Scanner = lazy(loadPage(() => import("@/pages/Scanner")));
 const Intel = lazy(loadPage(() => import("@/pages/Intel")));
 const News = lazy(loadPage(() => import("@/pages/News")));
 const Journal = lazy(loadPage(() => import("@/pages/Journal")));
@@ -85,9 +84,7 @@ function Gate() {
         <Route path="/scalping" element={<StrategyPage strat="scalp" key="scalp" />} />
         <Route path="/swing" element={<StrategyPage strat="swing" key="swing" />} />
         <Route path="/pillars" element={<Pillars />} />
-        <Route path="/scanner" element={<Scanner />} />
         <Route path="/intel" element={<Intel />} />
-        <Route path="/planner" element={<Navigate to="/scanner" replace />} />
         <Route path="/news" element={<News />} />
         <Route path="/journal" element={<Journal />} />
         <Route path="/plan-a" element={<PlanA />} />

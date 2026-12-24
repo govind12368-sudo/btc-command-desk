@@ -22,7 +22,7 @@ ENGINES = [  # module, label, cycle in seconds, key holding the last run
     ("optbot", "Option Bot (One Trade Plan and Saturday Fly orders)", 30, "computed_at"),
     # "Strategy Observer" left this list on 23 Dec 2026: its loop has not run since 14 Dec (page retired), so it showed WAITING for ever and the page
     # could never read "all healthy". The Market Plan and Night Strangle bots are stopped (retired 23 Dec) and are not listed either.
-    ("daytype", "12-hour price levels (BTC Scanner)", 60, "updated"),
+    ("daytype", "12-hour price levels", 60, "updated"),
     ("fundmgr", "Fund Manager (paper fund, signal checks)", 60, "computed_at"),
 ]
 
