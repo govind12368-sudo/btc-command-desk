@@ -43,8 +43,8 @@ def test_user_and_global_lists_are_separate_and_reversible(prefs):
         assert c["hidden_user"] == [] and c["hidden_global"] == [] and c["locked"] == ["/"]
         c = await prefs.set_user(user, ["/news", "/"])
         assert c["hidden_user"] == ["/news"] and c["hidden_global"] == []
-        c = await prefs.set_global(user, ["/delta-top3", "/bogus"])
-        assert c["hidden_global"] == ["/delta-top3"] and c["global_by"] == "a@example.test" and c["hidden_user"] == ["/news"]
+        c = await prefs.set_global(user, ["/flush-short", "/bogus"])
+        assert c["hidden_global"] == ["/flush-short"] and c["global_by"] == "a@example.test" and c["hidden_user"] == ["/news"]
         c = await prefs.set_user(user, [])
         c = await prefs.set_global(user, [])
         assert c["hidden_user"] == [] and c["hidden_global"] == []
@@ -59,8 +59,8 @@ def test_retired_pages_stay_hidden_for_users(prefs):
         await db.users.insert_one({"_id": uid, "email": "a@example.test", "role": "admin"})
         user = {"id": str(uid), "email": "a@example.test", "role": "admin"}
         assert set(prefs.RETIRED) <= set(await prefs.global_hidden())
-        await prefs.set_global(user, ["/delta-top3"])
-        assert set(await prefs.global_hidden()) == set(prefs.RETIRED) | {"/delta-top3"}
+        await prefs.set_global(user, ["/flush-short"])
+        assert set(await prefs.global_hidden()) == set(prefs.RETIRED) | {"/flush-short"}
         assert "/option-picks" not in await prefs.global_hidden() and "/auto-trade" not in prefs.RETIRED
     assert set(prefs.RETIRED) <= set(prefs.PAGES)
     run(go())

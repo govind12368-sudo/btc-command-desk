@@ -54,7 +54,10 @@ def test_users_get_the_market_type_only(dl, monkeypatch):
     monkeypatch.setattr(dl.home, "summary", summary)
     monkeypatch.setattr(dl.solo, "decision", decision)
     monkeypatch.setattr(dl.datahealth, "feeds", lambda admin: [{"name": "Delta", "status": "OK"}])
-    monkeypatch.setattr(dl.datahealth, "engines", lambda: [{"name": "Option Picks", "status": "OK"}])
+    monkeypatch.setattr(dl.datahealth, "engines", lambda hidden=frozenset(): [{"name": "Option Picks", "status": "OK"}])
+    async def nothing():
+        return frozenset()
+    monkeypatch.setattr(dl.showing, "hidden", nothing)
     u = run(dl.line(False))
     assert set(u) == {"market", "paper_only", "server_ts"} and u["market"] == {"type": "Down", "chg30": -0.231}          # no entry times, no open trades, no system names
     a = run(dl.line(True))

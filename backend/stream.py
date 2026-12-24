@@ -21,7 +21,7 @@ CLIENTS = {}                 # websocket -> {"user": email, "role": role, "q": Q
 STATS = {"started": None, "pulses": 0, "last_pulse": None, "peak_clients": 0}
 _last = {"price": None, "v": None, "t": 0.0}
 _markers = {"v": {}, "at": 0.0}
-TOPICS = ("state", "runs", "trio", "elite", "optpicks", "flush", "plan_a", "regime", "observer", "autotrade", "signals", "news", "intel")
+TOPICS = ("state", "runs", "elite", "optpicks", "flush", "plan_a", "regime", "observer", "autotrade", "signals", "news", "intel")
 
 
 def _ca(mod):
@@ -52,7 +52,7 @@ async def markers():
                   (S.get("readiness") or {}).get("status") if isinstance(S.get("readiness"), dict) else None]
     v = {
         "state": hash((srcs, WS.get("status"), json.dumps(core_state, sort_keys=True, default=str))),
-        "runs": _ca("runs"), "trio": _ca("trio"), "flush": _ca("flush"), "plan_a": _ca("plan_a"), "regime": _ca("regime"), "observer": _ca("observer"), "fund": _ca("fundmgr"),
+        "runs": _ca("runs"), "flush": _ca("flush"), "plan_a": _ca("plan_a"), "regime": _ca("regime"), "observer": _ca("observer"), "fund": _ca("fundmgr"),
         "elite": f"{_ca('elite')}|{await _db_latest('elite_events')}",
         "optpicks": f"{_ca('optpicks')}|{await _db_latest('opt_live', 'created')}",
         "autotrade": await _db_latest("autotrade_events"),

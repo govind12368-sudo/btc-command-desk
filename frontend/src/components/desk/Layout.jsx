@@ -4,7 +4,7 @@ import { ONE } from "@/lib/names";
 import { NavLink, Outlet, useLocation, Link, Navigate } from "react-router-dom";
 import { Workflow, BadgeCheck,
   LayoutDashboard, Activity, Zap, TrendingUp, Columns3, Radar, Telescope, Newspaper, BookOpen, ShieldCheck, Settings, Stethoscope, Lightbulb, Menu, X,
-  RefreshCw, LogOut, WifiOff, UserCircle, Users, ChevronDown, FlaskConical, Bot, TrendingDown, Layers, Trophy, Gem, Server, Target, HeartPulse,
+  RefreshCw, LogOut, WifiOff, UserCircle, Users, ChevronDown, FlaskConical, Bot, TrendingDown, Layers, Gem, Server, Target, HeartPulse,
   PanelLeftClose, PanelLeftOpen, Timer, SlidersHorizontal, Eye, EyeOff, Lock, Globe, PieChart, Microscope, CalendarDays, ClipboardList, Calculator, Compass, MoonStar, Armchair } from "lucide-react";
 import { SiteFooter } from "@/components/brand/Branding";
 import Logo from "@/components/brand/Logo";
@@ -34,7 +34,7 @@ const navLabel = (to, label, isAdmin) => (isAdmin ? label : USER_LABEL[to] || la
 const NAV_GROUPS_ALL = [
   ["Market", [["/", "BTC Dashboard", LayoutDashboard], ["/strategy-board", "Strategy Board", Timer], ["/market", "Live Market", Activity], ["/scanner", "BTC Scanner", Radar], ["/intel", "Market Intelligence", Telescope], ["/news", "News & Events", Newspaper]]],
   ["Signals", [["/scalping", "Scalping Signal", Zap], ["/swing", "Swing Signal", TrendingUp], ["/pillars", "Five Pillars", Columns3], ["/validation", "Trade Validation", ShieldCheck]]],
-  ["Strategies", [["/research", "Research & Edge", Microscope], ["/plan-a", "Plan A – Live", FlaskConical], ["/flush-short", "Flush Short", TrendingDown], ["/candle-runs", "Candle Runs", Layers], ["/delta-top3", "Delta Top 3", Trophy],
+  ["Strategies", [["/research", "Research & Edge", Microscope], ["/plan-a", "Plan A – Live", FlaskConical], ["/flush-short", "Flush Short", TrendingDown], ["/candle-runs", "Candle Runs", Layers],
     ["/elite-4-edge", "Elite 4 Edge", Gem], ["/option-picks", "Option Picks", Target], ["/saturday-sl2x", "Saturday Fly", CalendarDays], ["/market-plan", "Market Plan", Compass], ["/night-range", "Night Strangle", MoonStar], ["/solo-plan", ONE, Armchair], ["/combined", "3 Strategies Together", Layers], ["/real-account", "Real Account Tested", BadgeCheck], ["/straddle-bot", "Straddle Bot", Bot], ["/strategy-results", "Backtest Results", ClipboardList], ["/lot-calculator", "Lot Calculator", Calculator], ["/observer", "Strategy Observer", Telescope]]],
   ["Trading", [["/fund-manager", "Fund Manager", PieChart], ["/option-bot", "Option Bot", Workflow], ["/auto-trade", "Auto-Trade", Bot], ["/journal", "Trade Journal", BookOpen], ["/regime", "Regime Journal", BookOpen]]],
   ["System", [["/data-health", "Data Health", HeartPulse], ["/server", "Server", Server], ["/settings", "Settings", Settings], ["/audit", "System Audit", Stethoscope],

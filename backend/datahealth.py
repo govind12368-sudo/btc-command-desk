@@ -15,7 +15,6 @@ ENGINES = [  # module, label, cycle in seconds, key holding the last run
     ("regime", "Regime journal", 120, "computed_at"),
     ("flush", "Flush Short", 120, "computed_at"),
     ("runs", "Candle Runs", 120, "computed_at"),
-    ("trio", "Delta Top 3", 120, "computed_at"),
     ("elite", "Elite 4 Edge", 120, "computed_at"),
     ("optpicks", "Option Picks", 900, "computed_at"),
     ("satpaper", "Saturday Fly (paper bot)", 60, "computed_at"),
@@ -67,7 +66,8 @@ def feeds(is_admin):
     return out
 
 
-def engines():
+def engines(hidden=frozenset()):
+    """hidden: strategies that work in the background (showing.py). They are listed only when something is wrong with them."""
     out = []
     for mod, label, every, key in ENGINES:
         try:
@@ -88,7 +88,7 @@ def engines():
                         "status": "WAITING" if age is None else "OK" if age < 120 else "STALE"})       # the same two-minute rule as /api/health (straddle.alive)
     except Exception:
         pass
-    return out
+    return [x for x in out if x["key"] not in hidden or x["status"] not in ("OK", "WAITING")]
 
 
 async def database():
@@ -122,7 +122,8 @@ def server():
 
 async def report(is_admin=True):
     import stream
-    f, e = feeds(is_admin), engines()
+    import showing
+    f, e = feeds(is_admin), engines(await showing.hidden())
     bad = [x["name"] for x in f + e if x["status"] in ("ERROR", "STALE")]
     late = [x["name"] for x in f + e if x["status"] in ("LATE", "ACCESS NEEDED")]
     return {"at": now_utc().isoformat(), "feeds": f, "engines": e, "database": await database(), "stream": stream.public_stats(), "server": server(),

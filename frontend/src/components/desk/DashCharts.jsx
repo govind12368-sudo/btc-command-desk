@@ -222,7 +222,7 @@ export function TradePanel({ viz, btc, now }) {
 export function Timeline({ t, now }) {
   const [hot, setHot] = useState(null);
   const pos = (v) => ((v - t.from) / (t.to - t.from)) * 100;
-  const lanes = ["solo", "picks", "fly", "elite", ...(t.blocks.some((b) => b.s === "flush") ? ["flush"] : [])];
+  const lanes = ["solo", "picks", "fly", ...["elite", "flush"].filter((k) => t.blocks.some((b) => b.s === k))];
   const ticks = [];
   for (let k = Math.ceil((t.from + 19800) / 10800) * 10800 - 19800; k < t.to; k += 10800) ticks.push(k);
   const WORD = { done: "closed", open: "open now", next: "expected" };

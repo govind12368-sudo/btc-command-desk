@@ -31,7 +31,6 @@ import plan_a
 import regime
 import flush
 import runs
-import trio
 import elite
 import sysmon
 import optpicks
@@ -1345,13 +1344,6 @@ async def candle_runs_get(u=Depends(viewer.page("/candle-runs"))):
     return {**(st["data"] or {"name": runs.NAME, "paper_only": True}), "error": st["error"], "computed_at": st["computed_at"]}
 
 
-@api.get("/delta-top3")
-async def delta_top3_get(u=Depends(viewer.page("/delta-top3"))):
-    """Delta Top 3: 3 paper strategies from the owner's Top20 sheet (paper only, no alerts, no orders, not used by Auto-Trade)."""
-    st = trio.STATE
-    return {**(st["data"] or {"name": trio.NAME, "paper_only": True}), "error": st["error"], "computed_at": st["computed_at"]}
-
-
 # ---------------- Menu pages: hide / show (per user, and for everyone by an admin) ----------------
 class HiddenPagesIn(BaseModel):
     pages: list[str] = Field(default_factory=list, max_length=60)
@@ -2112,7 +2104,7 @@ async def startup():
     except Exception:
         logging.getLogger("alerts").exception("could not load alert channel settings")
     for coro in (workbook_archive.ensure_loaded(), recovery.scheduler_loop(), engine.compute_loop(), engine.slow_loop(), recovery.recovery_loop(), delta_loop(),
-                 daily_summary.scheduler_loop(), maintenance_loop(), plan_a.loop(), regime.loop(), flush.loop(), runs.loop(), trio.loop(), elite.loop(), sysmon.loop(), optpicks.loop(), satpaper.loop(), mtplan.loop(), nightrange.loop(), solo.loop(), optbot.loop(), stream.pulse_loop(), broker_keys.loop(), fundmgr.loop(), straddle.watchdog(), autotrade.loop(), daytype.loop(), scanner.loop(lambda: engine.STATE)):
+                 daily_summary.scheduler_loop(), maintenance_loop(), plan_a.loop(), regime.loop(), flush.loop(), runs.loop(), elite.loop(), sysmon.loop(), optpicks.loop(), satpaper.loop(), mtplan.loop(), nightrange.loop(), solo.loop(), optbot.loop(), stream.pulse_loop(), broker_keys.loop(), fundmgr.loop(), straddle.watchdog(), autotrade.loop(), daytype.loop(), scanner.loop(lambda: engine.STATE)):
         # regime.loop() stays: it writes the per-signal features (regime_feat) that Flush Short v3 needs for every new scalp signal.
         # observer.loop() no longer runs (owner, 14 Dec 2026): its page is retired; the route computes on demand.
         # intel.start() no longer runs (owner, 14 Dec 2026, server load): Market Intelligence is retired; ~19 workers and 2 websockets off.

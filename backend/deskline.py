@@ -13,6 +13,7 @@ from datetime import datetime
 import board
 import datahealth
 import home
+import showing
 import solo
 from mtplan import IST
 
@@ -59,7 +60,7 @@ async def line(admin, hidden=frozenset()):
         except Exception as e:                                   # the plan's decision needs the market type; without it the line still shows the rest
             log.warning("deskline: one trade plan: %s", e)
         try:
-            hl = health(datahealth.feeds(True), datahealth.engines())
+            hl = health(datahealth.feeds(True), datahealth.engines(await showing.hidden()))
         except Exception as e:
             log.warning("deskline: health: %s", e)
             hl = None

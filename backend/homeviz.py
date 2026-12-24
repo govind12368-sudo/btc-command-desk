@@ -178,10 +178,12 @@ def blocks(now_ts, trades, open_, coming, back=12, ahead=24):
 async def _build():
     import board
     import solo
+    import showing
+    away = await showing.hidden()
     b = await board.board()
     now_ts, btc = time.time(), (b.get("market") or {}).get("btc")
-    trades = await _trades()
-    open_ = await _open(b.get("running") or [], btc)
+    trades = [t for t in await _trades() if t["s"] not in away]
+    open_ = [o for o in await _open(b.get("running") or [], btc) if o["s"] not in away]
     key = {solo.SOLO: "solo", board.PICKS: "picks", board.FLY: "fly"}
     runs = [{**{k: x.get(k) for k in ("name", "to", "ts", "end_ts", "time", "day", "trade")}, "s": key.get(x["name"])} for x in b.get("coming") or [] if x["state"] == "run"]
     try:

@@ -94,8 +94,14 @@ def test_the_whole_answer_from_the_stored_paper_trades(hv, monkeypatch):
             return {"market": {"btc": 47000.0}, "running": [], "coming": [{"name": "Option Picks", "to": "/option-picks", "ts": t + 600, "end_ts": t + 1800, "time": "17:10", "day": "today", "state": "run"},
                                                                          {"name": "One Trade Plan", "to": "/solo-plan", "ts": t + 900, "end_ts": t + 9000, "state": "no"}]}
         monkeypatch.setattr(board, "board", fake)
+        import showing
+        monkeypatch.setattr(showing, "db", db); showing.forget()
         v = await hv.view()
-        assert {(x["s"], x["net"]) for x in v["trades"]} == {("solo", 31.24), ("fly", -59.51), ("elite", -20.0)}      # an open trade has no result yet; a testnet trade is not paper
+        assert {(x["s"], x["net"]) for x in v["trades"]} == {("solo", 31.24), ("fly", -59.51)}                        # Elite 4 Edge works in the background: not shown
+        await db.elite_trades.insert_one({"_id": "e0", "status": "CLOSED", "mode": "PAPER", "wb": "Row 9", "side": "LONG", "entry_t": t - 700, "exit_t": t - 600, "net": 1020.0})
+        showing.forget(); hv._CACHE.update(at=0.0, v=None)                                                                  # +$1,000 after fees: it is back
+        v = await hv.view()
+        assert {(x["s"], x["net"]) for x in v["trades"]} == {("solo", 31.24), ("fly", -59.51), ("elite", -20.0), ("elite", 1020.0)}      # an open trade has no result yet; a testnet trade is not paper
         assert [x["out"] for x in v["trades"]] == sorted(x["out"] for x in v["trades"])
         assert [x["s"] for x in v["coming"]] == ["picks"] and v["open"] == [] and v["paper_only"] is True            # a check that will not trade is not "coming"
         assert set(v["capital"]) == set(hv.KEYS) and all(c > 0 for c in v["capital"].values())

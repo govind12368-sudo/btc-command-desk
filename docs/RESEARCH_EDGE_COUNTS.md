@@ -2,7 +2,7 @@
 
 The page (backend/research.py) lists only searches that led to a strategy kept on the site (owner, 28 Nov 2026).
 A "version" is one rule set with one entry time, one exit and one direction, backtested on real exchange data.
-Updated 23 Dec 2026. Earlier rows (indicator workbook 31,116; Delta top-20 list 20; options workbook 2,540; scalp-signal rules
+Updated 23 Dec 2026. Earlier rows (indicator workbook 31,116; Delta top-20 list 20 (its row left the page on 24 Dec 2026 with Delta Top 3); options workbook 2,540; scalp-signal rules
 10,656) are unchanged: their sources are the strategy lab's REPORT.md, SCREENER.md, EXPLORE.md and the owner's workbooks.
 
 ## Weekend option selling → Saturday Fly: 179 versions

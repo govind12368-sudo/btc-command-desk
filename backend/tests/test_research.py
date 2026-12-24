@@ -2,7 +2,18 @@
 import asyncio
 import json
 
+import pytest
+
 import research
+
+
+@pytest.fixture(autouse=True)
+def nothing_earned(monkeypatch):
+    import showing
+
+    async def away():
+        return frozenset(showing.PAGE)
+    monkeypatch.setattr(showing, "hidden", away)
 
 
 def test_overview_totals_add_up_and_show_no_rules(monkeypatch):
@@ -10,8 +21,8 @@ def test_overview_totals_add_up_and_show_no_rules(monkeypatch):
         return []
     monkeypatch.setattr(research, "kept", no_kept)
     out = asyncio.run(research.overview())
-    assert out["totals"]["tested"] == sum(f["tested"] for f in out["funnel"]) == 44332 + 179 + 19833      # docs/RESEARCH_EDGE_COUNTS.md
-    assert out["totals"]["kept"] == sum(f["kept"] for f in out["funnel"]) == 10 and out["totals"]["searches"] == 6
+    assert out["totals"]["tested"] == sum(f["tested"] for f in out["funnel"]) == 44312 + 179 + 19833      # docs/RESEARCH_EDGE_COUNTS.md
+    assert out["totals"]["kept"] == sum(f["kept"] for f in out["funnel"]) == 7 and out["totals"]["searches"] == 5
     assert out["totals"]["years"] >= 6.2 and out["totals"]["since"] == "2020-09-01" and all(d["years"] > 0 for d in out["data"])
     shown = {**{k: out[k] for k in ("data", "steps", "note")}, "funnel": [{k: v for k, v in f.items() if k != "page"} for f in out["funnel"]]}
     text = json.dumps(shown)          # every text of the page; not "page" (an address, never shown) nor "changes" (admins only, names a retired page)
@@ -67,13 +78,12 @@ def test_merge_counts_each_trade_once():
             R("Option Picks · compounded ★ Recommended", "s", "2024-01-01", "2026-11-26", 860, 568, 153000.0, 4000.0, "Paper trading", page="/option-picks", compound=True),
             R("Option Picks · fixed size", "s", "2024-01-01", "2026-11-26", 860, 568, 15000.0, 4000.0, "Paper trading", page="/option-picks", yearly={"2024": 3.0, "2025": 8.0, "2026": 3.0}),
             R("Straddle Bot", "s", "2024-07-01", "2026-11-25", 878, 562, 4362.0, 1000.0, "Paper trading", page="/straddle-bot"),
-            R("Candle Runs", "s", "2023-01-02", "2026-11-28", 492, 256, 25900.0, 10000.0, "Paper trading", page="/candle-runs", yearly={"2023": 6.0, "2024": 2.0}),
-            R("Delta Top 3", "s", "2024-01-30", "2026-11-28", 1050, 410, 31565.0, 10000.0, "Paper trading", page="/delta-top3", yearly={"2024": 16.0})]
+            R("Candle Runs", "s", "2023-01-02", "2026-11-28", 492, 256, 25900.0, 10000.0, "Paper trading", page="/candle-runs", yearly={"2023": 6.0, "2024": 2.0})]
     out, comb = research.merge(rows)
     counted = [r["strategy"] for r in out if r["counted"]]
-    assert counted == ["Option Picks · fixed size", "Candle Runs", "Delta Top 3"]
-    assert comb["trades"] == 860 + 492 + 1050 and comb["net"] == 15000.0 + 25900.0 + 31565.0 and comb["capital"] == 24000.0
-    assert comb["yearly"] == {"2023": 6.0, "2024": 21.0, "2025": 8.0, "2026": 3.0} and comb["ideas"] == 2
+    assert counted == ["Option Picks · fixed size", "Elite 4 Edge"]
+    assert comb["trades"] == 860 + 500 and comb["net"] == 15000.0 + 23000.0 and comb["capital"] == 9000.0
+    assert comb["yearly"] == {"2023": 1.0, "2024": 3.0, "2025": 8.0, "2026": 3.0} and comb["ideas"] == 2
     assert out[0]["strategy"] == "Option Picks · fixed size" and all(r["same_as"] for r in out if not r["counted"])
     _, none = research.merge([])
     assert none is None
@@ -143,7 +153,7 @@ def test_a_user_gets_no_row_of_a_page_he_cannot_open(monkeypatch):
     out = asyncio.run(research.overview({"/straddle-bot", "/real-account", "/solo-plan"}, admin=False))
     assert out["changes"] == [] and not any(f.get("page") == "/solo-plan" for f in out["funnel"])
     assert not any(r["strategy"] == "One Trade Plan" for r in out["kept"]) and any(r["strategy"] == "Saturday Fly" for r in out["kept"])
-    assert out["totals"]["tested"] == sum(f["tested"] for f in out["funnel"]) == 44332 + 179 and out["totals"]["kept"] == 9 and out["totals"]["searches"] == 5
+    assert out["totals"]["tested"] == sum(f["tested"] for f in out["funnel"]) == 44312 + 179 and out["totals"]["kept"] == 6 and out["totals"]["searches"] == 4
     assert "One Trade Plan" not in json.dumps({k: out[k] for k in ("data", "funnel", "kept", "combined", "changes", "steps", "note")})
     full = asyncio.run(research.overview())
     assert full["changes"] and any(f.get("page") == "/solo-plan" for f in full["funnel"]) and any(r["strategy"] == "One Trade Plan" for r in full["kept"])

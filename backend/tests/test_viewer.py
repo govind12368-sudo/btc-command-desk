@@ -108,7 +108,7 @@ def test_server_refuses_hidden_pages_to_users_and_sends_them_the_reduced_view(mo
     import viewer as live_viewer          # the copy the reloaded server uses
     role = {"r": "user"}
     server.app.dependency_overrides[current_user] = lambda: {"id": "u1", "email": "viewer@example.com", "role": role["r"]}
-    hidden = frozenset({"/candle-runs", "/delta-top3", "/plan-a", "/observer", "/fund-manager", "/journal", "/regime", "/validation"})
+    hidden = frozenset({"/candle-runs", "/plan-a", "/observer", "/fund-manager", "/journal", "/regime", "/validation"})
     monkeypatch.setitem(live_viewer._CACHE, "hidden", hidden)
     monkeypatch.setitem(live_viewer._CACHE, "at", time.time() + 3600)
     elite_full = {"name": "Elite 4 Edge", "A": None, "B": None, "strategies": [{"key": "pl1", "wb": "P&L #1", "priority": 1, "name": "4 candles in a row", "rule": "No filter"}],
@@ -130,7 +130,7 @@ def test_server_refuses_hidden_pages_to_users_and_sends_them_the_reduced_view(mo
     monkeypatch.setitem(server.flush.STATE, "data", {"name": "Flush Short", "rows": [], "settings": {"rsi_max": 30}})
     try:
         c = TestClient(server.app, raise_server_exceptions=False)
-        for url in ("/api/candle-runs", "/api/delta-top3", "/api/plan-a", "/api/observer", "/api/fund", "/api/regime-journal", "/api/switch-support"):
+        for url in ("/api/candle-runs", "/api/plan-a", "/api/observer", "/api/fund", "/api/regime-journal", "/api/switch-support"):
             assert c.get(url).status_code == 403, url
         r = c.get("/api/flush-short")                                       # a page the user can open
         assert r.status_code == 200 and r.json()["viewer"] is True and "settings" not in r.json() and r.json()["is_admin"] is False

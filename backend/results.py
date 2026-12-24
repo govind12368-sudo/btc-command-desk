@@ -141,8 +141,9 @@ async def straddle_rows():
 
 
 async def overview():
-    rows = []
-    for name, fn in (("flush", flush_rows), ("elite", elite_rows), ("option picks", optpicks_rows), ("saturday", saturday_rows)):
+    import showing
+    away, rows = await showing.hidden(), []
+    for name, fn in (("flush", flush_rows), ("elite", (lambda: []) if "elite" in away else elite_rows), ("option picks", optpicks_rows), ("saturday", saturday_rows)):
         try:
             rows += fn()
         except Exception as e:

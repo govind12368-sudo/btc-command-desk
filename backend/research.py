@@ -20,7 +20,7 @@ log = logging.getLogger("research")
 
 DATA = [
     {"what": "BTC price · Binance BTCUSDT perpetual, 5-minute candles", "from": "2023-01-01", "used": "Indicator strategies (owner's 3-year workbook)"},
-    {"what": "BTC price · Delta Exchange BTCUSD, 5-minute candles", "from": "2024-02-01", "used": "Re-checks on the exchange we trade: Elite 4 Edge, Candle Runs, Delta Top 3"},
+    {"what": "BTC price · Delta Exchange BTCUSD, 5-minute candles", "from": "2024-02-01", "used": "Re-checks of the futures strategies on the exchange we trade"},
     {"what": "BTC price · Delta Exchange BTCUSD, 1-minute candles", "from": "2023-12-29", "used": "The market type at each entry and the exact entry minute of the option trades"},
     {"what": "BTC daily options · Delta Exchange India (every expiry: strikes, 15-minute and 1-minute mark prices, real trades, settlement index, fee record)", "from": "2024-01-01",
      "used": "The option strategies and the options bots"},
@@ -38,9 +38,7 @@ DATA = [
 FUNNEL = [
     {"search": "Indicator strategies (owner's 3-year backtest workbook)", "data": "Binance BTCUSDT, 3 years", "tested": 31116,
      "passed": "Top 10 re-tested with our own code: 2 passed (also profitable on unseen 2023 data, and luck never did as well), 1 weaker one kept for its 60% win rate",
-     "kept": 3, "kept_as": "Candle Runs (P&L #1, P&L #5, Win #1); P&L #1 and #5 also in Elite 4 Edge"},
-    {"search": "Delta top-20 list (owner's Delta workbook)", "data": "Delta BTCUSD", "tested": 20,
-     "passed": "Top 3 by net profit re-tested on Delta candles with Delta fees", "kept": 3, "kept_as": "Delta Top 3; Row 9 and Row 18 also in Elite 4 Edge"},
+     "kept": 3, "kept_as": "On paper in the background. Shown when a paper record reaches +$1,000 or 60% wins"},
     {"search": "BTC option-selling strategies (owner's options workbook)", "data": "Delta options, Jan 2024 → Nov 2026", "tested": 2540,
      "passed": "5 picks rebuilt on Delta's own option prices: 1 confirmed, 2 profitable but sensitive to fills, 2 not confirmed. Dec 2026: 39 versions of "
                "the confirmed pick's entry time, stop and skip rule were tested again; the lower-risk one replaced it (about the same profit at real traded "
@@ -158,9 +156,11 @@ async def one_trade(cfg=None):
 async def kept():
     """The kept strategies' results, read from their own pages (same numbers as those pages)."""
     out, today = [], now_utc().date().isoformat()
+    import showing
+    away = await showing.hidden()                       # strategies that work in the background are not listed (showing.py)
     try:
         import elite
-        d = elite.STATE.get("data") or {}
+        d = {} if "elite" in away else elite.STATE.get("data") or {}
         a = d.get("A") or {}
         c = a.get("combined") or {}
         if c.get("trades"):
@@ -214,7 +214,9 @@ async def kept():
             out.append(r)
     except Exception as e:
         log.warning("research one trade plan: %s", e)
-    for mod, name, src, pg in (("runs", "Candle Runs", "Indicator workbook (31,116 backtests)", "/candle-runs"), ("trio", "Delta Top 3", "Delta top-20 workbook", "/delta-top3")):
+    for mod, name, src, pg in (("runs", "Candle Runs", "Indicator workbook (31,116 backtests)", "/candle-runs"),):
+        if mod in away:
+            continue
         try:
             m = __import__(mod)
             d = m.STATE.get("data") or {}
@@ -250,8 +252,7 @@ ROLES = {
     "Saturday Fly": ("fly", None),                 # Saturday's expiry: the one day Option Picks never trades
     "One Trade Plan": ("one", None),               # its own options at its own hours: no trade of another row
     "Candle Runs": ("trend", None),
-    "Delta Top 3": ("trend", None),
-    "Elite 4 Edge": ("trend", "Made of P&L #1 and #5 (counted in Candle Runs) and Row 9 and Row 18 (counted in Delta Top 3)"),
+    "Elite 4 Edge": ("trend", None),               # it holds the two main Candle Runs rules: when both are listed, Candle Runs is the variant
     "Flush Short (down markets only)": ("down", None),
 }
 
@@ -261,12 +262,9 @@ def merge(rows):
     order = {k: i for i, (k, _) in enumerate(IDEAS)}
     names = dict(IDEAS)
     out, names_in = [], {r["strategy"] for r in rows}
-    trend_parts = {"Candle Runs", "Delta Top 3"} <= names_in    # both there: they hold every Elite rule; else Elite is counted
     for r in rows:
         idea, same = ROLES.get(r["strategy"], ("other", None))
-        if not trend_parts and r["strategy"] == "Elite 4 Edge":
-            same = None
-        elif not trend_parts and r["strategy"] in ("Candle Runs", "Delta Top 3"):
+        if r["strategy"] == "Candle Runs" and "Elite 4 Edge" in names_in:
             same = "Shares rules with Elite 4 Edge, which is counted instead"
         out.append({**r, "idea": idea, "idea_name": names.get(idea, "Other"), "counted": same is None, "same_as": same})
     out.sort(key=lambda r: (order.get(r["idea"], 99), not r["counted"]))

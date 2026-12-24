@@ -29,7 +29,6 @@ const PlanA = lazy(loadPage(() => import("@/pages/PlanA")));
 const RegimeJournal = lazy(loadPage(() => import("@/pages/RegimeJournal")));
 const FlushShort = lazy(loadPage(() => import("@/pages/FlushShort")));
 const CandleRuns = lazy(loadPage(() => import("@/pages/CandleRuns")));
-const DeltaTop3 = lazy(loadPage(() => import("@/pages/DeltaTop3")));
 const EliteEdge = lazy(loadPage(() => import("@/pages/EliteEdge")));
 const ServerHealth = lazy(loadPage(() => import("@/pages/ServerHealth")));
 const OptionPicks = lazy(loadPage(() => import("@/pages/OptionPicks")));
@@ -95,7 +94,6 @@ function Gate() {
         <Route path="/regime" element={<RegimeJournal />} />
         <Route path="/flush-short" element={<FlushShort />} />
         <Route path="/candle-runs" element={<CandleRuns />} />
-        <Route path="/delta-top3" element={<DeltaTop3 />} />
         <Route path="/elite-4-edge" element={<EliteEdge />} />
         <Route path="/option-picks" element={<OptionPicks />} />
         <Route path="/saturday-sl2x" element={<SaturdaySL2x />} />

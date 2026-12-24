@@ -10,7 +10,7 @@ from bson import ObjectId
 
 from core import db, iso, now_utc
 
-PAGES = ["/", "/strategy-board", "/market", "/scalping", "/swing", "/pillars", "/scanner", "/intel", "/news", "/plan-a", "/flush-short", "/candle-runs", "/delta-top3",
+PAGES = ["/", "/strategy-board", "/market", "/scalping", "/swing", "/pillars", "/scanner", "/intel", "/news", "/plan-a", "/flush-short", "/candle-runs",
          "/elite-4-edge", "/option-picks", "/saturday-sl2x", "/market-plan", "/night-range", "/solo-plan", "/option-bot", "/combined", "/combined-10k", "/strategy-results", "/lot-calculator", "/research", "/real-account", "/straddle-bot", "/observer", "/fund-manager", "/auto-trade", "/journal", "/regime", "/validation", "/data-health", "/server", "/settings", "/audit",
          "/upgrades", "/account", "/users"]
 LOCKED = {"/"}
@@ -19,7 +19,8 @@ LOCKED = {"/"}
 # 23 Dec 2026 (owner): the Market Plan, Night Strangle and "3 Strategies Together" (which is built on the Market Plan) left the menu too;
 # the One Trade Plan (/solo-plan) took their place. Their paper bots are stopped (mtplan.RETIRED, nightrange.RETIRED); nothing is deleted.
 RETIRED = ["/scalping", "/swing", "/pillars", "/validation", "/plan-a", "/observer", "/journal", "/regime", "/intel",       # /intel: owner, 14 Dec 2026 (server load)
-           "/market-plan", "/night-range", "/combined"]
+           "/market-plan", "/night-range", "/combined",
+           "/candle-runs", "/elite-4-edge"]              # 24 Dec 2026 (owner): they trade on paper in the background; showing.py brings them back to the admin's Dashboard
 
 
 def clean(pages):

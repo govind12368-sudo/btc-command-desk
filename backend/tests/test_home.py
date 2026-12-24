@@ -12,13 +12,16 @@ def test_summary_for_users_has_no_paper_bots_and_no_hidden_pages(monkeypatch):
     import engine
     import mtplan
     import runs
-    import trio
     monkeypatch.setattr(engine, "STATE", {"mtf": {"rows": []}, "computed_at": "2026-12-14T09:00:00Z"})
     monkeypatch.setattr(engine, "quote", lambda: {"bid": 47000.0, "ask": 47001.0, "last": 47000.5})
     async def mn(): return {"market": "Down", "chg30": -0.3, "btc": 47000.0, "btc_30d": 67000.0}
     monkeypatch.setattr(mtplan, "market_now", mn)
     runs.STATE["data"] = {"totals": {"live": {"closed": 3, "wins": 2, "net": 120.0}, "full": {"closed": 50, "wins": 30, "win_rate": 0.6, "net": 900.0}}, "positions": [{"status": "OPEN", "side": "LONG", "entry": 46900.0, "net": 12.0}], "backtest": {"from_ist": "2024-01-01"}}
-    trio.STATE["data"] = None
+    import showing
+    async def no_trades(): return 0, 0, 0.0
+    async def paper(): return False
+    monkeypatch.setattr(showing, "elite_record", no_trades); monkeypatch.setattr(showing, "_real_money", paper)
+    showing.forget()                                                               # 2 wins of 3 is over 60%: Candle Runs has earned its card
     async def opt(admin):
         return {"key": "optpicks", "name": "Option Picks", "to": "/option-picks", "backtest": {"trades": 700, "win_rate": 0.66, "net": 15000.0}, **({"paper": {"net": 1.0}, "today": {"status": "OPEN"}} if admin else {})}
     async def none(*a, **k): return None

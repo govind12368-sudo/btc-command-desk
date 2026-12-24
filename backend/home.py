@@ -222,7 +222,7 @@ def _today_plan(cards, admin):
     if "saturday" in by:
         s = by["saturday"]
         rows.append({"time": "Fri 21:30 → Sat 17:30", "what": f"{s['name']} · iron fly", "status": (s.get("today") or {}).get("status", "—") if admin else "—", "next": s.get("next_entry"), "to": "/saturday-sl2x"})
-    for k in ("elite", "flush", "runs", "trio"):
+    for k in ("elite", "flush", "runs"):
         if k in by:
             c = by[k]
             rows.append({"time": "all day", "what": f"{c['name']} · futures, on completed candles", "status": (c.get("today") or {}).get("status", "—"), "next": None, "to": c["to"]})
@@ -239,8 +239,9 @@ async def summary(admin, hidden=frozenset()):
     import daytype
     import mtplan as mp
     import runs
-    import trio
-    allowed = lambda path: admin or path not in hidden
+    import showing
+    back = {showing.PAGE[k3] for k3 in await showing.hidden()}          # Candle Runs and Elite 4 Edge, until their paper record earns the place
+    allowed = lambda path: path not in back and (admin or path not in hidden)
     tasks = {}
     if allowed("/option-picks"):
         tasks["optpicks"] = _option_picks(admin)
@@ -267,9 +268,6 @@ async def summary(admin, hidden=frozenset()):
             cards.append(c)
     if allowed("/candle-runs"):
         c = _runs_card(runs, "runs", "Candle Runs", "/candle-runs", "5 paper strategies from the owner's workbook · one $10,000 position per entry time")
-        if c: cards.append(c)
-    if allowed("/delta-top3"):
-        c = _runs_card(trio, "trio", "Delta Top 3", "/delta-top3", "3 paper strategies from the Top20 sheet")
         if c: cards.append(c)
     st = engine.STATE or {}
     mkt = await _safe(mp.market_now(), "market now") or {}
