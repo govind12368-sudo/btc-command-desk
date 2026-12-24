@@ -1434,13 +1434,13 @@ class FundSettingsIn(BaseModel):
 
 class FundControlIn(BaseModel):
     action: Literal["pause", "resume", "stop_all", "resume_all", "restart"]
-    strategy: Optional[Literal["elite", "optpicks", "flush"]] = None
+    strategy: Optional[Literal["solo", "optpicks", "fly", "flush"]] = None
     confirm: Optional[str] = Field(default=None, max_length=10)
 
 
 @api.get("/fund")
 async def fund_get(u=Depends(viewer.page("/fund-manager"))):
-    """Fund Manager: a paper fund over Elite 4 Edge, Option Picks and Flush Short. No order is ever sent from here."""
+    """Fund Manager: a paper fund over One Trade Plan, Option Picks, Saturday Fly and Flush Short. No order is ever sent from here."""
     out = await fundmgr.dashboard(u["role"] == "admin")
     return out if viewer.is_admin(u) else viewer.fund_view(out)
 

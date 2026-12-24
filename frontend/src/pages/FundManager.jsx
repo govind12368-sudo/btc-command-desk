@@ -8,26 +8,58 @@ import { Field, Input, Btn } from "@/components/desk/forms";
 import { LineChart, MonthBars, VIZ } from "@/components/desk/charts";
 import { n, signedUsd, ist, ago } from "@/lib/fmt";
 import { Fuel, MonthPath } from "@/components/desk/PageViz";
+import { S } from "@/components/desk/DashCharts";
 
 const tone = (v) => (v > 0 ? "text-teal-300" : v < 0 ? "text-red-300" : "text-slate-300");
 const usd0 = (v) => (v == null ? "—" : `${v < 0 ? "−" : ""}$${n(Math.abs(v), 0)}`);
 const pc = (v, d = 1) => (v == null ? "—" : `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v).toFixed(d)}%`);
-const NAMES = { elite: "Elite 4 Edge", optpicks: "Option Picks", flush: "Flush Short" };
-const GROUPS = [["elite", "Elite 4 Edge"], ["optpicks", "Option Picks · pick 5"], ["flush", "Flush Short v3"], ["server", "Server and data feed"]];
+// The fund's four strategies (owner, 24 Dec 2026), in the same colours as every other chart of the site.
+const KEYS = ["solo", "optpicks", "fly", "flush"];
+const COLOR = { solo: S.solo.color, optpicks: S.picks.color, fly: S.fly.color, flush: S.flush.color };
+const namesOf = (d) => Object.fromEntries((d.strategies || []).map((s) => [s.key, s.name]));
+const GROUPS = [["solo", "One Trade Plan"], ["optpicks", "Option Picks 17:10"], ["fly", "Saturday Fly"], ["flush", "Flush Short v3"], ["server", "Server and data feed"]];
+// When each one can have money in a trade, in hours after 18:00 IST. Flush Short has no fixed hour.
+const HOURS = { solo: [[5.5, 23.5, "Night trade 23:30 to 17:30 at the latest, or a day trade from 09:30 or 12:30"]], optpicks: [[23.17, 23.5, "17:10 to 17:30, every day"]], fly: [[3.5, 23.5, "Friday 21:30 to Saturday 17:30"]], flush: [[0, 24, "Any time, only in a falling market, 6 hours at most"]] };
+
+function Money({ d }) {
+  const X = (h) => `${(h / 24) * 100}%`, on = d.strategies.filter((s) => s.capital > 0), most = Math.max(...["solo", "fly"].map((k) => on.find((s) => s.key === k)?.alloc_pct || 0)) + on.filter((s) => !["solo", "fly"].includes(s.key)).reduce((a, s) => a + s.alloc_pct, 0);
+  return (
+    <Card title="One fund, four strategies" sub="how the money is shared, and when each one uses it" testid="fund-money" right={d.is_admin && <span className="text-[12px] text-slate-400">most in use at once <b className="font-mono text-slate-100">{n(Math.min(most, d.fund.max_use_pct), 0)}%</b></span>}>
+      <div className="flex h-9 gap-[3px] overflow-hidden rounded-sm" role="img" aria-label={on.map((s) => `${s.name} ${s.alloc_pct}%`).join(", ")}>
+        {on.map((s) => <div key={s.key} className="grid min-w-0 place-items-center font-mono text-[13px] font-bold text-black/80" style={{ width: `${s.alloc_pct}%`, background: COLOR[s.key] }}>{n(s.alloc_pct, 0)}%</div>)}
+        {d.fund.reserve_pct > 0.5 && <div className="grid min-w-0 flex-1 place-items-center bg-panel2 font-mono text-[11px] text-slate-500">free</div>}
+      </div>
+      <div className="mt-3 space-y-2">
+        {d.strategies.map((s) => (
+          <div key={s.key} className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 border-t border-line/60 pt-2 ${d.is_admin ? "lg:grid-cols-[190px_minmax(0,1fr)_200px]" : ""}`} data-testid={`fund-money-${s.key}`}>
+            <div className="min-w-0"><div className="flex items-center gap-2 text-[13px] font-semibold text-slate-100"><i className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: COLOR[s.key] }} />{s.to ? <Link to={s.to} className="truncate hover:text-amber-300">{s.name}</Link> : <span className="truncate">{s.name}</span>}</div>
+              <div className="pl-[18px] font-mono text-[11.5px] text-slate-400">{usd0(s.capital)}{s.open_trades ? <span className="text-amber-300"> in a trade</span> : s.paused ? <span className="text-red-300"> paused</span> : null}</div></div>
+            {d.is_admin && <div className="relative order-3 col-span-2 h-5 rounded-sm bg-panel2 lg:order-none lg:col-span-1">
+              {HOURS[s.key].map(([a, b, t]) => <div key={a} title={t} className="absolute inset-y-0 rounded-sm" style={{ left: X(a), width: `max(4px, ${X(b - a)})`, ...(s.key === "flush" ? { background: `repeating-linear-gradient(135deg, ${COLOR.flush}66 0 5px, transparent 5px 10px)` } : { background: COLOR[s.key] }) }} />)}
+            </div>}
+            <div className="text-right"><div className={`font-mono text-[14px] font-semibold ${tone(s.net)}`}>{signedUsd(s.net, 0)}<span className="ml-1 text-[11px] font-normal text-slate-500">{s.joined ? "since it joined" : "since start"}</span></div>
+              {s.next && <div className="truncate text-[11.5px] text-slate-400" title={s.next}>next {s.next.split(",")[0]}</div>}</div>
+          </div>
+        ))}
+        {d.is_admin && <div className="hidden grid-cols-[190px_minmax(0,1fr)_200px] gap-x-4 lg:grid"><span /><div className="flex justify-between font-mono text-[10.5px] text-slate-500">{["18:00", "00:00", "06:00", "12:00", "18:00"].map((x, i) => <span key={i}>{x}</span>)}</div><span /></div>}
+      </div>
+      {d.is_admin && <p className="mt-2 text-[12px] text-slate-400">The One Trade Plan never trades a Saturday expiry, so it is never open together with the Saturday Fly (Friday nights only). That is why both can have their own share while part of the fund always stays free.</p>}
+    </Card>
+  );
+}
 
 /* -------- money in use, by strategy, against the fund */
 function UseBar({ d }) {
   const cap = d.fund.capital || 1;
-  const col = { elite: VIZ.s1, optpicks: VIZ.s2, flush: VIZ.s3 };
   return (
     <div data-testid="fund-use-bar">
       <div className="relative flex h-2.5 overflow-hidden rounded-sm border border-line bg-panel2">
-        {d.strategies.filter((s) => s.in_use > 0).map((s) => <div key={s.key} title={`${s.name}: $${n(s.in_use, 0)}`} style={{ width: `${(s.in_use / cap) * 100}%`, background: col[s.key], marginRight: 2 }} />)}
+        {d.strategies.filter((s) => s.in_use > 0).map((s) => <div key={s.key} title={`${s.name}: $${n(s.in_use, 0)}`} style={{ width: `${(s.in_use / cap) * 100}%`, background: COLOR[s.key], marginRight: 2 }} />)}
         <div className="absolute -inset-y-1 w-px bg-amber-400" style={{ left: `${d.fund.max_use_pct}%` }} title={`utilisation cap ${d.fund.max_use_pct}%`} />
       </div>
       <div className="mt-1 flex flex-wrap justify-between gap-x-4 font-mono text-[10.5px] text-slate-500">
         <span>in use {usd0(d.fund.in_use)} ({n(d.fund.in_use_pct, 1)}%)</span>
-        <span className="flex flex-wrap gap-x-3">{d.strategies.map((s) => <span key={s.key}><span style={{ color: col[s.key] }}>■</span> {NAMES[s.key]}</span>)}</span>
+        <span className="flex flex-wrap gap-x-3">{d.strategies.map((s) => <span key={s.key}><span style={{ color: COLOR[s.key] }}>■</span> {s.name}</span>)}</span>
         <span>cap {d.fund.max_use_pct}% · free {usd0(d.fund.free)}</span>
       </div>
     </div>
@@ -40,14 +72,15 @@ function Overview({ d, act, busy }) {
   const closed = (d.ledger || []).filter((x) => x.decision === "TAKEN" && x.status === "CLOSED" && x.net != null && x.exit_t && new Date((x.exit_t + 19800) * 1000).toISOString().slice(0, 7) === f.month.key).map((x) => ({ ts: x.exit_t, net: x.net })).sort((a, b) => a.ts - b.ts);
   return (
     <div className="space-y-3">
+      <Money d={d} />
       <Card title="This month" sub={`Target ${f.month.target_pct}% of the fund · ${f.month.days_left} days left`} testid="fund-month">
         <div className="grid items-start gap-x-6 gap-y-4 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
           <div><MonthPath year={yy} month={mm} rows={closed} target={f.month.target} loss={f.month.loss_limit} now={Date.now() / 1000} /><p className="mt-1 text-[11.5px] text-slate-500">Solid line: this month's closed trades. Dotted line: the steady way to the target. Green zone: target reached. Red zone: the month is stopped.</p></div>
           <div className="space-y-4">
-            <Fuel label="Whole fund, loss from its peak" used={-f.dd} limit={f.dd_limit} text={`${usd0(-f.dd)} of ${usd0(f.dd_limit)}`} />
-            {d.strategies.map((s) => <Fuel key={s.key} label={NAMES[s.key]} used={-s.dd} limit={s.dd_limit} text={`${usd0(-s.dd)} of ${usd0(s.dd_limit)}`} sub={s.paused ? `Paused: ${s.paused}` : null} />)}
+            {d.is_admin && <Fuel label="Whole fund, loss from its peak" used={-f.dd} limit={f.dd_limit} text={`${usd0(-f.dd)} of ${usd0(f.dd_limit)}`} />}
+            {d.is_admin && d.strategies.map((s) => <Fuel key={s.key} label={s.name} used={-s.dd} limit={s.dd_limit} text={`${usd0(-s.dd)} of ${usd0(s.dd_limit)}`} sub={s.paused ? `Paused: ${s.paused}` : null} />)}
             <Fuel label="Money in use" used={f.in_use_pct} limit={f.max_use_pct} text={`${n(f.in_use_pct, 0)}% of ${f.max_use_pct}%`} color="#38bdf8" />
-            <p className="text-[11.5px] text-slate-500">Each bar fills as a limit is used up. When a loss bar is full, that strategy stops.</p>
+            <p className="text-[11.5px] text-slate-500">Each bar fills as a limit is used up.{d.is_admin ? " When a loss bar is full, that strategy stops." : ""}</p>
           </div>
         </div>
       </Card>
@@ -64,15 +97,15 @@ function Overview({ d, act, busy }) {
       <Card title="Allocation and money in use" sub="Size = the strategy's capital ÷ the capital one page-size trade needs" testid="fund-allocation" pad={false}>
         <div className="overflow-x-auto scroll-thin">
           <table className="desk-table">
-            <thead><tr><th>Strategy</th><th className="num">Share</th><th className="num">Capital</th><th className="num">Size</th><th className="num">Position</th><th className="num">Margin in use</th>
-              <th className="num">Open P&L</th><th className="num">This month</th><th className="num">Since start</th><th className="num">From peak / stop</th><th>Status</th>{d.is_admin && <th />}</tr></thead>
+            <thead><tr><th>Strategy</th><th className="num">Share</th><th className="num">Capital</th><th className="num">Size</th><th className="num">Largest position</th><th className="num">Margin in use</th>
+              <th className="num">Open P&L</th><th className="num">This month</th><th className="num">Since start</th>{d.is_admin && <th className="num">From peak / stop</th>}<th>Status</th>{d.is_admin && <th />}</tr></thead>
             <tbody>
               {d.strategies.map((s) => (
                 <tr key={s.key}>
-                  <td><Link to={s.to} className="font-semibold text-slate-100 hover:text-amber-300">{s.name}</Link><div className="text-[11px] text-slate-500">{s.what}</div></td>
+                  <td>{s.to ? <Link to={s.to} className="font-semibold text-slate-100 hover:text-amber-300">{s.name}</Link> : <span className="font-semibold text-slate-100">{s.name}</span>}<div className="text-[11px] text-slate-500">{s.what}</div></td>
                   <td className="num">{n(s.alloc_pct, 0)}%</td><td className="num">{usd0(s.capital)}</td><td className="num">{n(s.k, 2)}×</td><td className="num">{usd0(s.position)}</td>
                   <td className="num">{usd0(s.in_use)}</td><td className={`num ${tone(s.open_net)}`}>{signedUsd(s.open_net)}</td><td className={`num ${tone(s.month_net)}`}>{signedUsd(s.month_net)}</td>
-                  <td className={`num font-semibold ${tone(s.net)}`}>{signedUsd(s.net)}</td><td className="num">{usd0(s.dd)} / {usd0(-s.dd_limit)}</td>
+                  <td className={`num font-semibold ${tone(s.net)}`}>{signedUsd(s.net)}</td>{d.is_admin && <td className="num">{usd0(s.dd)} / {usd0(-s.dd_limit)}</td>}
                   <td><Chip status={s.paused ? "PAUSED" : s.capital <= 0 ? "OFF" : s.open_trades ? "IN TRADE" : "ACTIVE"} /></td>
                   {d.is_admin && <td className="text-right">{s.paused
                     ? <Btn tone="teal" disabled={busy} onClick={() => act({ action: "resume", strategy: s.key }, `${s.name} resumed`)} data-testid={`fund-resume-${s.key}`}>Resume</Btn>
@@ -80,9 +113,9 @@ function Overview({ d, act, busy }) {
                 </tr>
               ))}
               <tr className="border-t-2 border-line2 font-semibold">
-                <td>Fund<div className="text-[11px] font-normal text-slate-500">cash reserve {n(f.reserve_pct, 0)}%</div></td><td className="num">{n(100 - f.reserve_pct, 0)}%</td><td className="num">{usd0(f.capital)}</td><td /><td />
+                <td>Fund{f.reserve_pct > 0.5 && <div className="text-[11px] font-normal text-slate-500">cash reserve {n(f.reserve_pct, 0)}%</div>}</td><td className="num">{n(100 - f.reserve_pct, 0)}%</td><td className="num">{usd0(f.capital)}</td><td /><td />
                 <td className="num">{usd0(f.in_use)}</td><td className={`num ${tone(f.open)}`}>{signedUsd(f.open)}</td><td className={`num ${tone(f.month.net)}`}>{signedUsd(f.month.net)}</td>
-                <td className={`num ${tone(f.closed)}`}>{signedUsd(f.closed)}</td><td className="num">{usd0(f.dd)} / {usd0(-f.dd_limit)}</td>
+                <td className={`num ${tone(f.closed)}`}>{signedUsd(f.closed)}</td>{d.is_admin && <td className="num">{usd0(f.dd)} / {usd0(-f.dd_limit)}</td>}
                 <td><Chip status={f.stop_all ? "STOPPED" : f.month.stopped ? "STOPPED" : "ACTIVE"} /></td>{d.is_admin && <td />}
               </tr>
             </tbody>
@@ -126,7 +159,7 @@ function Checks({ integ }) {
   );
 }
 
-function History({ h }) {
+function History({ h, names }) {
   const [view, setView] = useState("rules");
   if (!h) return <Empty>The history table is worked out a few minutes after a restart.</Empty>;
   const v = h.views[view], s = v.summary;
@@ -145,15 +178,15 @@ function History({ h }) {
         { label: "Last 12 months", value: pc(s.last12_avg_pct), cls: tone(s.last12_avg_pct), sub: "average month" },
       ]} />
       <Card title="Return by month" sub="% of the fund, by the month a trade closed" testid="fund-months">
-        <MonthBars months={v.months} target={h.target_pct} stop={h.stop_pct ?? 10} names={NAMES} />
+        <MonthBars months={v.months} target={h.target_pct} stop={h.stop_pct ?? 10} names={names} />
         <More label="Month by month" className="mt-2" testid="fund-months-more">
           <div className="max-h-[360px] overflow-auto scroll-thin">
             <table className="desk-table">
-              <thead><tr><th>Month</th><th className="num">Fund</th><th className="num">Net</th><th className="num">Elite 4 Edge</th><th className="num">Option Picks</th><th className="num">Flush Short</th><th className="num">Taken</th><th className="num">Not taken</th><th>Stops</th></tr></thead>
+              <thead><tr><th>Month</th><th className="num">Fund</th><th className="num">Net</th>{KEYS.map((k) => <th key={k} className="num">{names[k]}</th>)}<th className="num">Taken</th><th className="num">Not taken</th><th>Stops</th></tr></thead>
               <tbody>{[...v.months].reverse().map((m) => (
                 <tr key={m.month}><td className="font-mono">{m.month}</td><td className={`num font-semibold ${tone(m.pct)}`}>{pc(m.pct)}</td><td className={`num ${tone(m.net)}`}>{signedUsd(m.net, 0)}</td>
-                  {["elite", "optpicks", "flush"].map((k) => <td key={k} className={`num ${tone(m.by[k])}`}>{signedUsd(m.by[k], 0)}</td>)}
-                  <td className="num">{m.taken}</td><td className="num">{m.skipped || ""}</td><td className="whitespace-normal text-[11.5px] text-slate-400">{m.stops.join(" ")}</td></tr>))}
+                  {KEYS.map((k) => <td key={k} className={`num ${tone(m.by[k])}`}>{signedUsd(m.by[k], 0)}</td>)}
+                  <td className="num">{m.taken}</td><td className="num">{m.skipped || ""}</td><td className="whitespace-normal text-[11.5px] text-slate-400">{(m.stops || []).join(" ")}</td></tr>))}
               </tbody>
             </table>
           </div>
@@ -163,7 +196,7 @@ function History({ h }) {
         <Card title="Fund P&L" sub="Closed trades, after fees" testid="fund-curve">
           <LineChart series={[{ name: "Net P&L $", color: VIZ.s1, points: v.curve }]} xFmt={(t) => ist(t)} yFmt={(x) => n(x, 0)} unit=" $" height={170} />
         </Card>
-        <Card title="Bigger size is not a bigger return" sub="Same capital, every position multiplied, same stops" testid="fund-scale" pad={false}>
+        <Card title="At other sizes" sub="A bigger size makes the losses bigger too" testid="fund-scale" pad={false}>
           <div className="overflow-x-auto scroll-thin">
             <table className="desk-table">
               <thead><tr><th>Size</th><th className="num">Avg month</th><th className="num">Hit {h.target_pct}%</th><th className="num">Losing</th><th className="num">Worst</th><th className="num">Stops</th></tr></thead>
@@ -178,8 +211,8 @@ function History({ h }) {
       <Card title="By strategy in this view" pad={false} testid="fund-history-by">
         <div className="overflow-x-auto scroll-thin"><table className="desk-table">
           <thead><tr><th>Strategy</th><th className="num">Net for the fund</th><th className="num">Trades taken</th><th className="num">Not taken</th></tr></thead>
-          <tbody>{["elite", "optpicks", "flush"].map((k) => (
-            <tr key={k}><td>{NAMES[k]}</td><td className={`num ${tone(v.by[k].net)}`}>{signedUsd(v.by[k].net, 0)}</td><td className="num">{v.by[k].taken}</td><td className="num">{v.by[k].skipped}</td></tr>))}
+          <tbody>{KEYS.map((k) => (
+            <tr key={k}><td>{names[k]}</td><td className={`num ${tone(v.by[k].net)}`}>{signedUsd(v.by[k].net, 0)}</td><td className="num">{v.by[k].taken}</td><td className="num">{v.by[k].skipped}</td></tr>))}
           </tbody>
         </table></div>
       </Card>
@@ -191,13 +224,13 @@ function History({ h }) {
 function Journal({ d }) {
   const [rows, pager] = usePaged(d.ledger, 100);
   return (
-    <div className="grid gap-3 xl:grid-cols-[1.4fr_1fr]">
+    <div className="grid gap-3 2xl:grid-cols-[1.6fr_1fr]">
       <Card title="Fund journal" sub="Every strategy trade since the fund started, and what the fund decided" pad={false} testid="fund-ledger">
         <div className="overflow-x-auto scroll-thin">
           <table className="desk-table">
             <thead><tr><th>Entry (IST)</th><th>Strategy</th><th>Trade</th><th>Decision</th><th className="num">Size</th><th className="num">Margin</th><th>Exit (IST)</th><th className="num">Net for the fund</th></tr></thead>
             <tbody>{rows.map((r) => (
-              <tr key={r.id} title={r.reason || ""}><td className="font-mono">{r.entry_ist}</td><td>{r.name}</td><td>{r.label}</td>
+              <tr key={r.id} title={r.reason || ""}><td className="font-mono">{r.entry_ist}</td><td className="whitespace-nowrap"><i className="mr-1.5 inline-block h-2 w-2 rounded-full" style={{ background: COLOR[r.strat] }} />{r.name}</td><td className="whitespace-nowrap">{r.label}</td>
                 <td><Chip status={r.decision} />{r.reason && <div className="max-w-[260px] whitespace-normal text-[11px] text-slate-500">{r.reason}</div>}</td>
                 <td className="num">{n(r.k, 2)}×</td><td className="num">{r.decision === "TAKEN" ? usd0(r.margin) : "—"}</td><td className="font-mono">{r.exit_ist || (r.status === "OPEN" ? "open" : "—")}</td>
                 <td className={`num font-semibold ${tone(r.net)}`}>{r.net == null ? "—" : `${signedUsd(r.net)}${r.status === "OPEN" ? " open" : ""}`}</td></tr>))}
@@ -224,7 +257,7 @@ function Settings({ d, reload, act, busy }) {
   useEffect(() => { setV({ capital: s.capital, target_pct: s.target_pct, month_loss_pct: s.month_loss_pct, fund_dd_pct: s.fund_dd_pct, max_use_pct: s.max_use_pct, lock_at_target: s.lock_at_target, alloc: { ...s.alloc }, strat_dd_pct: { ...s.strat_dd_pct } }); }, [JSON.stringify(s)]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!v) return null;
   const num = (x) => (x === "" || x == null ? null : Number(x));
-  const sum = ["elite", "optpicks", "flush"].reduce((a, k) => a + (Number(v.alloc[k]) || 0), 0);
+  const sum = KEYS.reduce((a, k) => a + (Number(v.alloc[k]) || 0), 0);
   const save = async () => {
     setSaving(true);
     try {
@@ -282,7 +315,7 @@ export default function FundManager() {
   const [tab, setTab] = useState("now");
   const [busy, setBusy] = useState(false);
   if (!d) return <Empty>Loading the fund…</Empty>;
-  if (d.loading) return <div className="space-y-3"><PageHead title="Fund Manager" /><Note>The fund is being worked out. This takes about four minutes after a restart, once the three strategies have finished their own calculations.{d.error ? ` Last error: ${d.error}` : ""}</Note></div>;
+  if (d.loading) return <div className="space-y-3"><PageHead title="Fund Manager" /><Note>The fund is being worked out. This takes about four minutes after a restart, once Option Picks has finished its own calculation.{d.error ? ` Last error: ${d.error}` : ""}</Note></div>;
   const act = async (body, ok) => {
     setBusy(true);
     try { await api.post("/fund/control", body); toast.success(ok); reload(); } catch (e) { toast.error(errText(e)); }
@@ -294,7 +327,7 @@ export default function FundManager() {
   return (
     <div className="space-y-3" data-testid="fund-page">
       <PageHead title="Fund Manager"
-        sub={`One paper fund over Elite 4 Edge, Option Picks and Flush Short: it splits the capital, sizes each strategy, limits the money in use, stops a strategy or the whole fund at its loss limits and tracks the monthly target. It follows the strategies' paper trades and never sends an order. Started ${ist(f.start)} · updated ${ist(d.computed_at)}.`}
+        sub={`One paper fund over One Trade Plan, Option Picks 17:10, Saturday Fly and Flush Short v3: it splits the capital, sizes each strategy, limits the money in use, stops a strategy or the whole fund at its loss limits and tracks the monthly target. It follows the strategies' paper trades and never sends an order. Started ${ist(f.start)} · updated ${ist(d.computed_at)}.`}
         right={<span className="flex items-center gap-2"><Chip status="PAPER" testid="fund-mode" /><Chip status={f.stop_all || f.month.stopped ? "STOPPED" : "ACTIVE"} testid="fund-status" /></span>} />
       {d.error && <Note tone="red">Last update failed: {d.error}</Note>}
       <KpiStrip testid="fund-kpi" items={[
@@ -302,13 +335,13 @@ export default function FundManager() {
         { label: `This month (${f.month.key})`, value: signedUsd(f.month.net, 0), cls: tone(f.month.net), sub: `${pc(f.month.pct, 2)} of the fund` },
         { label: `To the ${f.month.target_pct}% target`, value: f.month.target_hit ? "reached" : usd0(f.month.gap), cls: f.month.target_hit ? "text-teal-300" : "text-slate-50", sub: f.month.target_hit ? `target ${usd0(f.month.target)}` : `${usd0(f.month.per_day)} a day for ${f.month.days_left} days` },
         { label: "Money in use", value: `${n(f.in_use_pct, 0)}%`, sub: `${usd0(f.in_use)} · cap ${f.max_use_pct}%` },
-        { label: "From the peak", value: usd0(f.dd), cls: f.dd < 0 ? "text-red-300" : "text-slate-50", sub: `fund stop at ${usd0(-f.dd_limit)}` },
+        ...(d.is_admin ? [{ label: "From the peak", value: usd0(f.dd), cls: f.dd < 0 ? "text-red-300" : "text-slate-50", sub: `fund stop at ${usd0(-f.dd_limit)}` }] : []),
         { label: "Signal check", value: sm ? `${sm.ok} / ${sm.total}` : "—", cls: sm && (sm.fail || sm.warn) ? "text-amber-300" : "text-teal-300", sub: sm ? (sm.fail || sm.warn ? `${sm.fail + sm.warn} to look at` : sm.wait ? `${sm.wait} waiting for data` : "all pass") : "running" },
       ]} />
       <Tabs testid="fund-tab" value={tab} onChange={setTab} items={tabs} />
       {tab === "now" && <Overview d={d} act={act} busy={busy} />}
       {tab === "checks" && <Checks integ={d.integrity} />}
-      {tab === "history" && <History h={d.history} />}
+      {tab === "history" && <History h={d.history} names={namesOf(d)} />}
       {tab === "journal" && <Journal d={d} />}
       {tab === "settings" && d.is_admin && <Settings d={d} reload={reload} act={act} busy={busy} />}
     </div>

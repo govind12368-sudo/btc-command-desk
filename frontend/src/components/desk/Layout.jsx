@@ -197,7 +197,7 @@ function Ticker() {
   const open = Number(tk.open_24h);
   const chg = last && open ? (last / open - 1) * 100 : null;
   const f1 = (v) => (v || v === 0 ? Number(v).toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) : "—");
-  const cell = "hidden items-baseline gap-1.5 border-l border-line px-3 xl:flex";
+  const base = "hidden items-baseline gap-1.5 whitespace-nowrap border-l border-line px-3", cell = `${base} xl:flex`, wide = `${base} 2xl:flex`;   // the two widest only where they fit: at 1366 the 24h pair was cut off
   return (
     <div className="flex h-full items-center" data-testid="ticker">
       <div className="flex items-baseline gap-1.5 whitespace-nowrap px-1 sm:gap-2 sm:px-3">
@@ -206,9 +206,9 @@ function Ticker() {
         {chg != null && <span className={`font-mono text-[12px] font-semibold ${chg >= 0 ? "text-teal-300" : "text-red-300"}`}>{chg >= 0 ? "▲" : "▼"} {Math.abs(chg).toFixed(2)}%</span>}
       </div>
       <div className={cell}><span className="font-mono text-[10.5px] text-slate-500">Mark</span><span className="font-mono text-[12.5px] text-slate-200">{f1(p?.price?.mark || tk.mark)}</span></div>
-      <div className={cell}><span className="font-mono text-[10.5px] text-slate-500">24h H/L</span><span className="font-mono text-[12.5px] text-slate-200">{f1(tk.high_24h)} / {f1(tk.low_24h)}</span></div>
+      <div className={wide}><span className="font-mono text-[10.5px] text-slate-500">24h H/L</span><span className="font-mono text-[12.5px] text-slate-200">{f1(tk.high_24h)} / {f1(tk.low_24h)}</span></div>
       {tk.funding_rate_pct_8h != null && <div className={cell}><span className="font-mono text-[10.5px] text-slate-500">Funding 8h</span><span className={`font-mono text-[12.5px] ${tk.funding_rate_pct_8h >= 0 ? "text-teal-300" : "text-red-300"}`}>{Number(tk.funding_rate_pct_8h).toFixed(4)}%</span></div>}
-      {tk.oi_usd != null && <div className={`${cell} 2xl:flex`}><span className="font-mono text-[10.5px] text-slate-500">OI</span><span className="font-mono text-[12.5px] text-slate-200">${(tk.oi_usd / 1e6).toFixed(1)}M</span></div>}
+      {tk.oi_usd != null && <div className={wide}><span className="font-mono text-[10.5px] text-slate-500">OI</span><span className="font-mono text-[12.5px] text-slate-200">${(tk.oi_usd / 1e6).toFixed(1)}M</span></div>}
     </div>
   );
 }

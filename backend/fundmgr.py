@@ -1,10 +1,13 @@
-"""Fund Manager: one PAPER fund over the three strategies that passed their checks (owner request 23 Nov 2026).
+"""Fund Manager: one PAPER fund over the owner's strategies (owner request 23 Nov 2026).
 
-It never sends an order. It follows the paper trades of Elite 4 Edge, Option Picks (pick 5) and Flush Short v3, sizes each one
+Since 24 Dec 2026 (owner): One Trade Plan, Option Picks 17:10, Saturday Fly and Flush Short v3. Elite 4 Edge left the fund that day; its own page and
+its paper trading are not touched, and what the fund decided for it stays in db.fund_trades, it is only not counted any more. upgrade() makes the change once.
+
+It never sends an order. It follows the paper trades of the four, sizes each one
 from the capital the owner allocates to it, and applies the fund's risk rules to decide which trades the fund takes:
 
   allocation      capital x share = each strategy's capital; size factor = that capital / the capital one "page-size" trade needs
-                  (Elite $5,000 for a $10,000 position at 10x with its drawdown reserve; Option Picks its two legs' capital;
+                  (One Trade Plan and Saturday Fly: the paper capital set on their own page; Option Picks its two legs' capital;
                   Flush Short $1,000 margin for a $10,000 position at 10x).
   utilisation     a strategy cannot have more margin in use than its capital; the fund cannot have more than max_use_pct in use.
   strategy stop   a strategy whose closed P&L falls strat_dd_pct of its capital below its own peak is paused.
@@ -35,19 +38,21 @@ from core import db, iso, now_utc, parse_iso
 log = logging.getLogger("fundmgr")
 NAME = "Fund Manager"
 IST = timezone(timedelta(hours=5, minutes=30))
-ORDER = ["elite", "optpicks", "flush"]
+ORDER = ["solo", "optpicks", "fly", "flush"]
 OPT_KEY = "SSTR"
 FLUSH_UNIT = 1000.0                               # margin for one $10,000 Flush Short position at 10x
 INFO = {
-    "elite": {"name": "Elite 4 Edge", "to": "/elite-4-edge", "what": "BTCUSD futures · one trade at a time · stop 2 x ATR"},
-    "optpicks": {"name": "Option Picks · pick 5", "to": "/option-picks", "what": "short ATM straddle 17:10 IST · 20 minutes to expiry · stop 2x each leg"},
-    "flush": {"name": "Flush Short v3", "to": "/flush-short", "what": "SHORT breakdowns · only while BTC is down more than 5% over 30 days"},
+    "solo": {"name": "One Trade Plan", "to": "/solo-plan", "what": "one trade at a time · 23:30, 09:30 or 12:30 IST"},
+    "optpicks": {"name": "Option Picks 17:10", "to": "/option-picks", "what": "short straddle, last 20 minutes · 2x stop on each leg"},
+    "fly": {"name": "Saturday Fly", "to": "/saturday-sl2x", "what": "Friday 21:30 to Saturday 17:30 · the wings cap the loss"},
+    "flush": {"name": "Flush Short v3", "to": "/flush-short", "what": "SHORT breakdowns, only in a falling market"},
 }
-DEFAULTS = {"capital": 10000.0, "alloc": {"elite": 50.0, "optpicks": 40.0, "flush": 10.0}, "target_pct": 10.0, "month_loss_pct": 10.0, "fund_dd_pct": 25.0,
-            "strat_dd_pct": {"elite": 80.0, "optpicks": 22.0, "flush": 30.0}, "max_use_pct": 70.0, "lock_at_target": False}
+DEFAULTS = {"capital": 10000.0, "alloc": {"solo": 30.0, "optpicks": 40.0, "fly": 20.0, "flush": 10.0}, "target_pct": 10.0, "month_loss_pct": 10.0, "fund_dd_pct": 25.0,
+            "strat_dd_pct": {"solo": 22.0, "optpicks": 22.0, "fly": 22.0, "flush": 30.0}, "max_use_pct": 80.0, "lock_at_target": False}
 LIMITS = {"capital": (100.0, 10_000_000.0), "target_pct": (0.5, 100.0), "month_loss_pct": (1.0, 100.0), "fund_dd_pct": (1.0, 100.0), "max_use_pct": (5.0, 100.0)}
-WHY_DEFAULT = ("Defaults: strategy stops are about 1.5 x each strategy's worst backtest drawdown (Elite $4,000 of $5,000, the limit already used on its page; "
-               "Option Picks $880 of $4,000; Flush Short $300 of $1,000, thin evidence). They were not tuned to make the history table look better.")
+WHY_DEFAULT = ("Defaults: the One Trade Plan and the Saturday Fly are never open together, so at most 80% of the fund can be in use at one moment and 20% always stays free. "
+               "Strategy stops are about 1.5 x each strategy's worst backtest drawdown (One Trade Plan and Saturday Fly fell 14% of their capital, limit 22%; Option Picks $880 of $4,000, wider than that; "
+               "Flush Short $300 of $1,000, thin evidence). They were not tuned to make the history table look better.")
 STATE = {"computed_at": None, "error": None, "data": None, "history": None, "history_at": 0.0, "integrity": None, "integrity_at": 0.0}
 
 
@@ -103,23 +108,65 @@ async def settings():
         doc = {"_id": "cfg", "start": iso(now_utc())}
         await db.fund_settings.insert_one(doc)
         await event("start", "Fund Manager started as a paper fund with the default plan. No order is sent to any exchange.")
+    if doc.get("plan") != PLAN:
+        doc = await upgrade(doc)
     try:
         s = clean_settings(doc)
     except ValueError:
         s = clean_settings({})
     s["start"] = doc.get("start") or iso(now_utc())
+    s["joined"] = {k: v for k, v in (doc.get("joined") or {}).items() if k in ORDER}
     return s
 
 
+PLAN = "2026-12-24-four"                          # the fund's set of strategies: a stored plan from before it is brought over once by upgrade()
+UPGRADE = "upgrade-2026-12-24"
+SPLIT = 0.6                                       # the share of Elite 4 Edge's money that goes to the One Trade Plan; the rest goes to the Saturday Fly
+
+
+async def upgrade(doc):
+    """Once (owner, 24 Dec 2026): Elite 4 Edge leaves the fund; the One Trade Plan and the Saturday Fly join with its money, 60% and 40% of it.
+    Option Picks and Flush Short keep their share, their trades and their results. The two new ones count from now on: their earlier paper trades are not
+    added afterwards, because the fund never decided on them. Nothing is deleted: the old plan is kept in "before", Elite's decisions stay in db.fund_trades."""
+    now = iso(now_utc())
+    old = {k: v for k, v in doc.items() if k in DEFAULTS}
+    first = not old and not await db.fund_trades.find_one({}, {"_id": 1})          # a fund that has not begun yet: nothing to bring over
+    new = {"plan": PLAN}
+    if not first:
+        a = {"elite": 50.0, "optpicks": 40.0, "flush": 10.0, **{k: v for k, v in (old.get("alloc") or {}).items() if v is not None}}
+        d = {**DEFAULTS["strat_dd_pct"], **{k: v for k, v in (old.get("strat_dd_pct") or {}).items() if k in ORDER and v is not None}}
+        solo = round(a["elite"] * SPLIT, 1)
+        new.update(alloc={"solo": solo, "optpicks": a["optpicks"], "fly": round(a["elite"] - solo, 1), "flush": a["flush"]}, strat_dd_pct=d, joined={"solo": now, "fly": now}, before={**old, "at": now})
+        if old.get("max_use_pct") in (None, 70.0):
+            new["max_use_pct"] = DEFAULTS["max_use_pct"]
+    await db.fund_settings.update_one({"_id": "cfg"}, {"$set": new})
+    if not first:
+        try:
+            n, net = await elite_result(parse_iso(doc.get("start") or now).timestamp())
+            was = f" Its result for the fund was {'+' if net >= 0 else '−'}${abs(net):,.2f} on {n} trade{'' if n == 1 else 's'}: kept in the records, no longer counted, so the fund's value changed today by that amount without a trade." if n else ""
+        except Exception as e:
+            log.warning("fund upgrade: elite result: %s", e)
+            was = " Its earlier trades are kept in the records and no longer counted."
+        await event("start", f"Elite 4 Edge left the fund.{was} One Trade Plan ({new['alloc']['solo']:g}%) and Saturday Fly ({new['alloc']['fly']:g}%) joined with its share and count from now on.", "warn", key=UPGRADE)
+    return {**doc, **new}
+
+
+async def elite_result(start_t):
+    """(closed trades, their net) that Elite 4 Edge had brought the fund, at the sizes the fund took."""
+    led = {d["_id"]: d async for d in db.fund_trades.find({"strat": "elite", "decision": "TAKEN"})}
+    rows = [x for x in await live_trades(start_t, strats=("elite",)) if x["id"] in led and x["status"] == "CLOSED" and x.get("net") is not None]
+    return len(rows), sum((led[x["id"]].get("k") or 0.0) * x["net"] for x in rows)
+
+
 async def save_settings(values, by):
+    await settings()                                  # a plan stored before the four strategies is brought over first
     cur = await db.fund_settings.find_one({"_id": "cfg"}) or {}
     merged = {**{k: cur.get(k) for k in DEFAULTS}, **{k: v for k, v in (values or {}).items() if k in DEFAULTS and v is not None}}
     for grp in ("alloc", "strat_dd_pct"):
         merged[grp] = {**(cur.get(grp) or {}), **((values or {}).get(grp) or {})}
     s = clean_settings(merged)
     await db.fund_settings.update_one({"_id": "cfg"}, {"$set": {**s, "by": by, "at": iso(now_utc())}, "$setOnInsert": {"start": iso(now_utc())}}, upsert=True)
-    a = s["alloc"]
-    await event("settings", f"Plan saved by {by}: ${s['capital']:,.0f} · Elite {a['elite']:g}% · Option Picks {a['optpicks']:g}% · Flush Short {a['flush']:g}% · "
+    await event("settings", f"Plan saved by {by}: ${s['capital']:,.0f} · " + " · ".join(f"{INFO[k]['name']} {s['alloc'][k]:g}%" for k in ORDER) + " · "
                             f"target {s['target_pct']:g}% a month · month stop −{s['month_loss_pct']:g}% · fund stop −{s['fund_dd_pct']:g}%")
     return s
 
@@ -133,20 +180,28 @@ async def event(kind, text, level="info", at=None, key=None):
 
 
 # ================================================================ sizes
-def units(sizing=None):
-    """What one page-size trade of each strategy needs: capital (with its reserve), margin while open, position size."""
+def units(sizing=None, solo_cfg=None, fly_cfg=None):
+    """What one page-size trade of each strategy needs: capital (with its reserve), margin while open, position size (the largest it opens).
+    "elite" is not in the fund any more; the BTC Dashboard still asks for its page size."""
     import elite
     import flush
     import optpicks
+    import satpaper
+    import solo
+    sc, fc = solo_cfg or solo.DEFAULTS, fly_cfg or satpaper.DEFAULTS
+    fm = fc["capital"] * (1 - fc["keep_free_pct"] / 100.0)
     s = sizing or optpicks.STATE.get("sizing") or dict(optpicks.SIZING_DEFAULT)
     oc = optpicks.capital_for(OPT_KEY, s)
     return {"elite": {"capital": elite.PAPER_CAPITAL, "margin": elite.NOTIONAL / elite.LEVERAGE, "position": elite.NOTIONAL},
             "optpicks": {"capital": oc, "margin": oc, "position": s["put_capital"] * s["put_leverage"] + s["call_capital"] * s["call_leverage"]},
+            "solo": {"capital": sc["capital"], "margin": sc["capital"], "position": sc["capital"] * max(sc[k] for k in solo.LEV_KEYS)},
+            "fly": {"capital": fc["capital"], "margin": fm, "position": fm * fc["leverage"]},
             "flush": {"capital": FLUSH_UNIT, "margin": FLUSH_UNIT, "position": flush.NOTIONAL}}
 
 
 # Strategies whose page prices its past trades again at today's page size (optpicks.price(trade, sizing)). Elite 4 Edge and Flush Short store each
 # trade's result once, at the size it had, so for them the stored multiple stays right whatever happens to the page later.
+# The One Trade Plan and the Saturday Fly store the size with the trade too: each of their trades brings its own "unit" (the page capital it opened with).
 REPRICED = {"optpicks"}
 
 
@@ -167,7 +222,7 @@ def replay(trades, cfg, unit, controls=(), rules=True, frozen=None, monthly_resu
     """Walk the strategies' trades in time order and decide, with the fund's rules, which ones the fund takes.
 
     trades: [{id, strat, entry_t, exit_t, net, status ('OPEN'|'CLOSED'), label}] where net is the P&L of ONE page-size trade
-            (for an open trade: its open P&L). controls: [{t, action: pause|resume|stop_all|resume_all, strat?}].
+            (for an open trade: its open P&L); "unit" (optional): the page size this trade was opened at, when it is not today's. controls: [{t, action: pause|resume|stop_all|resume_all, strat?}].
     frozen: {id: {decision, reason, k}} decisions already made (live book). scale multiplies every size (history what-if).
     """
     cap = float(cfg["capital"])
@@ -223,15 +278,16 @@ def replay(trades, cfg, unit, controls=(), rules=True, frozen=None, monthly_resu
             continue
         k = x["strat"]
         s = S[k]
+        u = x.get("unit") or unit[k]
         if kind == "in":
             fr = (frozen or {}).get(x["id"])
-            kk, why = K[k], None
+            kk, why = (scale * scap[k] / u["capital"] if x.get("unit") and u["capital"] else K[k]), None
             if fr:
-                kk, why = (frozen_k(fr, unit[k], kk, k in REPRICED) if fr.get("decision") == "TAKEN" else fr.get("k", kk)), (fr.get("reason") if fr.get("decision") == "SKIPPED" else None)
+                kk, why = (frozen_k(fr, u, kk, k in REPRICED) if fr.get("decision") == "TAKEN" else fr.get("k", kk)), (fr.get("reason") if fr.get("decision") == "SKIPPED" else None)
             elif kk <= 0:
                 why = "no capital allocated to this strategy"
             elif rules:
-                need = unit[k]["margin"] * kk
+                need = u["margin"] * kk
                 used = sum(sum(S[j]["open"].values()) for j in ORDER)
                 if st["stop_all"]:
                     why = f"fund stopped ({st['stop_all']})"
@@ -246,14 +302,14 @@ def replay(trades, cfg, unit, controls=(), rules=True, frozen=None, monthly_resu
                 elif used + need > cap * max(scale, 1.0) * cfg["max_use_pct"] / 100.0 + 0.01:
                     why = f"fund utilisation cap ({cfg['max_use_pct']:g}%) would be passed"
             take = why is None
-            rows[x["id"]] = {"id": x["id"], "strat": k, "label": x.get("label"), "entry_t": t, "k": round(kk, 4), "margin": round(unit[k]["margin"] * kk, 2) if take else 0.0,
-                             "position": round(unit[k]["position"] * kk, 2) if take else 0.0,
+            rows[x["id"]] = {"id": x["id"], "strat": k, "label": x.get("label"), "entry_t": t, "k": round(kk, 4), "margin": round(u["margin"] * kk, 2) if take else 0.0,
+                             "position": round(u["position"] * kk, 2) if take else 0.0,
                              "decision": "TAKEN" if take else "SKIPPED", "reason": why, "status": x.get("status"), "exit_t": x.get("exit_t"),
                              "unit_net": x.get("net"), "net": (kk * x["net"] if take and x.get("net") is not None else None)}
             mrow(ym(t))["taken" if take else "skipped"] += 1
             s["taken" if take else "skipped"] += 1
             if take:
-                s["open"][x["id"]] = unit[k]["margin"] * kk
+                s["open"][x["id"]] = u["margin"] * kk
             continue
         r = rows.get(x["id"])                                    # "out"
         if not r or r["decision"] != "TAKEN":
@@ -310,17 +366,60 @@ def month_stats(res, first, last, target_pct):
 
 
 # ================================================================ history (backtest of this plan)
-def history_trades(stress=False):
-    """Backtest trades of the three strategies as page-size trades. Option Picks 'stress' = 5% worse fills and double fees."""
-    import elite
+FLY_WINGS = 0.004                                 # the two bought wings of the Saturday Fly, as a share of BTC's price: the average of its first three paper trades (0.2% to 0.8%)
+
+
+def _worse(gross, turnover, costs):
+    """A trade per 1 BTC with every option sold 5% cheaper and bought 5% dearer, and double fees."""
+    return gross - 0.05 * turnover - 2 * costs
+
+
+def solo_history(cfg=None, stress=False):
+    """The One Trade Plan's backtest at its page size, with the page's own size rule."""
+    import solo
+    from mtplan import size
+    c = cfg or solo.DEFAULTS
+    out = []
+    for t in (solo.backtest_data() or {}).get("trades") or []:
+        q = size(c["capital"], c[solo.KINDS[t["kind"]]["lev"]], t["spot"], t["nlegs"])
+        net = t["net_btc"]
+        if stress:
+            net = _worse(t["gross_btc"], t["credit"] + sum(t["exits"]) + (t["wing_cost"] or 0.0) + (t["wing_value"] or 0.0), t["costs_btc"])
+        a = int(datetime.strptime(t["entry_ist"], "%Y-%m-%d %H:%M").replace(tzinfo=IST).timestamp())
+        b = int(datetime.strptime(t["exit_ist"], "%Y-%m-%d %H:%M").replace(tzinfo=IST).timestamp())
+        out.append({"id": f"solo:{t['day']}-{t['check']}", "strat": "solo", "entry_t": a, "exit_t": b, "net": round(net * q, 2), "status": "CLOSED", "label": t["name"]})
+    return out
+
+
+def fly_history(cfg=None, stress=False):
+    """The Saturday Fly's backtest at its paper bot's size: Delta's margin on both sold legs plus the wings, from the capital that is not kept free.
+    (The backtest page sizes one leg on the whole capital: more than twice as large. The fund follows the paper bot.)"""
+    import satfly
+    import satpaper
+    c = cfg or satpaper.DEFAULTS
+    out = []
+    for t in satfly.history().get("trades") or []:
+        wings = FLY_WINGS * t["spot"]
+        full = int(c["capital"] * (1 - c["keep_free_pct"] / 100.0) / (2 * t["spot"] / c["leverage"] + wings) / 0.001 + 1e-9)
+        q = satpaper.lots_with(full, t.get("share", 1.0)) * 0.001
+        net = t["gross_btc"] - t["fees_btc"]
+        if stress:                                    # settled, so only the entry is traded: the sold pair (credit + wings) and the wings
+            net = _worse(t["gross_btc"], t["credit"] + 2 * wings, t["fees_btc"])
+        et, st = satpaper.times(date.fromisoformat(t["day"]))
+        out.append({"id": f"fly:{t['day']}", "strat": "fly", "entry_t": et, "exit_t": st, "net": round(net * q, 2), "status": "CLOSED", "label": "Saturday Fly"})
+    return out
+
+
+def history_trades(stress=False, solo_cfg=None, fly_cfg=None):
+    """Backtest trades of the four strategies as page-size trades. 'stress' = every option filled 5% worse, with double fees."""
     import flush
     import optpicks
-    out = []
-    for r in ((elite.STATE.get("data") or {}).get("A") or {}).get("trades") or []:
-        if r.get("status") == "CLOSED":
-            out.append({"id": f"elite:{r['strategy']}-{r['signal_t']}", "strat": "elite", "entry_t": r["entry_t"], "exit_t": r["exit_t"], "net": r["net"], "status": "CLOSED",
-                        "label": f"{r['wb']} {r['side']}"})
-    for r in (optpicks.STATE.get("rows") or {}).get(OPT_KEY) or []:
+    out = solo_history(solo_cfg, stress) + fly_history(fly_cfg, stress)
+    sizing = optpicks.STATE.get("sizing") or dict(optpicks.SIZING_DEFAULT)
+    rows = (optpicks.STATE.get("rows") or {}).get(OPT_KEY) or []
+    if optpicks.compounding(sizing) and (optpicks.STATE.get("raw") or {}).get(OPT_KEY):          # the fund's sizes do not compound: a compounded page is priced again at its fixed size
+        rows = optpicks.price_seq(OPT_KEY, [r for r in optpicks.STATE["raw"][OPT_KEY] if not r.get("skip")], {**sizing, "compound": False})
+    for r in rows:
         v = r.get("net_v2") if stress else r.get("net")
         if v is None:
             continue
@@ -333,10 +432,10 @@ def history_trades(stress=False):
     return sorted(out, key=lambda x: x["entry_t"])
 
 
-def history(cfg, unit, trades=None, stress_trades=None, now_t=None):
-    """The plan replayed over the backtests, from the first month all three data sets could trade (Option Picks starts Jan 2024)."""
-    tr = history_trades() if trades is None else trades
-    st = history_trades(stress=True) if stress_trades is None else stress_trades
+def history(cfg, unit, trades=None, stress_trades=None, now_t=None, solo_cfg=None, fly_cfg=None):
+    """The plan replayed over the backtests, from the first month Option Picks, the Saturday Fly and the One Trade Plan have data (Jan and Feb 2024)."""
+    tr = history_trades(False, solo_cfg, fly_cfg) if trades is None else trades
+    st = history_trades(True, solo_cfg, fly_cfg) if stress_trades is None else stress_trades
     opt = [x["entry_t"] for x in tr if x["strat"] == "optpicks"]
     if not tr:
         return None
@@ -361,9 +460,15 @@ def history(cfg, unit, trades=None, stress_trades=None, now_t=None):
     fl = [x for x in tr if x["strat"] == "flush"]
     return {"from": first, "to": last, "views": views, "scale": scale, "target_pct": tgt, "stop_pct": cfg["month_loss_pct"],
             "counts": {k: sum(1 for x in keep(tr) if x["strat"] == k) for k in ORDER},
-            "flush_note": (f"Flush Short is in this table only from {ym(fl[0]['entry_t'])} (the site has {len(fl)} of its trades). Its 26-month replay averaged about "
+            "flush_note": _ends(tr) + (f"Flush Short is in this table only from {ym(fl[0]['entry_t'])} (the site has {len(fl)} of its trades). Its 26-month replay averaged about "
                            "1.7 trades and about $42 a month on a $10,000 position, only in falling markets.") if fl else
                           "Flush Short has no trades in this table yet. Its 26-month replay averaged about 1.7 trades and about $42 a month on a $10,000 position."}
+
+
+def _ends(tr):
+    """The One Trade Plan and the Saturday Fly are backtest files that end on a day; Option Picks and Flush Short go on by themselves."""
+    last = {k: max((x["exit_t"] for x in tr if x["strat"] == k), default=None) for k in ("solo", "fly")}
+    return "".join(f"The {INFO[k]['name']} part ends on {_ist(t, '%d %b %Y')}. " for k, t in last.items() if t)
 
 
 def _thin(curve, n=400):
@@ -375,14 +480,65 @@ def _thin(curve, n=400):
 
 
 # ================================================================ live sources
-async def live_trades(start_t, sizing=None):
-    """Paper (or real) trades of the three strategies since the fund started, as page-size trades.
-    sizing: the Option Picks page size these trades are priced at; sync() passes the one it sized the fund's units with, so the two always agree."""
+def _ts(text):
+    return parse_iso(text).timestamp() if text else 0.0
+
+
+async def solo_live(start_t):
+    """The One Trade Plan's paper trades. Each brings the capital it was opened with as its own unit: a later change on its page does not move it."""
+    import solo
+    out = []
+    async for d in db[solo.COLL].find({"status": {"$in": ["open", "closed"]}}):
+        r, cfg, q = d.get("rule") or {}, d.get("settings") or {}, d.get("qty") or 0.0
+        if not d.get("legs") or not r.get("entry_ts") or not cfg.get("capital") or r["entry_ts"] < start_t:
+            continue
+        done = d["status"] == "closed" and r.get("net") is not None and r.get("exit_ts")
+        out.append({"id": f"solo:{d['_id']}", "strat": "solo", "entry_t": int(r["entry_ts"]), "exit_t": int(r["exit_ts"]) if done else None, "status": "CLOSED" if done else "OPEN",
+                    "net": r["net"] if done else r.get("pnl_now") or 0.0, "label": d.get("name") or solo.SOLO,
+                    "unit": {"capital": cfg["capital"], "margin": cfg["capital"], "position": round(q * (d.get("spot") or 0.0) * len(d["legs"]), 2)}})
+    return out
+
+
+async def fly_live(start_t):
+    """The Saturday Fly's paper trades, with the capital and margin each was opened with."""
+    import satpaper as sp
+    out = []
+    async for d in db[sp.COLL].find({"status": {"$in": ["open", "settling", "closed"]}}):
+        r, cfg = d.get("rule") or {}, d.get("settings") or {}
+        if not d.get("lots") or not cfg.get("capital"):
+            continue
+        et, st = sp.times(date.fromisoformat(d["expiry"]))
+        if et < start_t:
+            continue
+        done = d["status"] == "closed" and r.get("net") is not None
+        out.append({"id": f"fly:{d['_id']}", "strat": "fly", "entry_t": et, "exit_t": int(r.get("exit_ts") or st) if done else None, "status": "CLOSED" if done else "OPEN",
+                    "net": r["net"] if done else r.get("pnl_now") or 0.0, "label": f"Iron fly {d['expiry']}" + (", half size" if d.get("share", 1.0) < 1 else ""),
+                    "unit": {"capital": cfg["capital"], "margin": d.get("capital_used") or cfg["capital"], "position": round(d["lots"] * 0.001 * (d.get("spot") or 0.0) * 2, 2)}})
+    return out
+
+
+async def live_trades(start_t, sizing=None, strats=None, joined=None):
+    """Paper (or real) trades of the strategies since the fund started, as page-size trades.
+    sizing: the Option Picks page size these trades are priced at; sync() passes the one it sized the fund's units with, so the two always agree.
+    strats: which ones (the fund's own four when not given; the BTC Dashboard also asks for "elite"). joined: {strategy: when it joined the fund}."""
+    want = tuple(strats or ORDER)
+    since = {k: max(start_t, _ts((joined or {}).get(k))) for k in want}
+    out = []
+    if "solo" in want:
+        out += await solo_live(since["solo"])
+    if "fly" in want:
+        out += await fly_live(since["fly"])
+    if {"elite", "optpicks", "flush"} & set(want):
+        out += await _older(start_t, sizing, want)
+    return sorted(out, key=lambda x: x["entry_t"])
+
+
+async def _older(start_t, sizing, want):
     import elite
     import flush
     import optpicks
     out = []
-    async for t in db.elite_trades.find({"status": {"$in": ["OPEN", "CLOSED"]}}):
+    async for t in db.elite_trades.find({"status": {"$in": ["OPEN", "CLOSED"] if "elite" in want else []}}):
         if (t.get("entry_t") or 0) < start_t:
             continue
         opened = t["status"] == "OPEN"
@@ -390,7 +546,7 @@ async def live_trades(start_t, sizing=None):
                     "net": elite.Engine.unrealized(t, elite.ENGINE.last_price) if opened else t.get("net"),
                     "label": f"{t.get('wb')} {t.get('side')}" + ("" if t.get("mode") == "PAPER" else f" · {t.get('mode')}")})
     sizing = sizing or optpicks.STATE.get("sizing") or dict(optpicks.SIZING_DEFAULT)
-    async for t in db.opt_live.find({"key": OPT_KEY, "status": {"$in": ["OPEN", "CLOSED"]}}):
+    async for t in db.opt_live.find({"key": OPT_KEY, "status": {"$in": ["OPEN", "CLOSED"] if "optpicks" in want else []}}):
         if not (t.get("legs") and t.get("price") and t.get("entry_ist")):
             continue
         et = int(datetime.fromisoformat(t["entry_ist"]).replace(tzinfo=IST).timestamp())
@@ -401,7 +557,7 @@ async def live_trades(start_t, sizing=None):
         closed = t["status"] == "CLOSED" and p.get("net") is not None
         out.append({"id": f"optpicks:{t['_id']}", "strat": "optpicks", "entry_t": et, "exit_t": optpicks.settle_t(d) if closed else None,
                     "status": "CLOSED" if closed else "OPEN", "net": p.get("net") if closed else 0.0, "label": f"Short straddle {t['day']}"})
-    for r in (flush.STATE.get("data") or {}).get("rows") or []:
+    for r in ((flush.STATE.get("data") or {}).get("rows") or []) if "flush" in want else []:
         if r.get("status") in ("OPEN", "CLOSED") and (r.get("fill_t") or 0) >= start_t:
             out.append({"id": f"flush:{r['signal_id']}", "strat": "flush", "entry_t": r["fill_t"], "exit_t": r.get("exit_t"), "status": r["status"], "net": r.get("net"),
                         "label": "Flush SHORT"})
@@ -425,44 +581,65 @@ def candle_gaps(b5, step=300):
     return missing, worst, at
 
 
-async def check_elite(now_t):
-    import elite
-    out = []
-    b5 = elite.STATE.get("bars5") or []
-    if not b5:
-        return [_chk("5-minute candles", "WAIT", "The candle store is still loading (a few minutes after a restart).")]
-    missing, worst, at = candle_gaps(b5)
-    out.append(_chk("5-minute candles, no gaps", "OK" if missing == 0 else "FAIL" if worst >= 12 else "WARN",
-                    f"{len(b5):,} candles since {_ist(b5[0]['t'], '%d %b %Y')}, {missing} missing" + (f" (longest gap {worst * 5} min from {_ist(at)} IST)" if missing else ""),
-                    "Signals are built from Delta BTCUSD 5-minute candles. A 1h or 4h candle is used only when at least 90% of its 5-minute candles are present."))
-    age = now_t - (b5[-1]["t"] + 300)
-    out.append(_chk("Latest candle on time", "OK" if age <= 720 else "FAIL", f"last candle closed {_ist(b5[-1]['t'] + 300, '%d %b %H:%M')} IST, {int(age // 60)} min ago"))
-    st = await db.elite_state.find_one({"_id": "state"}) or {}
-    fr = elite.STATE.get("frames")
-    if fr and st.get("live_start"):
-        last_tc = max(fr[tf][0][-1]["tc"] for tf in fr if fr[tf][0])
-        seen = st.get("last_tc") or 0
-        out.append(_chk("Every candle close scanned", "OK" if seen >= last_tc else "WARN",
-                        f"scanned up to {_ist(seen, '%d %b %H:%M')} IST" + ("" if seen >= last_tc else f"; newest close {_ist(last_tc, '%d %b %H:%M')} IST is waiting")))
-        live_t = parse_iso(st["live_start"]).timestamp()
-        cands = elite.candidates(fr, live_t - 86400, seen)
-        want = {f"{g['key']}-{g['t']}": g for g in cands if g["t"] > live_t}
-        allc = {f"{g['key']}-{g['t']}" for g in cands}
-        logged = {d["_id"]: d async for d in db.elite_signals.find({}, {"status": 1, "reason": 1, "ist": 1, "wb": 1, "t": 1})}
-        miss = sorted(set(want) - set(logged))
-        extra = sorted(i for i, d in logged.items() if i not in allc and (d.get("t") or 0) > live_t - 86400 + 3600)
-        took = sum(1 for d in logged.values() if d.get("status") == "TAKEN")
-        out.append(_chk("No signal missed", "OK" if not miss and not extra else "FAIL",
-                        f"{len(want)} signals on the candles since the live start, {len(logged)} recorded ({took} taken)" +
-                        (f"; NOT recorded: {', '.join(elite.STRATS[want[i]['key']]['wb'] + ' ' + _ist(want[i]['t'], '%d %b %H:%M') for i in miss[:4])}" if miss else "") +
-                        (f"; recorded but no longer on the candles: {len(extra)}" if extra else ""),
-                        "The signal rules are run again over the stored candles and compared with what the live engine recorded at the time."))
-        bad = [d for d in logged.values() if d.get("status") == "SKIPPED" and any(w in (d.get("reason") or "") for w in ("15 minutes", "no live price", "not placed", "did not fill"))]
-        out.append(_chk("No signal lost to a delay or an error", "OK" if not bad else "WARN",
-                        "none" if not bad else f"{len(bad)} skipped for a technical reason, last: {bad[-1].get('wb')} {bad[-1].get('ist')} ({bad[-1].get('reason')})"))
-    else:
-        out.append(_chk("Every candle close scanned", "WAIT", "The live engine has not finished its first scan yet."))
-    out.append(_chk("Engine", "OK" if not elite.STATE.get("error") else "FAIL", elite.STATE.get("error") or "running, no error"))
+def _bot_alive(beat, now_t, limit=600):
+    """A paper bot writes a heartbeat after every pass."""
+    if beat.get("error"):
+        return _chk("Paper bot", "FAIL", str(beat["error"])[:160])
+    if not beat.get("computed_at"):
+        return _chk("Paper bot", "WAIT", "The first pass is due a few minutes after a restart.")
+    age = now_t - parse_iso(beat["computed_at"]).timestamp()
+    return _chk("Paper bot", "OK" if age <= limit else "FAIL", f"last pass {int(age)} s ago, no error")
+
+
+async def check_solo(now_t):
+    import solo
+    cfg = await solo.settings()
+    docs = {d["_id"]: d async for d in db[solo.COLL].find({})}
+    today = datetime.fromtimestamp(now_t, IST).date()
+    due, d = [], solo.FIRST_DAY
+    while d <= today + timedelta(days=1):
+        for c in solo.ORDER:
+            slot = solo.CHECKS[c]["slot"]
+            if solo.trades_on(d, slot) and now_t > solo.entry_ts(d, slot) + 900:
+                due.append(f"{d.isoformat()}-{c}")
+        d += timedelta(days=1)
+    norec = [x for x in due if x not in docs]
+    took = [x for x in due if (docs.get(x) or {}).get("status") in ("open", "closed")]
+    bad = [x for x in due if (docs.get(x) or {}).get("status") == "skipped"]
+    out = [_chk("Every check made", ("OK" if not norec else "FAIL") if cfg["enabled"] else "WARN",
+                "its paper bot is switched off on its own page" if not cfg["enabled"] else
+                f"{len(due)} checks since {solo.FIRST_DAY.strftime('%d %b')}: {len(took)} traded, {len(due) - len(took) - len(bad) - len(norec)} no trade by the rules, {len(bad)} skipped" + (f"; no record: {', '.join(norec[-3:])}" if norec else ""),
+                "The plan looks at 23:30, 09:30 and 12:30 IST, never for a Saturday expiry.")]
+    out.append(_chk("No trade lost to missing prices", "OK" if not bad else "WARN", "none" if not bad else f"{len(bad)} skipped, last {bad[-1]}: {docs[bad[-1]].get('why')}"))
+    tr = sorted((d for d in docs.values() if (d.get("rule") or {}).get("entry_ts") and d.get("status") in ("open", "closed")), key=lambda d: d["rule"]["entry_ts"])
+    over = [b["_id"] for a, b in zip(tr, tr[1:]) if b["rule"]["entry_ts"] < (a["rule"].get("exit_ts") or now_t)]
+    out.append(_chk("Only one trade at a time", "OK" if not over else "FAIL", f"{len(tr)} trades, none overlap" if not over else f"overlapping: {', '.join(over[-3:])}"))
+    late = [d["_id"] for d in tr if not d.get("seen_live")]
+    out.append(_chk("Entries seen live", "OK" if not late else "WARN", f"{len(tr)} of {len(tr)} trades" if not late else f"{len(late)} rebuilt from Delta's history after the entry: {', '.join(late[-3:])}"))
+    out.append(_bot_alive(solo.HEARTBEAT, now_t))
+    return out
+
+
+async def check_fly(now_t):
+    import satpaper as sp
+    cfg = await sp.settings()
+    docs = {d["_id"]: d async for d in db[sp.COLL].find({})}
+    due, d = [], sp.FIRST_EXPIRY
+    while sp.times(d)[0] + 3900 < now_t:
+        due.append(d.isoformat())
+        d += timedelta(days=7)
+    norec = [x for x in due if x not in docs or not docs[x].get("status")]
+    skip = [x for x in due if (docs.get(x) or {}).get("status") == "skipped"]
+    out = [_chk("Every Friday 21:30 entry", ("OK" if not norec and not skip else "FAIL" if norec else "WARN") if cfg["enabled"] else "WARN",
+                "its paper bot is switched off on its own page" if not cfg["enabled"] else
+                f"{len(due)} weeks since {sp.FIRST_EXPIRY.strftime('%d %b')}: {len(due) - len(norec) - len(skip)} traded" + (f", skipped {', '.join(skip[-3:])}" if skip else "") + (f", no record {', '.join(norec[-3:])}" if norec else ""))]
+    unset = [x for x in due if (docs.get(x) or {}).get("status") in ("open", "settling") and now_t > sp.times(date.fromisoformat(x))[1] + 6 * 3600]
+    out.append(_chk("Settled at Delta's price", "OK" if not unset else "FAIL", "every finished week has its settlement" if not unset else f"no settlement yet for {', '.join(unset)}"))
+    sized = [x for x in due if "share" in (docs.get(x) or {})]
+    wrong = [x for x in sized if docs[x]["share"] != sp.share_of(docs[x].get("rv30"))]
+    out.append(_chk("Half size in volatile weeks", "WAIT" if not sized else "OK" if not wrong else "FAIL",
+                    "no week has opened under this rule yet (it began on 22 Dec 2026)" if not sized else f"{len(sized)} weeks sized by the rule" + (f"; {len(wrong)} do not match" if wrong else "")))
+    out.append(_bot_alive(sp.HEARTBEAT, now_t))
     return out
 
 
@@ -557,7 +734,17 @@ async def check_optpicks(now_t):
 
 
 async def check_server(now_t):
+    import elite
     out = []
+    b5 = elite.STATE.get("bars5") or []                # the site's 5-minute candle store (it is filled by the Elite 4 Edge loop)
+    if not b5:
+        out.append(_chk("5-minute candles", "WAIT", "The candle store is still loading (a few minutes after a restart)."))
+    else:
+        missing, worst, at = candle_gaps(b5)
+        out.append(_chk("5-minute candles, no gaps", "OK" if missing == 0 else "FAIL" if worst >= 12 else "WARN",
+                        f"{len(b5):,} candles since {_ist(b5[0]['t'], '%d %b %Y')}, {missing} missing" + (f" (longest gap {worst * 5} min from {_ist(at)} IST)" if missing else "")))
+        age = now_t - (b5[-1]["t"] + 300)
+        out.append(_chk("Latest candle on time", "OK" if age <= 720 else "FAIL", f"last candle closed {_ist(b5[-1]['t'] + 300, '%d %b %H:%M')} IST, {int(age // 60)} min ago"))
     try:
         ts = [r["at_dt"] async for r in db.server_stats.find({}, {"at_dt": 1}).sort("at_dt", 1)]
     except Exception:
@@ -568,7 +755,7 @@ async def check_server(now_t):
         out.append(_chk("Server running without a break", "OK" if not gaps else "WARN",
                         f"heartbeat every 5 minutes since {_ist(ts[0], '%d %b %H:%M')} IST, " + ("no break" if not gaps else
                         f"{len(gaps)} breaks, longest {max(g for _, g in gaps) / 60:.0f} min (from {_ist(max(gaps, key=lambda x: x[1])[0], '%d %b %H:%M')} IST)"),
-                        "An update of the site restarts the server for about a minute. A signal whose candle closes during a longer break can be late; Elite and Option Picks record that as skipped or missed."))
+                        "An update of the site restarts the server for about a minute. An entry that falls in a longer break can be late; the strategies record that as skipped, missed or rebuilt."))
     else:
         out.append(_chk("Server running without a break", "WAIT", "The heartbeat history is still short."))
     try:
@@ -585,7 +772,7 @@ async def check_server(now_t):
 async def integrity():
     now_t = time.time()
     res = {}
-    for key, fn in (("elite", check_elite), ("optpicks", check_optpicks), ("flush", check_flush), ("server", check_server)):
+    for key, fn in (("solo", check_solo), ("optpicks", check_optpicks), ("fly", check_fly), ("flush", check_flush), ("server", check_server)):
         try:
             res[key] = await fn(now_t)
         except Exception as e:
@@ -598,7 +785,8 @@ async def integrity():
 
 
 # ================================================================ decisions
-def decisions(cfg, unit, res, integ, flush_market, opt_next, hist):
+def decisions(cfg, unit, res, integ, flush_market, nexts, hist):
+    """nexts: {strategy: "24 Dec 23:30 IST, Down Strangle"}: the next entry, if it is known."""
     st, cap = res["state"], cfg["capital"]
     out = []
     tgt, lim = cfg["target_pct"] / 100 * cap, cfg["month_loss_pct"] / 100 * cap
@@ -617,7 +805,7 @@ def decisions(cfg, unit, res, integ, flush_market, opt_next, hist):
         nm = INFO[k]["name"]
         if sc <= 0:
             out.append({"key": k, "status": "OFF", "text": f"{nm}: no capital allocated."}); continue
-        size = f"{res['K'][k]:.2f}× its page size (position ${unit[k]['position'] * res['K'][k]:,.0f})"
+        size = f"{res['K'][k]:.2f}× its page size (position {'up to ' if k in ("solo", "fly") else ''}${unit[k]['position'] * res['K'][k]:,.0f})"
         room = cfg["strat_dd_pct"][k] / 100 * sc + s["dd"]
         if s["paused"]:
             out.append({"key": k, "status": "PAUSED", "text": f"{nm}: paused, {s['paused']}. Press Resume to let it trade again."})
@@ -626,19 +814,18 @@ def decisions(cfg, unit, res, integ, flush_market, opt_next, hist):
         elif s["open_trades"]:
             out.append({"key": k, "status": "IN TRADE", "text": f"{nm}: in a trade at {size}, ${s['in_use']:,.0f} margin in use. Room to its stop ${room:,.0f}."})
         else:
-            extra = f" Next entry {opt_next}." if k == "optpicks" and opt_next else ""
-            out.append({"key": k, "status": "TRADE", "text": f"{nm}: waiting for its next signal at {size}. Room to its stop ${room:,.0f}.{extra}"})
+            extra = f" Next entry {nexts[k]}." if (nexts or {}).get(k) else ""
+            out.append({"key": k, "status": "TRADE", "text": f"{nm}: waiting for its next {'signal' if k == 'flush' else 'entry'} at {size}. Room to its stop ${room:,.0f}.{extra}"})
     if integ:
         sm = integ.get("summary") or {}
-        bad = [f"{INFO.get(g, {'name': 'Server'})['name']}: {c['name']}" for g in ("elite", "optpicks", "flush", "server") for c in integ.get(g, []) if c["status"] in ("FAIL", "WARN")]
+        bad = [f"{INFO.get(g, {'name': 'Server'})['name']}: {c['name']}" for g in (*ORDER, "server") for c in integ.get(g, []) if c["status"] in ("FAIL", "WARN")]
         out.append({"key": "signals", "status": "OK" if not bad else "CHECK", "text": f"Signal check: {sm.get('ok')} of {sm.get('total')} checks pass." +
                     (f" Look at: {'; '.join(bad[:4])}." if bad else "")})
     h = ((hist or {}).get("views") or {}).get("rules", {}).get("summary")
     if h:
         out.append({"key": "target", "status": "INFO", "text": f"Target check: in the backtest this plan reached {cfg['target_pct']:g}% in {h['hit']} of {h['months']} months "
                     f"(average {h['avg_pct']:+.1f}%, worst {h['worst_pct']:+.1f}%). A target cannot be forced; the fund never raises size to chase it."})
-    out.append({"key": "real", "status": "PAPER", "text": "Paper fund: no order is sent. Real money is possible only through Elite 4 Edge's own switch (off unless you turn it on); "
-                "Option Picks and Flush Short have no real-order code."})
+    out.append({"key": "real", "status": "PAPER", "text": "Paper fund: no order is sent. Orders for the One Trade Plan and the Saturday Fly are made only by the Option Bot, on its own page and with its own switches."})
     return out
 
 
@@ -676,12 +863,15 @@ async def sync():
     import flush
     import optpicks
     cfg = await settings()
+    import satpaper
+    import solo
     sizing = await optpicks.get_sizing()                  # read once: the fund's units and the trades' prices below must use the same page size
-    unit = units(sizing)
+    solo_cfg, fly_cfg = await solo.settings(), await satpaper.settings()
+    unit = units(sizing, solo_cfg, fly_cfg)
     fixed = await repair(unit)                            # None except on the one pass that repairs (23 Dec 2026)
     again = " (decided again after the correction of 23 Dec 2026)" if fixed is not None else ""
     start_t = parse_iso(cfg["start"]).timestamp()
-    src = await live_trades(start_t, sizing)
+    src = await live_trades(start_t, sizing, joined=cfg.get("joined"))
     led = {d["_id"]: d async for d in db.fund_trades.find({})}
     ctl = [{"t": c["t"], "action": c["action"], "strat": c.get("strat")} async for c in db.fund_controls.find({"t": {"$gte": start_t}}).sort("t", 1)]
     res = replay(src, cfg, unit, controls=ctl, rules=True, frozen=led)
@@ -709,9 +899,8 @@ async def sync():
     now = time.time()
     if STATE["history"] is None or now - STATE["history_at"] > 600 or STATE.get("history_cfg") != _cfg_key(cfg, unit):
         try:
-            import elite
-            ready = bool(elite.STATE.get("data")) and bool((optpicks.STATE.get("rows") or {}).get(OPT_KEY))      # both backtests loaded (a few minutes after a restart)
-            STATE.update(history=history(cfg, unit) if ready else None, history_at=now if ready else 0.0, history_cfg=_cfg_key(cfg, unit))
+            ready = bool((optpicks.STATE.get("rows") or {}).get(OPT_KEY))      # Option Picks' backtest is loaded a little after a restart; the other two are files
+            STATE.update(history=history(cfg, unit, solo_cfg=solo_cfg, fly_cfg=fly_cfg) if ready else None, history_at=now if ready else 0.0, history_cfg=_cfg_key(cfg, unit))
         except Exception as e:
             log.exception("fund history")
             STATE["error"] = f"history: {str(e)[:160]}"
@@ -723,10 +912,19 @@ async def sync():
     mnet = st["month_net"] if st["month"] == ym(now) else 0.0
     tgt = cfg["target_pct"] / 100 * cap
     fmk = (flush.STATE.get("data") or {}).get("market_now")
-    nxt = None
+    nexts = {}
+    try:
+        import board
+        name = {board.SOLO: "solo", board.FLY: "fly"}
+        for x in (await board.board()).get("coming") or []:
+            k = name.get(x["name"])
+            if k and k not in nexts and x["state"] == "run":
+                nexts[k] = _ist(x["ts"], "%d %b %H:%M IST") + (f", {x['trade']} if BTC stays here" if x.get("trade") else "")
+    except Exception as e:
+        log.warning("fund: next entries: %s", e)
     for d in (today.date(), today.date() + timedelta(days=1), today.date() + timedelta(days=2)):
         if optpicks.live_entry_t(OPT_KEY, d) > now:
-            nxt = datetime.fromtimestamp(optpicks.live_entry_t(OPT_KEY, d), IST).strftime("%d %b %H:%M IST"); break
+            nexts["optpicks"] = datetime.fromtimestamp(optpicks.live_entry_t(OPT_KEY, d), IST).strftime("%d %b %H:%M IST"); break
     stv = dict(st, month=ym(now), month_net=mnet, month_stop=st["month_stop"] and st["month"] == ym(now), target_hit=st["target_hit"] and st["month"] == ym(now))
     view = dict(res, state=stv)
     strategies = []
@@ -736,7 +934,8 @@ async def sync():
         strategies.append({"key": k, **INFO[k], "alloc_pct": cfg["alloc"][k], "capital": round(sc, 2), "k": round(res["K"][k], 4), "position": round(unit[k]["position"] * res["K"][k], 2),
                            "margin_per_trade": round(unit[k]["margin"] * res["K"][k], 2), "unit_capital": unit[k]["capital"], "in_use": s["in_use"], "open_trades": s["open_trades"],
                            "open_net": round(open_net, 2), "month_net": s["month_net"] if st["month"] == ym(now) else 0.0, "net": s["pnl"], "dd": s["dd"],
-                           "dd_limit": round(cfg["strat_dd_pct"][k] / 100 * sc, 2), "dd_limit_pct": cfg["strat_dd_pct"][k], "paused": s["paused"], "taken": s["taken"], "skipped": s["skipped"]})
+                           "dd_limit": round(cfg["strat_dd_pct"][k] / 100 * sc, 2), "dd_limit_pct": cfg["strat_dd_pct"][k], "paused": s["paused"], "taken": s["taken"], "skipped": s["skipped"],
+                           "next": nexts.get(k), "joined": (cfg.get("joined") or {}).get(k)})
     data = {"name": NAME, "paper_only": True, "computed_at": iso(now_utc()), "settings": cfg, "defaults": DEFAULTS, "why_defaults": WHY_DEFAULT, "strategies": strategies,
             "fund": {"capital": cap, "value": round(cap + st["closed"] + st["open"], 2), "closed": st["closed"], "open": st["open"], "peak": st["peak"],
                      "dd": round(min(0.0, st["closed"] + st["open"] - st["peak"]), 2), "dd_limit": round(cfg["fund_dd_pct"] / 100 * cap, 2), "in_use": st["in_use"],
@@ -745,7 +944,7 @@ async def sync():
                      "month": {"key": ym(now), "net": round(mnet, 2), "pct": round(mnet / cap * 100, 2) if cap else 0.0, "target_pct": cfg["target_pct"], "target": round(tgt, 2),
                                "loss_limit": round(cfg["month_loss_pct"] / 100 * cap, 2), "gap": round(max(0.0, tgt - mnet), 2), "days_left": dim - today.day + 1,
                                "per_day": round(max(0.0, tgt - mnet) / (dim - today.day + 1), 2), "stopped": stv["month_stop"], "target_hit": stv["target_hit"]}},
-            "decisions": decisions(cfg, unit, view, STATE.get("integrity"), fmk, nxt, STATE.get("history")),
+            "decisions": decisions(cfg, unit, view, STATE.get("integrity"), fmk, nexts, STATE.get("history")),
             "ledger": [dict(r, entry_ist=_ist(r["entry_t"], "%Y-%m-%d %H:%M"), exit_ist=_ist(r["exit_t"], "%Y-%m-%d %H:%M") if r.get("exit_t") else None,
                             name=INFO[r["strat"]]["name"]) for r in res["rows"][::-1][:300]]}
     STATE.update(computed_at=data["computed_at"], data=data, error=None)
@@ -753,7 +952,7 @@ async def sync():
 
 
 def _cfg_key(cfg, unit):
-    return repr(sorted((k, repr(v)) for k, v in cfg.items() if k != "start")) + repr(sorted((k, v["capital"]) for k, v in unit.items()))
+    return repr(sorted((k, repr(v)) for k, v in cfg.items() if k not in ("start", "joined"))) + repr(sorted((k, v["capital"], v["position"]) for k, v in unit.items()))
 
 
 async def dashboard(is_admin=False):
@@ -788,7 +987,7 @@ async def control(action, strat, by):
     elif action == "restart":
         await db.fund_trades.delete_many({})
         await db.fund_controls.delete_many({})
-        await db.fund_settings.update_one({"_id": "cfg"}, {"$set": {"start": iso(now_utc())}}, upsert=True)
+        await db.fund_settings.update_one({"_id": "cfg"}, {"$set": {"start": iso(now_utc()), "plan": PLAN}, "$unset": {"joined": ""}}, upsert=True)
         await event("start", f"Fund book restarted by {by}: P&L, peaks and stops begin again from now. Settings are kept.", "warn")
         return await sync()
     else:

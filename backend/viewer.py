@@ -169,15 +169,30 @@ def optpicks_view(out):
 
 
 # ---------------------------------------------------------------- Fund Manager (if an admin shows it to users)
+# The One Trade Plan and the Saturday Fly are admin pages: users get a neutral name, no trade name and no link (as "Saturday Pick" on the journal page).
+FUND_NAMES = {"solo": "Option plan", "fly": "Saturday Pick"}
+FUND_HIDE = ("One Trade Plan", "Saturday Fly")
+FUND_DD = ("dd", "dd_limit", "dd_limit_pct", "peak")
+
+
 def fund_view(out):
-    """Fund value, allocation, journal and history. No strategy descriptions, signal-check details, plan reasoning or Delta balance."""
-    res = _drop(out, ("why_defaults", "exchange", "defaults"))
-    res["strategies"] = [_drop(s, ("what",)) for s in out.get("strategies") or []]
-    res["decisions"] = [d for d in out.get("decisions") or [] if d.get("key") in ("fund", "real")]
+    """Fund value, allocation, journal and history. No strategy descriptions, signal-check details, plan reasoning or Delta balance, and no
+    drawdown figures (owner, 24 Nov 2026)."""
+    res = _drop(out, ("why_defaults", "exchange", "defaults", "settings"))
+    if out.get("fund"):
+        res["fund"] = _drop(out["fund"], ("dd", "dd_limit", "peak"))
+    res["strategies"] = [{**_drop(s, ("what", "next") + FUND_DD), "paused": bool(s.get("paused")), **({"name": FUND_NAMES[s["key"]], "to": None} if s.get("key") in FUND_NAMES else {})} for s in out.get("strategies") or []]
+    res["ledger"] = [{**_drop(r, ("reason",)), **({"name": FUND_NAMES[r["strat"]], "label": "Options"} if r.get("strat") in FUND_NAMES else {})} for r in out.get("ledger") or []]
+    res["decisions"] = [{**d, "text": "Paper fund: no order is sent."} if d["key"] == "real" else {**d, "text": "The fund is stopped: no new trades."} if "from its peak" in (d.get("text") or "") else d
+                        for d in out.get("decisions") or [] if d.get("key") in ("fund", "real")]
     if out.get("integrity"):
         res["integrity"] = {"summary": out["integrity"].get("summary")}
     if out.get("history"):
-        res["history"] = _drop(out["history"], ("flush_note",))
-    res["events"] = [e for e in out.get("events") or [] if e.get("kind") in ("start", "target", "closed", "taken")]
+        h = _drop(out["history"], ("flush_note",))
+        h["views"] = {k: {**v, "summary": _drop(v.get("summary"), ("max_dd", "max_dd_pct")) if v.get("summary") else None, "months": [_drop(m, ("stops",)) for m in v.get("months") or []],
+                          "by": {n: _drop(x, ("max_dd",)) for n, x in (v.get("by") or {}).items()}} for k, v in (h.get("views") or {}).items()}
+        h["scale"] = [_drop(x, ("max_dd_pct",)) for x in h.get("scale") or []]
+        res["history"] = h
+    res["events"] = [e for e in out.get("events") or [] if e.get("kind") in ("start", "target", "closed", "taken") and not any(w in (e.get("text") or "") for w in FUND_HIDE)]
     res["viewer"] = True
     return _quiet(res)

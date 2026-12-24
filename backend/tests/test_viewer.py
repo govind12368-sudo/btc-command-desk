@@ -98,6 +98,15 @@ def test_desk_and_fund_views():
     assert f["fund"] == {"value": 10000} and "what" not in f["strategies"][0] and [x["key"] for x in f["decisions"]] == ["fund", "real"]
     assert f["integrity"] == {"summary": {"ok": 19, "total": 19}} and "flush_note" not in f["history"] and [e["kind"] for e in f["events"]] == ["closed"]
     assert all(k not in f for k in ("why_defaults", "exchange", "defaults"))
+    # 24 Dec 2026: the One Trade Plan and the Saturday Fly are admin pages, and users never get drawdown figures
+    f = viewer.fund_view({"fund": {"value": 10000, "dd": -5, "dd_limit": 9, "peak": 3}, "settings": {"alloc": {}}, "strategies": [{"key": "solo", "name": "One Trade Plan", "to": "/solo-plan", "what": "x", "next": "23:30", "dd": -1, "dd_limit": 2, "paused": "down $9 from its peak"},
+                                                                                                          {"key": "fly", "name": "Saturday Fly", "to": "/saturday-sl2x", "paused": None}],
+                          "ledger": [{"strat": "solo", "name": "One Trade Plan", "label": "Down Strangle", "net": 5}, {"strat": "optpicks", "name": "Option Picks 17:10", "label": "Short straddle", "net": 1}],
+                          "decisions": [{"key": "fund", "text": "Fund stopped: fund down $2,600 from its peak"}, {"key": "real", "text": "Orders for the One Trade Plan"}], "events": [{"kind": "taken", "text": "Saturday Fly · Iron fly: taken"}],
+                          "history": {"views": {"rules": {"summary": {"net": 1, "max_dd": -9, "max_dd_pct": -1}, "months": [{"month": "2026-01", "stops": ["down $9"]}], "by": {"solo": {"net": 1, "max_dd": -3}}}}, "scale": [{"size": 1, "max_dd_pct": -4}]}})
+    import json
+    text = json.dumps(f)
+    assert all(w not in text for w in ("One Trade Plan", "Saturday Fly", "Strangle", "Iron", "/solo-plan", "23:30", "max_dd", '"dd', "peak")) and f["strategies"][0]["paused"] is True and f["strategies"][1]["paused"] is False
 
 
 def test_server_refuses_hidden_pages_to_users_and_sends_them_the_reduced_view(monkeypatch):

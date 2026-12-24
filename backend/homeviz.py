@@ -106,7 +106,7 @@ async def _trades():
     async def rest():                                   # Option Picks at its page size, Elite 4 Edge and Flush Short as stored: the same reader the Fund Manager uses
         name = {"optpicks": "picks", "elite": "elite", "flush": "flush"}
         import flush
-        rows = await fundmgr.live_trades(0, await op.get_sizing())
+        rows = await fundmgr.live_trades(0, await op.get_sizing(), strats=("optpicks", "elite", "flush"))
         live = {f"flush:{r['signal_id']}" for r in (flush.STATE.get("data") or {}).get("rows") or [] if r.get("period") == "Live"}      # its rows before the bot started are the backtest
         rows = [x for x in rows if x["strat"] != "flush" or x["id"] in live]
         return [{"s": name[x["strat"]], "in": x["entry_t"], "out": x["exit_t"], "net": x["net"], "label": x["label"]}
