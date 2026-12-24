@@ -35,7 +35,9 @@ api.interceptors.response.use(
   },
   async (err) => {
     const cfg = err.config || {};
-    if (err.response?.status === 401 && !cfg._retry && !cfg.url?.includes("/auth/")) {
+    // /auth/me asks "who is signed in?" when the site opens. The short pass lasts 30 minutes, so after a longer break it must first be renewed with the
+    // remembered session; until 24 Dec 2026 it was not, and people with "Remember me" on saw the sign-in form again.
+    if (err.response?.status === 401 && !cfg._retry && (!cfg.url?.includes("/auth/") || cfg.url === "/auth/me")) {
       cfg._retry = true;
       try {
         refreshing = refreshing || axios.post(`${API}/auth/refresh`, {}, { withCredentials: true });
