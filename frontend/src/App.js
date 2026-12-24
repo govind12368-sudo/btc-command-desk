@@ -53,6 +53,8 @@ function Public() {
   return (
     <Suspense fallback={<PageLoading />}>
     <Routes>
+      {/* The front page itself, not a jump to /login: it is the address people type and search engines keep. */}
+      <Route path="/" element={<Login />} />
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Register />} />
       <Route path="/forgot-password" element={<Forgot />} />

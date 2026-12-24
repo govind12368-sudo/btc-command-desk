@@ -11,7 +11,7 @@ export function useAuthTheme() {
   return [theme, setTheme];
 }
 
-export default function AuthShell({ title, sub, children, wide = false }) {
+export default function AuthShell({ title, sub, children, wide = false, below = null }) {
   const [theme, setTheme] = useAuthTheme();
   const light = theme === "light";
   return (
@@ -39,6 +39,7 @@ export default function AuthShell({ title, sub, children, wide = false }) {
           <div className="mt-6">{typeof children === "function" ? children(light) : children}</div>
         </div>
       </main>
+      {below && below(light)}
       <div className="relative z-10"><SiteFooter light={light} /></div>
     </div>
   );

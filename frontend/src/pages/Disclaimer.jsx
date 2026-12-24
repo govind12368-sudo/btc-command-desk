@@ -2,6 +2,7 @@ import React from "react";
 import { Link } from "react-router-dom";
 import { ShieldCheck } from "lucide-react";
 import { useDesk } from "@/context/DeskContext";
+import { usePageMeta } from "@/lib/pageMeta";
 import { DISCLAIMER, SiteFooter, FreeBadge, DevCredit } from "@/components/brand/Branding";
 
 function Body() {
@@ -25,6 +26,11 @@ function Body() {
 export default function Disclaimer() {
   const { user } = useDesk();
   if (user) return <Body />;
+  return <PublicDisclaimer />;
+}
+
+function PublicDisclaimer() {
+  usePageMeta("Disclaimer | My BTC Partner", "My BTC Partner is for education and research only. It is free, it is not registered with SEBI and it does not give investment advice.", "/disclaimer");
   return (
     <div className="auth-bg min-h-screen px-4 pt-10 text-slate-100">
       <div className="mb-6 text-center"><Link to="/login" className="text-sm text-amber-300 hover:underline" data-testid="disclaimer-back">← Back to sign in</Link></div>

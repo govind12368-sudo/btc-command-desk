@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { useDesk } from "@/context/DeskContext";
 import { errText } from "@/lib/api";
+import { usePageMeta } from "@/lib/pageMeta";
 import AuthShell, { AuthError, AuthLabel, Spinner } from "./AuthShell";
 import { PasswordInput, StrengthMeter, strongEnough } from "@/components/brand/PasswordInput";
 
@@ -12,6 +13,7 @@ const USER = /^[a-zA-Z0-9_.]{3,24}$/;
 export default function Register() {
   const { register } = useDesk();
   const nav = useNavigate();
+  usePageMeta("Create a free account | My BTC Partner", "Create a free My BTC Partner account to study Bitcoin: live BTC market, news and tested strategies. No fees. For learning only.", "/register");
   const [f, setF] = useState({ name: "", username: "", email: "", password: "", confirm_password: "" });
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);

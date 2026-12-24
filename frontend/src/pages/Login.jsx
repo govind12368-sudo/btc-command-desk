@@ -5,10 +5,13 @@ import { errText } from "@/lib/api";
 import AuthShell, { AuthError, AuthLabel, Spinner } from "./auth/AuthShell";
 import { PasswordInput } from "@/components/brand/PasswordInput";
 import { APP_NAME } from "@/config/brand";
+import { usePageMeta } from "@/lib/pageMeta";
+import About from "./auth/About";
 
 export default function Login() {
   const { login } = useDesk();
   const nav = useNavigate();
+  usePageMeta(`${APP_NAME} (mybtcpartner.in): study Bitcoin with tested strategies`, "My BTC Partner is a free website for studying Bitcoin: the live BTC market, news and tested strategies in one place, in simple words. For learning only.", "/");
   const [id, setId] = useState("");
   const [pw, setPw] = useState("");
   const [remember, setRemember] = useState(true);
@@ -27,7 +30,7 @@ export default function Login() {
     } finally { setBusy(false); }
   };
   return (
-    <AuthShell title="Welcome back" sub={`Sign in to your ${APP_NAME} account`}>
+    <AuthShell title="Welcome back" sub={`Sign in to your ${APP_NAME} account`} below={(light) => <About light={light} />}>
       {(light) => (
         <form onSubmit={submit} className="space-y-4" data-testid="login-form">
           <div><AuthLabel light={light}>Username or email address</AuthLabel>
