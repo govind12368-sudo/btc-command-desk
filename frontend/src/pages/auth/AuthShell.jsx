@@ -3,7 +3,7 @@ import { Sun, Moon } from "lucide-react";
 import { DevCredit, FreeBadge, SiteFooter } from "@/components/brand/Branding";
 import Logo from "@/components/brand/Logo";
 import { APP_NAME } from "@/config/brand";
-import MarketHero from "./MarketHero";
+import StoryHero from "./StoryHero";
 
 export function useAuthTheme() {
   const [theme, setTheme] = useState(() => localStorage.getItem("desk-auth-theme") || "dark");
@@ -31,7 +31,7 @@ export default function AuthShell({ title, sub, children, wide = false }) {
         </button>
       </header>
       <main className="relative z-10 mx-auto grid max-w-[1560px] items-center gap-6 px-4 pb-4 pt-1 sm:px-8 lg:grid-cols-[minmax(0,1fr)_auto] lg:gap-12 lg:pt-4 xl:gap-16 xl:px-12">
-        <MarketHero light={light} />
+        <StoryHero light={light} />
         <div className={`auth-card mx-auto w-full lg:w-[420px] xl:w-[440px] ${wide ? "max-w-[520px]" : "max-w-[440px]"} ${light ? "auth-card-light" : ""}`} data-testid="auth-card">
           <div className="mb-5 flex justify-center"><FreeBadge light={light} /></div>
           <h1 className="text-center text-2xl font-bold tracking-tight sm:text-[28px]">{title}</h1>
