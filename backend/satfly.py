@@ -41,7 +41,7 @@ _HIST = {}
 RULES = [
     {"label": "Entry", "text": "Friday 21:30 IST, for the option expiry on Saturday 17:30 IST: sell the at-the-money put and call (same strike, nearest to the BTC index) "
                                "and buy a put and a call at the listed strikes nearest to 5% below and 5% above."},
-    {"label": "Stop", "text": "None, and no target. The wings are the cap: the most the trade can lose is about (5% of BTC minus the credit) per BTC. The previous rule's 2x stop "
+    {"label": "Target and stop", "text": "No target: the trade is closed by the clock, not by a profit level. No stop: the wings are the cap: the most the trade can lose is about (5% of BTC minus the credit) per BTC. The previous rule's 2x stop "
                               "closed 19 trades in three years, 15 of which would have ended better held on (study of 18 Dec 2026)."},
     {"label": "Exit", "text": "Saturday 17:04 IST: buy back the two sold options and sell the two wings, so the money is free for Option Picks at 17:06 (owner, 25 Dec 2026). Nothing is closed before that, even when the four legs show 2-4x the credit overnight. "
                               "The previous rule held it to the 17:30 settlement: $17,484 instead of $16,559 in the backtest, because the close costs the price gap on four legs."},

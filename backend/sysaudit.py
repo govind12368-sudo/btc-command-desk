@@ -136,10 +136,11 @@ def rule_now():
     import mtplan as mp
     import optpicks as op
     import satpaper as sp
+    import solo
     h, m = op.STRATS["SSTR"]["entry"]
     d = date(2026, 12, 25)
-    return {"solo": f"23:30, 09:30 or 12:30 · closed by {_hm(mp.late_ts(d))}", "optpicks": f"{h}:{m:02d} every day · 2x stop on each leg · skip if the put is under ${op.PUT_MIN:g}",
-            "fly": f"Friday 21:30 to Saturday {_hm(sp.times(d)[1] - sp.LATE)} · wings, no stop", "flush": "SHORT breakdowns, only in a Down market · 1.25R"}
+    return {"solo": f"23:30, 09:30 or 12:30 · target: Night Strangle {solo.KINDS['night']['take']:.0%}, Down Strangle {solo.KINDS['down']['take']:.0%}, Day Put none · no stop · closed by {_hm(mp.late_ts(d))}", "optpicks": f"{h}:{m:02d} every day · no target · 2x stop on each leg · skip if the put is under ${op.PUT_MIN:g}",
+            "fly": f"Friday 21:30 to Saturday {_hm(sp.times(d)[1] - sp.LATE)} · no target, no stop, the wings limit the loss", "flush": "SHORT breakdowns, only in a Down market · target 1.25R, stop 1R"}
 
 
 def strategies(fund, integ):

@@ -18,7 +18,7 @@ function Row({ x }) {
     <li>
       <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} data-testid={`dh-${x.key}`} className="grid w-full grid-cols-[12px_minmax(0,1fr)_auto_14px] items-center gap-x-3 py-2 text-left sm:grid-cols-[12px_minmax(0,1.25fr)_minmax(90px,.6fr)_78px_14px]">
         <i className="h-2.5 w-2.5 rounded-[3px]" style={{ background: FEED[x.status] || "#6b7684" }} />
-        <span className="min-w-0"><span className="block truncate text-[13.5px] font-semibold text-slate-100">{x.plain}</span><span className={`block text-[12px] ${ok ? "truncate text-slate-500" : "leading-snug text-amber-200"}`}>{ok ? x.what : `${SAY[x.status]}. ${x.down}`}</span></span>
+        <span className="min-w-0"><span className="block truncate text-[13.5px] font-semibold text-slate-100">{x.plain}</span><span className={`block text-[12px] ${ok ? "truncate text-slate-500" : "leading-snug text-amber-200"}`}>{ok ? x.what : x.status === "WAITING" ? "starting after an update of the site: a few minutes" : `${SAY[x.status]}. ${x.down}`}</span></span>
         <span className="hidden sm:block" title={`Oldest age allowed: ${since(limit)}`}><span className="block h-1.5 overflow-hidden rounded-full bg-line"><span className="block h-full rounded-full" style={{ width: `${Math.max(3, f * 100)}%`, background: !ok ? BAD : f > 0.85 ? WATCH : GOOD }} /></span></span>
         <span className="whitespace-nowrap text-right font-mono text-[12.5px] text-slate-300">{since(x.age_sec)}</span>
         <ChevronDown size={14} className={`text-slate-600 transition-transform ${open ? "rotate-180" : ""}`} aria-hidden="true" />

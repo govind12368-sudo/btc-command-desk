@@ -90,17 +90,18 @@ function TradesTable({ trades, size, next, openKind }) {
   const mark = (t) => (openKind === t.kind ? <span className={`${chip} border-amber-400/60 bg-amber-500/10 text-amber-200`}>open now</span>
     : next?.kind === t.kind ? <span className={`${chip} ${next.sure ? "border-teal-400/60 bg-teal-500/10 text-teal-200" : "border-amber-400/50 bg-amber-500/5 text-amber-200"}`}>{next.sure ? "expected next" : "next, if the seat is free"}</span> : null);
   const row = (t) => (openKind === t.kind ? "bg-amber-500/[0.05]" : next?.kind === t.kind ? "bg-teal-500/[0.05]" : "");
+  const goal = (t) => (t.take ? <><b className="font-mono text-teal-300">{Math.round(t.take * 100)}%</b> <span className="text-slate-400">of the premium</span></> : <span className="text-slate-400">none</span>);
   const sizeTxt = (t) => <b className="font-mono text-slate-100">{n(levOf(t.kind, size), 0)}x</b>;
   return (
     <Card title="The four trades" sub="what each one sells, its wing and its exit · full text in tab C" pad={false} testid="solo-trades">
       <div className="hidden overflow-x-auto scroll-thin xl:block"><table className="desk-table">
-        <thead><tr><th>Trade</th><th>When</th><th>Sell</th><th>Wing (bought at the same time)</th><th>Exit</th><th className="num">Size</th><th className="num">Backtest</th></tr></thead>
+        <thead><tr><th>Trade</th><th>When</th><th>Sell</th><th>Wing (bought at the same time)</th><th>Target</th><th>Exit</th><th className="num">Size</th><th className="num">Backtest</th></tr></thead>
         <tbody>{trades.map((t) => (
           <tr key={t.kind} className={row(t)} data-testid={`solo-trade-${t.kind}`}>
             <td className="whitespace-nowrap align-top text-[13px] font-semibold text-slate-50">{t.name}{mark(t)}</td>
             <td className="whitespace-nowrap align-top"><span className="font-mono text-slate-100">{t.time}</span> <span className={MKT[t.market]}>{t.market}</span></td>
             <td className="min-w-[210px] align-top text-[12.5px] text-slate-200">{t.short.sell}{t.nlegs > 1 ? <span className="text-slate-400"> (half the money on each)</span> : null}</td>
-            <td className="min-w-[190px] align-top text-[12.5px] text-slate-200">{t.short.wing}</td><td className="min-w-[210px] align-top text-[12.5px] text-slate-200">{t.short.exit}</td>
+            <td className="min-w-[190px] align-top text-[12.5px] text-slate-200">{t.short.wing}</td><td className="whitespace-nowrap align-top text-[12.5px]">{goal(t)}</td><td className="min-w-[190px] align-top text-[12.5px] text-slate-200">{t.short.exit}</td>
             <td className="num whitespace-nowrap align-top text-[12px]">{sizeTxt(t)}</td>
             <td className="num whitespace-nowrap align-top text-[12px] text-slate-300">{n(t.bt.trades, 0)} trades · {n(t.bt.win * 100, 1)}% won</td>
           </tr>))}</tbody>
@@ -109,8 +110,8 @@ function TradesTable({ trades, size, next, openKind }) {
         <div key={t.kind} className={`border-b border-line px-3 py-2 md:odd:border-r ${row(t)}`}>
           <div className="flex flex-wrap items-baseline justify-between gap-x-2"><span className="text-[13.5px] font-semibold text-slate-50">{t.name}{mark(t)}</span><span className="text-[12px]"><span className="font-mono text-slate-100">{t.time}</span> <span className={MKT[t.market]}>{t.market}</span></span></div>
           <dl className="mt-1 space-y-0.5 text-[12px] leading-snug">
-            {[["Sell", t.short.sell, "text-amber-300"], ["Wing", t.short.wing, "text-teal-300"], ["Exit", t.short.exit, "text-sky-300"]].map(([k, v, c]) => (
-              <div key={k} className="grid grid-cols-[36px_minmax(0,1fr)] gap-x-2"><dt className={`font-semibold ${c}`}>{k}</dt><dd className="text-slate-300">{v}</dd></div>))}
+            {[["Sell", t.short.sell, "text-amber-300"], ["Wing", t.short.wing, "text-teal-300"], ["Target", goal(t), "text-teal-300"], ["Exit", t.short.exit, "text-sky-300"]].map(([k, v, c]) => (
+              <div key={k} className="grid grid-cols-[44px_minmax(0,1fr)] gap-x-2"><dt className={`font-semibold ${c}`}>{k}</dt><dd className="text-slate-300">{v}</dd></div>))}
           </dl>
           <div className="mt-1 text-[11.5px] text-slate-400">Size {sizeTxt(t)}{t.nlegs > 1 ? ", half on each sold leg" : ""} · backtest {n(t.bt.trades, 0)} trades, {n(t.bt.win * 100, 1)}% won</div>
         </div>))}</div>

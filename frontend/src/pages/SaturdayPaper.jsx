@@ -64,7 +64,7 @@ function Current({ c, size }) {
               <Tile label="Cost to close now" value={c.cost_now_per_btc == null ? "—" : usd(c.cost_now_per_btc, 0)} sub={!reach ? `at most ${usd(c.max_cost_per_btc, 0)} (wing width)` : used == null ? "" : `${Math.round(used * 100)}% of the way to the stop`} cls={used >= 0.8 ? "text-red-300" : "text-slate-50"} />
             </> : <>
               <Tile label="Breakeven at expiry (BTC)" value={k && c.credit_per_btc ? `${n(k - c.credit_per_btc, 0)} · ${n(k + c.credit_per_btc, 0)}` : "—"} sub="ends inside: a win · outside: a loss" testid="sp-breakeven" small />
-              <Tile label="Wings (loss capped)" value={kp && kc ? `${n(kp, 0)} · ${n(kc, 0)}` : "—"} sub={c.close_ts ? "no stop: closed at Saturday 17:04" : "no stop: held to 17:30 (opened under the old rule)"} cls="text-sky-300" testid="sp-wings" small />
+              <Tile label="Wings (loss capped)" value={kp && kc ? `${n(kp, 0)} · ${n(kc, 0)}` : "—"} sub={c.close_ts ? "no target, no stop: closed Saturday 17:04" : "no stop: held to 17:30 (opened under the old rule)"} cls="text-sky-300" testid="sp-wings" small />
               <Tile label="Largest possible loss" value={c.far_loss == null ? "—" : mine && c.btc ? signedUsd(c.far_loss / c.btc * q) : signedUsd(c.far_loss)} sub={`BTC at or past a wing · bot ${signedUsd(c.far_loss)}`} cls="text-red-300" testid="sp-far-loss" />
               <Tile label="Cost to close now" value={c.cost_now_per_btc == null ? "—" : usd(c.cost_now_per_btc, 0)} sub={ratio == null ? "" : `${ratio.toFixed(2)}× the credit · 1× is breakeven at marks`} cls={ratio >= 2 ? "text-red-300" : ratio >= 1 ? "text-amber-300" : "text-slate-50"} testid="sp-cost-now" />
             </>}
@@ -142,7 +142,7 @@ export default function SaturdayPaper({ embedded = false }) {
           <Btn tone="ghost" onClick={reload}>Refresh</Btn>
         </div>
       ) : (
-        <PageHead title="Saturday Fly · Paper trading" sub={`Closed Saturday 17:04, wings 5%, no stop, half size in volatile weeks · live on Delta's prices with the backtest's own rule · paper only, no orders are placed · next entry ${d.next_entry} (in ${Math.floor(h / 24) ? `${Math.floor(h / 24)} d ` : ""}${Math.floor(h % 24)} h)`}
+        <PageHead title="Saturday Fly · Paper trading" sub={`Closed Saturday 17:04, no target, no stop, wings 5%, half size in volatile weeks · live on Delta's prices with the backtest's own rule · paper only, no orders are placed · next entry ${d.next_entry} (in ${Math.floor(h / 24) ? `${Math.floor(h / 24)} d ` : ""}${Math.floor(h % 24)} h)`}
           right={<Btn tone="ghost" onClick={reload}>Refresh</Btn>} />
       )}
       {d.vol?.rv30 != null && (

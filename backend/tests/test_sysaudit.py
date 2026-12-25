@@ -112,3 +112,21 @@ def test_the_whole_report_reads_only(sa):
     assert [x["ts"] for x in e] == sorted(x["ts"] for x in e) and r["afternoon"]["from"] < e[0]["ts"] < e[-1]["ts"] < r["afternoon"]["to"]
     txt = repr(r).lower()
     assert "api_key" not in txt and "secret" not in txt and "mongodb://" not in txt
+
+
+def test_the_targets_are_written_in_every_rule_and_match_the_code(sa):
+    """Owner, 25 Dec 2026: the target was not shown in the rules of the Saturday Fly and the One Trade Plan."""
+    import satfly
+    import solo
+    now, line = sa.rule_now(), next(r for r in solo.RULES if r.startswith("Target:"))
+    assert (solo.KINDS["night"]["take"], solo.KINDS["down"]["take"], solo.KINDS["day_up"]["take"], solo.KINDS["day_range"]["take"]) == (0.5, 0.8, None, None)
+    assert "Night Strangle 50%" in line and "Down Strangle 80%" in line and "Day Puts have no target" in line
+    assert "Night Strangle 50%" in now["solo"] and "Down Strangle 80%" in now["solo"] and "no target, no stop" in now["fly"]
+    assert next(r for r in satfly.RULES if r["label"] == "Target and stop")["text"].startswith("No target")
+    import re
+    from pathlib import Path
+    src = Path(__file__).resolve().parents[2] / "frontend/src/components/desk/TradeNow.jsx"
+    if src.exists():                                            # the server's image holds the backend only
+        js, end = dict(re.findall(r'(night|down|day|fly|picks): \["([^"]*)"', src.read_text())), dict(re.findall(r'(night|down|day|fly|picks): \["[^"]*", "[^"]*", "([^"]*)"', src.read_text()))
+        assert js == {"picks": "none", "fly": "none", "night": "50% of the premium", "down": "80% of the premium", "day": "none"}
+        assert end["down"] == solo.LAST and end["fly"].endswith(solo.LAST) and end["night"] == solo.KINDS["night"]["close"] == end["day"] == solo.KINDS["day_up"]["close"]

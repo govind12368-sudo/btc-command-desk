@@ -125,6 +125,7 @@ RULES = [
     "09:30 check (every day except Saturday): Up market: Day Put: Up, unless BTC is more than 2% below its price 24 hours earlier. Range market: wait for 12:30. Down market: no trade.",
     "12:30 check (every day except Saturday): Range market: Day Put: Range. Up or Down market: no trade.",
     "Size of each trade: capital x that trade's leverage / sold legs / BTC price, rounded down to 0.001 BTC. Because only one trade is open, each trade can use the whole capital at its own leverage.",
+    "Target: Night Strangle 50% of the premium (buy back when both sold options together cost 50% of it), Down Strangle 80% (buy back when they cost 20% of it), checked every 15 minutes to 16:45. The two Day Puts have no target. "
     "No stop on any trade and no adding or rolling. The wings are the limit. Every trade is closed before Option Picks enters at 17:06: a Down Strangle that missed its target is bought back at 17:04, the others at 16:45. Never a Saturday expiry: that one belongs to the Saturday Fly.",
 ]
 PLAYBOOK = [
