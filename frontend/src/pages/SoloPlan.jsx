@@ -45,13 +45,21 @@ function Tile({ label, value, sub, cls = "text-slate-50", testid }) {
 }
 
 // ---------------------------------------------------------------- "your size": one capital, a leverage for each kind of trade (kept in this browser)
-const SIZE_KEY = "viewsize:solo";
+const SIZE_KEY = "viewsize:solo:10x", OLD_KEY = "viewsize:solo";
+/** The size saved in this browser. One saved before 25 Dec 2026 had the old leverages (5x / 15x / 12x) in it and kept showing the old results after the plan moved to 10x:
+ *  its capital is kept, its leverages are not. */
+function savedSize() {
+  try {
+    const old = JSON.parse(localStorage.getItem(OLD_KEY) || "null");
+    if (old) { localStorage.removeItem(OLD_KEY); if (old.cap > 0 && !localStorage.getItem(SIZE_KEY)) localStorage.setItem(SIZE_KEY, JSON.stringify({ cap: old.cap })); }
+    return JSON.parse(localStorage.getItem(SIZE_KEY) || "null");
+  } catch { return null; }
+}
 function useSoloSize(defaults) {
   const [v, setV] = useState(null);
   useEffect(() => {
     if (!defaults) return;
-    let saved = null;
-    try { saved = JSON.parse(localStorage.getItem(SIZE_KEY) || "null"); } catch { saved = null; }
+    const saved = savedSize();
     setV({ cap: String(saved?.cap ?? defaults.cap), day: String(saved?.day ?? defaults.day), night: String(saved?.night ?? defaults.night), down: String(saved?.down ?? defaults.down) });
   }, [defaults?.cap, defaults?.day, defaults?.night, defaults?.down]); // eslint-disable-line react-hooks/exhaustive-deps
   const set = (k, x) => setV((s) => { const nx = { ...s, [k]: x }; try { localStorage.setItem(SIZE_KEY, JSON.stringify({ cap: Number(nx.cap), day: Number(nx.day), night: Number(nx.night), down: Number(nx.down) })); } catch { /* storage may be unavailable */ } return nx; });
@@ -76,7 +84,7 @@ function SizeBar({ vs, bot, stress }) {
           {box("cap", "Capital ($)", "w-28")}{box("day", "Day Put (x)")}{box("night", "Night Strangle (x)")}{box("down", "Down Strangle (x)")}
           <Btn tone="ghost" onClick={vs.reset} data-testid="solo-size-reset">Reset</Btn>
         </div>
-        <div className="text-[11.5px] text-slate-400">Paper bot trades at <b className="text-slate-200">${n(bot.cap, 0)} · {n(bot.day, 0)}x / {n(bot.night, 0)}x / {n(bot.down, 0)}x</b>; this bar does not change it.</div>
+        <div className={`text-[11.5px] ${bot.cap === vs.size.cap && bot.day === vs.size.day && bot.night === vs.size.night && bot.down === vs.size.down ? "text-slate-400" : "font-semibold text-amber-200"}`} data-testid="solo-size-bot">{bot.cap === vs.size.cap && bot.day === vs.size.day && bot.night === vs.size.night && bot.down === vs.size.down ? "" : "You are looking at another size. "}Paper bot trades at <b className="text-slate-200">${n(bot.cap, 0)} · {n(bot.day, 0)}x / {n(bot.night, 0)}x / {n(bot.down, 0)}x</b>; this bar does not change it.</div>
       </div>
       <div className="mt-1 text-[11.5px] text-slate-500">Lots per sold leg = capital × that trade's leverage ÷ sold legs ÷ BTC price at entry, rounded down to 0.001 BTC. Only one trade is open at a time, so each trade can use the whole capital at its own leverage. Compounded: the balance after the previous trade.</div>
       {stress && <div className="mt-1 text-[11.5px] text-slate-400" data-testid="solo-size-crash">Crash test at these sizes (average of the backtest's trades): BTC 10% lower in the day costs a Day Put about <b className="text-red-300">{n(day * 100, 0)}%</b> of the capital; BTC 10% away overnight costs a Night Strangle about <b className="text-red-300">{n(hit("night", "0.1") * 100, 0)}%</b> and a Down Strangle about <b className="text-red-300">{n(hit("down", "0.1") * 100, 0)}%</b>. More in tab B.</div>}

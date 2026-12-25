@@ -748,7 +748,7 @@ export default function LotCalculator() {
   const [open, setOpen] = useState(null);                 // the owner's open trade, while one is on (temporary)
   const calcKey = strategy === "open" ? "saturday" : strategy;
   const [forms, setForms] = useState(() => ({ picks: { ...BLANK, table: TABLE, ...saved.picks }, saturday: { ...BLANK, size_mode: "auto", ...saved.saturday }, mtplan: { ...BLANK, leverage: "10", keep_free: "0", slot: "up", wing: true, wing_pct: "rule", ...saved.mtplan, ...(saved.mtplan?.wing_rule_v1 ? {} : { wing: true, wing_pct: "rule" }), wing_rule_v1: true, ...(asked === "mtplan" && askedSlot ? { slot: askedSlot } : {}) },
-    solo: { ...BLANK, keep_free: "0", trade: "day_up", levs: { ...SOLO_LEV }, ...saved.solo, ...(askedTrade ? { trade: askedTrade } : {}) } }));
+    solo: { ...BLANK, keep_free: "0", trade: "day_up", ...saved.solo, levs: { ...SOLO_LEV, ...saved.solo?.levs10 }, ...(askedTrade ? { trade: askedTrade } : {}) } }));
   const [live, setLive] = useState(true);
   const [quote, setQuote] = useState({});                 // the last answer from Delta, per strategy
   const [res, setRes] = useState(null);
@@ -765,7 +765,7 @@ export default function LotCalculator() {
   useEffect(() => {
     const own = (x) => ({ capital: x.capital, keep_free: x.keep_free, leverage: x.leverage });
     save({ strategy: calcKey, picks: { ...own(forms.picks), table: forms.picks.table }, saturday: { ...own(forms.saturday), size_mode: forms.saturday.size_mode }, mtplan: { ...own(forms.mtplan), slot: forms.mtplan.slot, wing: forms.mtplan.wing, wing_pct: forms.mtplan.wing_pct, wing_rule_v1: true },
-      solo: { capital: forms.solo.capital, keep_free: forms.solo.keep_free, trade: forms.solo.trade, levs: forms.solo.levs } });
+      solo: { capital: forms.solo.capital, keep_free: forms.solo.keep_free, trade: forms.solo.trade, levs10: forms.solo.levs } });
   }, [calcKey, forms]);
 
   // the open trade: asked once on arrival (it opens on that tab), then refreshed while that tab is in front
