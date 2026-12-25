@@ -59,27 +59,37 @@ function TwoFactor() {
   );
 }
 
+// What the log's words mean, for the list below. An unknown word is shown as it is.
+const WORD = { login_ok: "Signed in", login_failed: "Wrong password or name", logout: "Signed out", register: "New account asked for", user_approved: "Account approved", option_picks_sizing: "Option Picks size changed", satpaper_settings: "Saturday Fly settings changed",
+  autotrade_mode: "Auto-Trade mode changed", optbot: "Option Bot button", source_download: "Site code downloaded", refresh_token_reuse: "Old session used again: all sessions ended", password_changed: "Password changed", "2fa_enabled": "Two-factor turned on", "2fa_disabled": "Two-factor turned off", "2fa_enable_failed": "Wrong code while turning two-factor on", "2fa_disable_failed": "Wrong code while turning two-factor off",
+  login_2fa_failed: "Wrong two-factor code", login_blocked_ip: "Sign-in blocked: too many tries", recovery_code_used: "Recovery code used", password_reset: "Password reset", broker_key_saved: "Delta key saved", broker_key_removed: "Delta key removed", autotrade_settings: "Auto-Trade settings changed",
+  fund_control: "Fund Manager button", fund_settings: "Fund Manager settings changed", solo_settings: "One Trade Plan settings changed", settings_changed: "Settings changed", straddle_mode: "Order bot mode changed", straddle_settings: "Order bot settings changed", straddle_control: "Order bot button", straddle_check: "Order bot test",
+  push_subscribe: "Phone alerts turned on", alerts_armed: "Alerts turned on or off", alert_channels_updated: "Alert channels changed", export: "Data exported", ui_hidden_global: "Menu changed" };
+
 function Events() {
+  const [all, setAll] = useState(false), [other, setOther] = useState(false);
   const { data } = useFetch("/security/events?limit=200", 30000);
-  const rows = data?.events || [];
+  const every = data?.events || [], list = other ? every.filter((e) => e.kind !== "login_ok") : every, rows = all ? list : list.slice(0, 8);
   return (
     <div data-testid="security-events">
-      <div className="font-semibold">Security events <span className="text-xs font-normal text-slate-500">(latest 200 · kept {data?.retention_days ?? 90} days)</span></div>
+      <div className="flex flex-wrap items-center justify-between gap-2"><span className="font-semibold">What happened <span className="text-xs font-normal text-slate-500">kept {data?.retention_days ?? 90} days</span></span>
+        <label className="flex cursor-pointer items-center gap-2 text-[12.5px] text-slate-400"><input type="checkbox" checked={other} onChange={(e) => setOther(e.target.checked)} className="accent-amber-500" /> without normal sign-ins</label></div>
       {(data?.config_warnings || []).map((w, i) => <div key={i} className="mt-2"><Note tone="amber">{w}</Note></div>)}
-      <div className="mt-2 max-h-80 overflow-y-auto scroll-thin"><table className="desk-table">
-        <thead><tr><th>Time (IST)</th><th>Event</th><th>Account</th><th>IP</th><th>Detail</th></tr></thead>
+      <div className={`mt-2 overflow-x-auto scroll-thin ${all ? "max-h-96 overflow-y-auto" : ""}`}><table className="desk-table">
+        <thead><tr><th>Time (IST)</th><th>What</th><th>Who</th><th>Address</th><th>Detail</th></tr></thead>
         <tbody>{rows.map((e) => (
-          <tr key={e.id}><td className="font-mono text-[11px]">{ist(e.at)}</td><td><Chip status={e.ok ? "PASS" : "FAIL"} label={e.kind} /></td><td className="font-mono text-[11px]">{e.user || "—"}</td><td className="font-mono text-[11px]">{e.ip || "—"}</td><td className="text-[11px] text-slate-400">{e.detail || ""}</td></tr>
+          <tr key={e.id}><td className="whitespace-nowrap font-mono text-[11px]">{ist(e.at)}</td><td className={`whitespace-nowrap text-[12.5px] ${e.ok ? "text-slate-200" : "font-semibold text-amber-300"}`}>{WORD[e.kind] || e.kind}</td><td className="font-mono text-[11px]">{e.user || "—"}</td><td className="font-mono text-[11px]">{e.ip || "—"}</td><td className="text-[11px] text-slate-400">{e.detail || ""}</td></tr>
         ))}</tbody>
       </table></div>
+      {list.length > 8 && <button type="button" onClick={() => setAll(!all)} className="mt-2 text-[12.5px] text-amber-300 hover:underline">{all ? "Show fewer" : `Show all ${list.length}`}</button>}
     </div>
   );
 }
 
-export function SecurityCard() {
+export function SecurityCard({ checks }) {
   return (
-    <Card title="Security" sub="Admin two-factor login and the security event log" testid="security-card">
-      <div className="space-y-6"><TwoFactor /><Events /></div>
+    <Card title="Security" testid="security-card">
+      <div className="space-y-6">{checks}<TwoFactor /><Events /></div>
     </Card>
   );
 }

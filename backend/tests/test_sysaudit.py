@@ -1,0 +1,114 @@
+"""System Audit (owner, 25 Dec 2026): the same rule in every part of the site, the to-do list, the backup mark, and that the report only reads."""
+import asyncio
+import os
+from datetime import date, datetime, timedelta, timezone
+
+import pytest
+
+pytest.importorskip("mongomock_motor")
+from mongomock_motor import AsyncMongoMockClient  # noqa: E402
+
+os.environ.setdefault("MONGO_URL", "mongodb://localhost:27017")
+os.environ.setdefault("DB_NAME", "test_db")
+run = lambda c: asyncio.new_event_loop().run_until_complete(c)
+IST = timezone(timedelta(hours=5, minutes=30))
+
+
+@pytest.fixture()
+def sa(monkeypatch):
+    import autotrade
+    import datahealth
+    import optbot
+    import straddle
+    import sysaudit
+    db = AsyncMongoMockClient()["t"]
+    for m in (sysaudit, optbot, straddle, autotrade, datahealth):
+        monkeypatch.setattr(m, "db", db)
+    sysaudit._BT.update(at=0.0, v=None)
+    sysaudit.T_DB = db
+    return sysaudit
+
+
+def test_every_part_of_the_site_uses_the_same_rule(sa):
+    c = sa.rule_checks()
+    assert len(c) == 5 and all(x["status"] == "OK" for x in c), c
+    t = sa.timetable(date(2026, 12, 26))
+    assert [sa._hm(t[k]) for k in ("solo_day", "solo", "fly", "entry", "fill", "settle")] == ["16:45", "17:04", "17:04", "17:06", "17:07", "17:30"]
+
+
+@pytest.mark.parametrize("mod,name,value,check", [("lotcalc", "PUT_MIN", 16.0, "Option Picks skip level"), ("board", "PICKS_AT", (17, 10), "Option Picks entry time"),
+                                                  ("mtplan", "LATE", 1260, "Closing time before Option Picks"), ("satpaper", "LATE", 1260, "Closing time before Option Picks")])
+def test_a_rule_changed_in_one_place_only_is_found(sa, monkeypatch, mod, name, value, check):
+    monkeypatch.setattr(__import__(mod), name, value)
+    c = {x["name"]: x["status"] for x in sa.rule_checks()}
+    assert c[check] == "FAIL"
+    if name == "LATE":                                          # 17:09 is after the 17:07 fill
+        assert c["No two trades at the same time"] == "FAIL" and c["Backtests follow today's rules"] == "FAIL"
+
+
+def test_the_newest_rule_change_is_the_rule_that_runs(sa):
+    now = sa.rule_now()
+    last = {k: next(x for d, s, x in sa.RULES if s == k) for k in ("solo", "optpicks", "fly")}
+    assert "17:06" in last["optpicks"] and "$18" in last["optpicks"] and "17:06" in now["optpicks"] and "$18" in now["optpicks"]
+    assert "17:04" in last["solo"] and "17:04" in now["solo"] and "17:04" in last["fly"] and "17:04" in now["fly"]
+    assert [d for d, _, _ in sa.RULES] == sorted((d for d, _, _ in sa.RULES), reverse=True)
+
+
+def test_an_open_trade_that_overlaps_is_found(sa):
+    import solo
+    late = lambda hm: int(datetime(2026, 12, 25, *hm, tzinfo=IST).timestamp())
+    assert run(sa.open_trade_check(0))["status"] == "OK"
+
+    async def go(end):
+        await sa.db[solo.COLL].delete_many({})
+        await sa.db[solo.COLL].insert_one({"status": "open", "name": "Down Strangle", "expiry": "2026-12-25", "end": end})
+        return await sa.open_trade_check(0)
+    import unittest.mock as um
+    with um.patch.object(solo, "end_ts", lambda d: d["end"]):
+        assert run(go(late((17, 4))))["status"] == "OK"
+        assert run(go(late((17, 9))))["status"] == "FAIL"
+
+
+def test_backup_mark(sa):
+    now = datetime(2026, 12, 25, 12, tzinfo=timezone.utc)
+    put = lambda **k: run(sa.db.ops_marks.update_one({"_id": "backup"}, {"$set": k}, upsert=True))
+    assert run(sa.backup_check(now))["status"] == "WAIT"
+    put(at="2026-12-25T02:30:05.000Z", bytes=4_200_000)
+    c = run(sa.backup_check(now))
+    assert c["status"] == "OK" and "4.2 MB" in c["detail"] and "08:00 IST" in c["detail"]
+    put(at="2026-12-23T02:30:05.000Z")
+    assert run(sa.backup_check(now))["status"] == "FAIL"
+    put(at="2026-12-25T02:30:05.000Z", bytes=900)
+    assert run(sa.backup_check(now))["status"] == "FAIL"
+
+
+def base(**k):
+    r = {"same_rule": [], "strategies": [], "money": {"real": [], "practice": [{"key": "fly", "done": 0, "need": 3, "demo": False}]}, "health": {"problems": []}, "server": [], "two_factor": False, "pending_users": 0}
+    return {**r, **k}
+
+
+def test_the_to_do_list(sa):
+    fri = datetime(2026, 12, 25, 10, tzinfo=IST)
+    t = sa.todo(base(), fri)
+    assert [x["to"] for x in t] == ["#security", "/auto-trade"] and "tonight" in t[1]["text"]
+    assert "on Friday" in sa.todo(base(), fri + timedelta(days=1))[1]["text"]
+    ok = base(two_factor=True, money={"real": [], "practice": [{"key": "fly", "done": 0, "need": 3, "demo": True}]})
+    assert sa.todo(ok, fri) == []
+    t = sa.todo({**ok, "same_rule": [{"name": "A", "status": "FAIL", "detail": "b"}], "money": {**ok["money"], "real": ["Option Bot"]}, "health": {"problems": ["Delta"]}}, fri)
+    assert [x["level"] for x in t] == ["bad", "warn", "bad"] and "Real money is ON" in t[1]["text"]
+
+
+def test_the_whole_report_reads_only(sa):
+    async def go():
+        before = {n: await sa.db[n].count_documents({}) for n in await sa.db.list_collection_names()}
+        r = await sa.report({"email": "a@b.c", "role": "admin"})
+        return before, r
+    _, r = run(go())
+    assert {s["key"] for s in r["strategies"]} == set(sa.KEYS) and r["money"]["real"] == [] and r["two_factor"] is False
+    assert r["summary"]["total"] >= r["summary"]["ok"] > 0
+    bt = {s["key"]: s["backtest"] for s in r["strategies"]}
+    assert bt["optpicks"]["trades"] == 806 and round(bt["optpicks"]["net"]) == 18335 and round(bt["fly"]["net"]) == 16559 and round(bt["solo"]["net"]) == 11369
+    e = r["afternoon"]["events"]
+    assert [x["ts"] for x in e] == sorted(x["ts"] for x in e) and r["afternoon"]["from"] < e[0]["ts"] < e[-1]["ts"] < r["afternoon"]["to"]
+    txt = repr(r).lower()
+    assert "api_key" not in txt and "secret" not in txt and "mongodb://" not in txt

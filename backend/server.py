@@ -639,6 +639,18 @@ async def audit(u=Depends(admin_user)):
             "compute_error": engine.STATE.get("compute_error")}
 
 
+@api.get("/system-audit")
+async def system_audit(u=Depends(admin_user)):
+    """The System Audit page (owner, 25 Dec 2026): what works, what is safe, what to do. Reads only."""
+    import sysaudit
+    return await sysaudit.report(u)
+
+
+@api.get("/recovery")
+async def recovery_state(u=Depends(admin_user)):
+    return {"recovery": rec_public(), "history": [clean(x) async for x in db.repair_history.find().sort("at", -1).limit(12)]}
+
+
 import json as _json
 _WB = None
 
