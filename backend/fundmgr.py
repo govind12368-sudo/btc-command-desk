@@ -510,7 +510,9 @@ async def solo_live(start_t):
         done = d["status"] == "closed" and r.get("net") is not None and r.get("exit_ts")
         out.append({"id": f"solo:{d['_id']}", "strat": "solo", "entry_t": int(r["entry_ts"]), "exit_t": int(r["exit_ts"]) if done else None, "status": "CLOSED" if done else "OPEN",
                     "net": r["net"] if done else r.get("pnl_now") or 0.0, "label": d.get("name") or solo.SOLO, "close_t": solo.end_ts(d),
-                    "unit": {"capital": cfg["capital"], "margin": cfg["capital"], "position": round(q * (d.get("spot") or 0.0) * len(d["legs"]), 2)}})
+                    "unit": {"capital": cfg["capital"], "margin": cfg["capital"], "position": round(q * (d.get("spot") or 0.0) * len(d["legs"]), 2)},
+                    **({"orders": [{"what": f"{'put' if x[2] == 'P' else 'call'} {x[1]:,.0f}", "sold": r["fills"][i], "at": solo.order_price(r["fills"][i], d["take"])} for i, x in enumerate(d["legs"])],
+                        "take": d["take"]} if not done and d.get("take") and r.get("fills") else {})})
     return out
 
 

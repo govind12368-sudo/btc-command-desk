@@ -125,15 +125,16 @@ function Ticket({ tk, size }) {
               <span>{n(l.lots, 0)} lots ({(l.btc ?? 0).toFixed(3)} BTC){l.side === "BUY" && l.share != null && l.share < 0.999 ? ` · ${n(l.share * 100, 0)}% of the lots` : ""}</span>
               <span className={`font-mono ${l.amount >= 0 ? "text-teal-300" : "text-slate-300"}`}>{signedUsd(l.amount)}</span>
             </div>
+            {l.order != null && <div className="mt-0.5 text-[13px] text-slate-300">Target order: buy at <b className="font-mono text-teal-300">{usd(l.order, 1)}</b></div>}
           </li>))}</ul>)}
       {lines.length ? (
         <div className="mt-3 hidden overflow-x-auto scroll-thin md:block"><table className="desk-table">
-          <thead><tr><th>Action</th><th>Option</th><th className="num">{open ? "Sold / bought at" : "Price now"}</th>{open && <th className="num">Price now</th>}<th className="num">Lots</th><th className="num">Amount</th></tr></thead>
+          <thead><tr><th>Action</th><th>Option</th><th className="num">{open ? "Sold / bought at" : "Price now"}</th>{open && <th className="num">Price now</th>}{lines.some((l) => l.order != null) && <th className="num">Target order</th>}<th className="num">Lots</th><th className="num">Amount</th></tr></thead>
           <tbody>{lines.map((l) => (
             <tr key={l.symbol} className={l.side === "BUY" ? "bg-teal-500/5" : ""}>
               <td className={`whitespace-nowrap text-[14px] font-bold ${l.side === "BUY" ? "text-teal-300" : "text-amber-300"}`}>{l.side === "BUY" ? "BUY wing" : "SELL"}</td>
               <td className="whitespace-nowrap text-[14px] font-semibold text-slate-50">{l.name}{l.side === "BUY" && l.share != null && l.share < 0.999 ? <span className="ml-1.5 text-[11.5px] font-normal text-slate-400">{n(l.share * 100, 0)}% of the lots</span> : null}</td>
-              <td className="num text-[14px] font-semibold">{usd(l.price, 1)}</td>{open && <td className="num">{usd(l.now, 1)}</td>}
+              <td className="num text-[14px] font-semibold">{usd(l.price, 1)}</td>{open && <td className="num">{usd(l.now, 1)}</td>}{lines.some((x) => x.order != null) && <td className="num font-semibold text-teal-300">{l.order != null ? `buy at ${usd(l.order, 1)}` : ""}</td>}
               <td className="num">{n(l.lots, 0)} <span className="text-[11px] text-slate-500">({(l.btc ?? 0).toFixed(3)} BTC)</span></td>
               <td className={`num ${l.amount >= 0 ? "text-teal-300" : "text-slate-300"}`}>{signedUsd(l.amount)}</td></tr>))}</tbody>
         </table></div>) : tk.matches ? <p className="mt-3 text-[12.5px] text-slate-400">Delta has not listed the options for this expiry yet, or no strike is near the rule's price right now.</p> : null}

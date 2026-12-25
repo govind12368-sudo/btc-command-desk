@@ -178,6 +178,11 @@ def end_ts(d):
     return expiry_ts(day) if d.get("hold") else d.get("close_at") or close_ts(day)
 
 
+def order_price(sell, take):
+    """The waiting buy order of one sold option: what is left of its own sell price at the target, rounded down to Delta's $0.10 step (owner, 25 Dec 2026). None without a target."""
+    return max(0.1, math.floor(sell * (1 - take) * 10 + 1e-6) / 10) if take and sell else None
+
+
 def close_at(kind, day):
     """The time of the last buy-back of a trade."""
     return late_ts(day) if KINDS[kind]["close"] == LAST else close_ts(day)
@@ -718,7 +723,7 @@ async def ticket(now, cfg, docs, dec):
         r, day, K = od["rule"], date.fromisoformat(od["expiry"]), KINDS[od["kind"]]
         q = od.get("qty") or 0.0
         lines = [{"side": "SELL", "name": opt_name(day, l[1], l[2]), "symbol": l[0], "price": _r(r["fills"][i]), "now": _r((r.get("last_marks") or r["marks"])[i]), "lots": int(round(q / LOT)), "btc": q,
-                  "amount": round(r["fills"][i] * q, 2), "share": None} for i, l in enumerate(od["legs"])]
+                  "amount": round(r["fills"][i] * q, 2), "share": None, "order": order_price(r["fills"][i], od.get("take"))} for i, l in enumerate(od["legs"])]
         for j, w in enumerate(od.get("wings") or []):
             wm = (r.get("wing_marks") or [None] * 9)[j]
             paid = wm + slip(wm) if wm else None
@@ -743,7 +748,8 @@ async def ticket(now, cfg, docs, dec):
         try:
             sig = await legs_now(day, x["pick"], price, cfg)
             out = {"lines": [{"side": l["side"], "name": opt_name(day, l["strike"], l["type"]), "symbol": l["symbol"], "price": l["premium"], "mark": l["mark"], "bid": l.get("bid"), "ask": l.get("ask"),
-                              "lots": l["lots"], "btc": l["btc"], "amount": round((l["premium"] or 0) * l["btc"] * (1 if l["side"] == "SELL" else -1), 2), "share": l.get("share"), "note": l.get("note")}
+                              "lots": l["lots"], "btc": l["btc"], "amount": round((l["premium"] or 0) * l["btc"] * (1 if l["side"] == "SELL" else -1), 2), "share": l.get("share"), "note": l.get("note"),
+                              "order": order_price(l["premium"], KINDS[x["pick"]]["take"]) if l["side"] == "SELL" else None}
                              for l in sig["legs"]], **{k: sig[k] for k in ("target_text", "exit_text", "stop_text")}}
         except Exception as e:
             log.warning("solo ticket: %s", e)
@@ -825,5 +831,5 @@ async def figures(x, btc, cfg):
     wing_paid = sum((l["premium"] or 0) * l["btc"] for l in sig["legs"] if l["side"] == "BUY")
     tgt = (f"Buy back at ${(1 - K['take']) * sum(l['premium'] for l in sold):,.1f} per BTC or less" if K["take"] else
            (f"Most it can lose: ${sig['max_loss_usd']:,.0f} (the wing caps it)" if sig.get("max_loss_usd") is not None else "No target: bought back at 16:45"))
-    return {"lines": [line(l) for l in sig["legs"]], "credit": round(sum(l["premium"] * l["btc"] for l in sold) - wing_paid, 2), "size": size_txt, "target": tgt, "premium": None,
+    return {"lines": [line(l) for l in sig["legs"]], "credit": round(sum(l["premium"] * l["btc"] for l in sold) - wing_paid, 2), "size": size_txt, "target": tgt, "take": K["take"], "close": K["close"], "premium": None,
             "note": "Prices now are higher than they will be at the entry" if x["ts"] - datetime.now(IST).timestamp() >= 3600 else None}

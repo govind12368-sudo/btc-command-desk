@@ -128,11 +128,11 @@ async def _open(running, btc):
     import solo
     out = []
     for r in running:
-        legs, fixed, key = None, 0.0, {solo.SOLO: "solo", board.PICKS: "picks", board.FLY: "fly"}.get(r["name"])
+        take, legs, fixed, key = None, None, 0.0, {solo.SOLO: "solo", board.PICKS: "picks", board.FLY: "fly"}.get(r["name"])
         try:
             if key == "solo":
                 d = await db[solo.COLL].find_one({"status": "open"})
-                legs = solo_shape(d) if d else None
+                legs, take = (solo_shape(d), d.get("take")) if d else (None, None)
             elif key == "picks":
                 d = await db.opt_live.find_one({"key": op.ENABLED[0], "status": "OPEN"})
                 legs, fixed = picks_shape(d, await op.get_sizing()) if d else (None, 0.0)
@@ -142,7 +142,7 @@ async def _open(running, btc):
         except Exception as e:
             log.warning("homeviz: open %s: %s", key, e)
         out.append({"s": key, "name": r["name"], "to": r["to"], "title": r.get("title"), "pnl": r.get("pnl"), "in": r.get("since_ts"), "end": r.get("end_ts"), "end_word": r.get("end_word"),
-                    "legs": legs, "graph": payoff(legs, btc, fixed) if legs else None, "credit": round(sum((1 if x["side"] == "SELL" else -1) * x["price"] * x["qty"] for x in legs), 2) if legs else None})
+                    "legs": legs, "take": take, "graph": payoff(legs, btc, fixed) if legs else None, "credit": round(sum((1 if x["side"] == "SELL" else -1) * x["price"] * x["qty"] for x in legs), 2) if legs else None})
     try:
         t = await db.elite_trades.find_one({"status": "OPEN", "mode": "PAPER"})
         if t:

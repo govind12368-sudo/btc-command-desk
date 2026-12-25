@@ -565,3 +565,26 @@ def test_ten_times_on_every_trade_and_the_easy_rule():
     for k, t in cards.items():                                                                   # the short text says the same strikes as the full rule
         assert set(t["short"]) == {"sell", "wing"} and ("4%" in t["short"]["sell"] if t["nlegs"] == 2 else "3%" in t["short"]["wing"]) and t["lev"] in solo.LEV_KEYS
     assert "0.5% below" in cards["day_range"]["short"]["sell"] and "more than 2%" in cards["day_up"]["short"]["sell"]
+
+
+def test_the_target_as_a_waiting_buy_order(monkeypatch):
+    """Owner, 25 Dec 2026: the target price of each sold option, to place on Delta right after selling."""
+    assert (solo.order_price(55.74, 0.8), solo.order_price(76.08, 0.8), solo.order_price(48.0, 0.5), solo.order_price(0.3, 0.8), solo.order_price(50.0, None)) == (11.1, 15.2, 24.0, 0.1, None)
+    pytest.importorskip("mongomock_motor")
+    from mongomock_motor import AsyncMongoMockClient
+    import fundmgr
+    import myalerts
+    fake = AsyncMongoMockClient()["ci"]
+    monkeypatch.setattr(fundmgr, "db", fake)
+    s = {**doc("down", THU, "open", T_NIGHT), "legs": [["P-X", 47600.0, "P", None, None], ["C-X", 51400.0, "C", None, None]], "settings": {"capital": 4000.0, "leverage": 10.0}, "spot": 49500.0}
+    s["rule"].update(fills=[55.74, 76.08])
+
+    async def go():
+        await fake[solo.COLL].insert_one(s)
+        a = await fundmgr.solo_live(0)
+        await fake[solo.COLL].update_one({"_id": s["_id"]}, {"$set": {"take": None}})
+        return a[0], (await fundmgr.solo_live(0))[0]
+    t, day_put = asyncio.run(go())
+    lines = dict(myalerts.trade_events([t], T_NIGHT + 60)[0][3])
+    assert lines["Buy-back order, put 47,600"] == "$11.1 (sold at $55.7)" and lines["Buy-back order, call 51,400"] == "$15.2 (sold at $76.1)" and lines["How"].endswith("your price / 5")
+    assert not any("order" in k for k, _ in myalerts.trade_events([day_put], T_NIGHT + 60)[0][3])      # a Day Put has no target: no order

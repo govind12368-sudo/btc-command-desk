@@ -1,6 +1,7 @@
 import React from "react";
 import { Card, Empty } from "@/components/desk/ui";
 import { Payoff, S, useNow } from "@/components/desk/DashCharts";
+import TargetOrders from "@/components/desk/TargetOrders";
 import { Countdown, Fig, payoffOf, tone } from "@/components/desk/PageViz";
 import { useFetch } from "@/hooks/useFetch";
 import { n, signedUsd } from "@/lib/fmt";
@@ -42,6 +43,7 @@ export default function TradeNow({ s, className = "" }) {
           </div>
         </div>
         {plan && <dl className="mt-3 grid gap-x-4 gap-y-1.5 rounded-sm border border-line bg-panel2/50 px-3 py-2 text-[12.5px] sm:grid-cols-3" data-testid="trade-plan">{[["Target", plan[0], "text-teal-300"], ["Stop", plan[1], "text-red-300"], ["Closes at the latest", plan[2], "text-amber-300"]].map(([k, v, c]) => <div key={k}><dt className={`text-[11.5px] ${c}`}>{k}</dt><dd className="font-semibold leading-snug text-slate-100">{v}</dd></div>)}</dl>}
+        <TargetOrders sold={sold} take={open ? open.take : next?.figures?.take} close={plan?.[2]} open={!!open} />
         {g ? <div className="mt-3"><Payoff g={g} btc={btc} H={170} lines={[...new Set(sold.map((l) => l.k))].map((k) => ({ x: k, label: `sold ${n(k / 1000, 1)}k`, color: me.color }))} /></div> : <p className="mt-3 text-[12.5px] text-slate-500">The profit graph appears when Delta shows prices for these options.</p>}
         {g && <dl className="mt-2 grid grid-cols-2 gap-x-2 gap-y-2 border-t border-line pt-2 sm:grid-cols-3"><Fig label="Premium" value={money(credit)} /><Fig label="Most it can make" value={money(g.best)} cls="text-teal-300" /><Fig label="If BTC jumps 10%" value={far == null ? "—" : signedUsd(far, 0)} cls={tone(far)} sub={s === "picks" ? "the worse side, if the 2x stops did not fill" : "the worse side"} /></dl>}
         {be.length > 0 && <p className="mt-2 text-[12.5px] text-slate-300">{be.length > 1 ? <>No loss if BTC ends between <b className="font-mono text-slate-50">{n(be[0], 0)}</b> and <b className="font-mono text-slate-50">{n(be[be.length - 1], 0)}</b>.</> : <>Break-even at <b className="font-mono text-slate-50">{n(be[0], 0)}</b>.</>}{btc ? <> BTC is at <span className="font-mono">{n(btc, 0)}</span>.</> : null}</p>}

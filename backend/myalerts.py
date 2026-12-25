@@ -140,6 +140,9 @@ def trade_events(trades, now_ts):
         n = NAME[t["strat"]]
         if t["status"] == "OPEN" and 0 <= now_ts - t["entry_t"] < OPEN_WINDOW:
             lines = [("Trade", t["label"]), ("Opened", _hm(t["entry_t"]))] + ([("Closes by", _hm(t["close_t"]))] if t.get("close_t") else [])
+            if t.get("orders"):                    # the target as two waiting buy orders, so nobody has to watch (owner, 25 Dec 2026)
+                lines += [(f"Buy-back order, {o['what']}", f"${o['at']:,.1f} (sold at ${o['sold']:,.1f})") for o in t["orders"]]
+                lines += [("How", f"Limit order, Reduce only. If your own sell price is different: your price / {round(1 / (1 - t['take']))}")]
             out.append((f"mine-open-{t['id']}", t["strat"], f"{n} opened (practice)", lines + [("Real money", "none: this is a practice trade")]))
         if t["status"] == "CLOSED" and t.get("exit_t") and 0 <= now_ts - t["exit_t"] < CLOSE_WINDOW and t.get("net") is not None:
             out.append((f"mine-close-{t['id']}", t["strat"], f"{n} closed: {_usd(t['net'])} (practice)",
