@@ -22,6 +22,7 @@ KEYS = ("solo", "optpicks", "fly", "flush")
 NAMES = {"solo": "One Trade Plan", "optpicks": "Option Picks", "fly": "Saturday Fly", "flush": "Flush Short v3"}
 LINKS = {"solo": "/solo-plan", "optpicks": "/option-picks", "fly": "/saturday-sl2x?tab=paper", "flush": "/flush-short"}
 RULES = [                                         # newest first: (day, strategy, what changed)
+    ("2026-12-25", "solo", "Every trade at 10x instead of 5x / 15x / 12x. When, what, target and the 17:04 close are unchanged"),
     ("2026-12-25", "optpicks", "Entry 17:06 instead of 17:10; skipped when the put is under $18 instead of $16"),
     ("2026-12-25", "solo", "The Down Strangle's last close moved from 17:09 to 17:04"),
     ("2026-12-25", "fly", "Close moved from 17:09 to 17:04"),
@@ -124,7 +125,7 @@ def backtests():
     s = satfly.overview()["stats"]
     out["fly"] = {"trades": s["trades"], "win": s["win_rate"], "net": s["net"], "dd": s["max_dd"], "worst": s["worst"], "size": "$4,000 at 10x"}
     s = solo.BACKTEST
-    out["solo"] = {"trades": s["trades"], "win": s["win_rate"], "net": s["net_fixed"], "dd": s["max_dd"], "worst": s["worst"], "size": "$4,000 at 5x / 15x / 12x"}
+    out["solo"] = {"trades": s["trades"], "win": s["win_rate"], "net": s["net_fixed"], "dd": s["max_dd"], "worst": s["worst"], "size": f"${s['capital']:,} at {s['lev_day']}x / {s['lev_night']}x / {s['lev_down']}x"}
     r = [x for x in (flush.STATE.get("data") or {}).get("rows") or [] if x.get("status") == "CLOSED" and x.get("net") is not None]
     out["flush"] = {"trades": len(r), "win": sum(x["net"] > 0 for x in r) / len(r) if r else None, "net": round(sum(x["net"] for x in r), 2) if r else None, "dd": None, "worst": round(min(x["net"] for x in r), 2) if r else None,
                     "size": "$10,000 position, trades on this site"}

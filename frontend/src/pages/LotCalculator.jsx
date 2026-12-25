@@ -469,7 +469,7 @@ function MtPlanCalc({ v, setV, levs }) {
 // ---------------------------------------------------------------- One Trade Plan (owner, 23 Dec 2026; first named Solo Plan): one of its four trades at a time
 const SOLO_TRADES = [["night", "Night Strangle"], ["down", "Down Strangle"], ["day_up", "Day Put: Up"], ["day_range", "Day Put: Range"]];
 const SOLO_WHEN = { night: "23:30 the evening before, in a Range market", down: "23:30 the evening before, in a Down market", day_up: "09:30, in an Up market", day_range: "12:30, in a Range market" };
-const SOLO_LEV = { night: "15", down: "12", day_up: "5", day_range: "5" };      // the sizes the paper bot opens on
+const SOLO_LEV = { night: "10", down: "10", day_up: "10", day_range: "10" };      // the sizes the paper bot opens on
 
 /** One Trade Plan: the rule of the chosen trade, its lots by Delta's margin rule, the credit and the largest loss. Server: backend/solocalc.py. */
 function SoloCalc({ v, setV, asked }) {

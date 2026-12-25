@@ -58,7 +58,7 @@ LIMITS = {"capital": (100.0, 10_000_000.0), "pool": (0.0, 10_000_000.0), "flush"
           "fund_dd_pct": (1.0, 100.0)}
 WHY_DEFAULT = ("One pool of $9,000 for the One Trade Plan, Option Picks and the Saturday Fly: only one of them is open at a time, because every trade is closed by 17:04 and Option Picks enters at 17:06. "
                "Flush Short has $500 of its own and $500 always stays free. After losses the pool is the money that is left, never more than $9,000. "
-               "Strategy stops are about 1.5 x each strategy's worst backtest drawdown. They were not tuned to make the history table look better.")
+               "Strategy stops are about 1.5 x each strategy's worst backtest drawdown, except the One Trade Plan's: at 10x (since 25 Dec 2026) its worst backtest drawdown is 23.4%, a little more than its 22% stop. They were not tuned to make the history table look better.")
 STATE = {"computed_at": None, "error": None, "data": None, "history": None, "history_at": 0.0, "integrity": None, "integrity_at": 0.0}
 
 

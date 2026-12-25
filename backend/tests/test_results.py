@@ -70,7 +70,7 @@ def test_one_trade_plan_row_equals_its_page(monkeypatch):
     r = asyncio.run(results.one_trade_rows())[0]
     s = solo.backtest_data()["summary"]
     assert (r["strategy"], r["page"], r["trades"], r["wins"], r["losses"]) == (solo.SOLO, "/solo-plan", 1012, s["wins"], s["losses"])
-    assert r["net"] == s["net_fixed"] == 11369.02 and r["max_dd"] == s["max_dd"] == 570.79 and r["worst"] == s["worst"] and round(r["max_dd_pct"], 3) == s["max_dd_pct"]
+    assert r["net"] == s["net_fixed"] == 15737.72 and r["max_dd"] == s["max_dd"] == 934.03 and r["worst"] == s["worst"] and round(r["max_dd_pct"], 3) == s["max_dd_pct"]
     assert abs(r["gross"] - r["fees"] - r["net"]) < 0.02 and r["capital"] == 4000.0 and r["compound"] is False
 
     async def none():

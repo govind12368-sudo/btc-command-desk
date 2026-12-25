@@ -206,7 +206,7 @@ def test_paper_fund_sync_controls_and_checks(fm):
         assert d["loading"] is True
         d = await fm.sync()
         assert d["paper_only"] and d["fund"]["value"] == 10000.0 and d["fund"]["in_use"] == 0 and [s["key"] for s in d["strategies"]] == ["solo", "optpicks", "fly", "flush"]
-        assert d["strategies"][0]["position"] == 135000.0 and [s["capital"] for s in d["strategies"]] == [9000.0, 9000.0, 9000.0, 500.0] and d["fund"]["max_use_pct"] == 95.0 and d["fund"]["month"]["target"] == 1000.0
+        assert d["strategies"][0]["position"] == 90000.0 and [s["capital"] for s in d["strategies"]] == [9000.0, 9000.0, 9000.0, 500.0] and d["fund"]["max_use_pct"] == 95.0 and d["fund"]["month"]["target"] == 1000.0
         assert any(x["key"] == "real" and "no order is sent" in x["text"] for x in d["decisions"])
         start = (await db.fund_settings.find_one({"_id": "cfg"}))["start"]
         t = int(datetime.now(timezone.utc).timestamp())

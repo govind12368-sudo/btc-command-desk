@@ -4,6 +4,7 @@ import { api, errText } from "@/lib/api";
 import { Card, PageHead, Empty, Note, RuleCard } from "@/components/desk/ui";
 import { Field, Input, Btn } from "@/components/desk/forms";
 import { n, signedUsd } from "@/lib/fmt";
+import { FlyRule } from "@/components/desk/RuleEasy";
 import { useViewSize, ViewSizeBar } from "@/components/desk/ViewSize";
 import { qtyMargin } from "@/lib/sizing";
 
@@ -135,6 +136,7 @@ export default function SaturdayPaper({ embedded = false }) {
   const livePnl = live ? (liveLots && live.pnl_now_btc != null ? live.pnl_now_btc * liveQ : live.pnl_now) : null;
   return (
     <div className="space-y-3" data-testid="saturday-paper">
+      <FlyRule practice half={d.vol?.rv30 != null ? d.vol.share < 1 : null} rv={d.vol?.rv30} />
       <ViewSizeBar vs={vs} rule={SAT_RULE} bot={{ cap: d.settings.capital, lev: d.settings.leverage }} testid="sp-view" />
       {embedded ? (
         <div className="flex flex-wrap items-center justify-between gap-2 text-[12.5px] text-slate-400" data-testid="sp-next">

@@ -10,6 +10,7 @@ import { Growth, MonthMap, Ruler } from "@/components/desk/PageViz";
 import TradeNow from "@/components/desk/TradeNow";
 import { qtyFor, sizeRows } from "@/lib/sizing";
 import { SoloDecision } from "@/components/desk/SoloDecision";
+import { PlanRule } from "@/components/desk/RuleEasy";
 import { ONE } from "@/lib/names";
 
 // One Trade Plan (owner, 23 Dec 2026; first named Solo Plan): one trade at a time, chosen by the clock and the market type. A strangle by night (Night Strangle on a
@@ -80,43 +81,6 @@ function SizeBar({ vs, bot, stress }) {
       <div className="mt-1 text-[11.5px] text-slate-500">Lots per sold leg = capital × that trade's leverage ÷ sold legs ÷ BTC price at entry, rounded down to 0.001 BTC. Only one trade is open at a time, so each trade can use the whole capital at its own leverage. Compounded: the balance after the previous trade.</div>
       {stress && <div className="mt-1 text-[11.5px] text-slate-400" data-testid="solo-size-crash">Crash test at these sizes (average of the backtest's trades): BTC 10% lower in the day costs a Day Put about <b className="text-red-300">{n(day * 100, 0)}%</b> of the capital; BTC 10% away overnight costs a Night Strangle about <b className="text-red-300">{n(hit("night", "0.1") * 100, 0)}%</b> and a Down Strangle about <b className="text-red-300">{n(hit("down", "0.1") * 100, 0)}%</b>. More in tab B.</div>}
     </div>
-  );
-}
-
-// ---------------------------------------------------------------- the four trades, in plain words (a table; cards on a phone)
-// A table needs about 1,050px: on a narrower screen (a phone, a tablet, a side pane) the same four rules are cards, so nothing scrolls sideways.
-function TradesTable({ trades, size, next, openKind }) {
-  const chip = "ml-1.5 rounded-sm border px-1 py-px text-[10.5px] font-semibold";
-  const mark = (t) => (openKind === t.kind ? <span className={`${chip} border-amber-400/60 bg-amber-500/10 text-amber-200`}>open now</span>
-    : next?.kind === t.kind ? <span className={`${chip} ${next.sure ? "border-teal-400/60 bg-teal-500/10 text-teal-200" : "border-amber-400/50 bg-amber-500/5 text-amber-200"}`}>{next.sure ? "expected next" : "next, if the seat is free"}</span> : null);
-  const row = (t) => (openKind === t.kind ? "bg-amber-500/[0.05]" : next?.kind === t.kind ? "bg-teal-500/[0.05]" : "");
-  const goal = (t) => (t.take ? <><b className="font-mono text-teal-300">{Math.round(t.take * 100)}%</b> <span className="text-slate-400">of the premium</span></> : <span className="text-slate-400">none</span>);
-  const sizeTxt = (t) => <b className="font-mono text-slate-100">{n(levOf(t.kind, size), 0)}x</b>;
-  return (
-    <Card title="The four trades" sub="what each one sells, its wing and its exit · full text in tab C" pad={false} testid="solo-trades">
-      <div className="hidden overflow-x-auto scroll-thin xl:block"><table className="desk-table">
-        <thead><tr><th>Trade</th><th>When</th><th>Sell</th><th>Wing (bought at the same time)</th><th>Target</th><th>Exit</th><th className="num">Size</th><th className="num">Backtest</th></tr></thead>
-        <tbody>{trades.map((t) => (
-          <tr key={t.kind} className={row(t)} data-testid={`solo-trade-${t.kind}`}>
-            <td className="whitespace-nowrap align-top text-[13px] font-semibold text-slate-50">{t.name}{mark(t)}</td>
-            <td className="whitespace-nowrap align-top"><span className="font-mono text-slate-100">{t.time}</span> <span className={MKT[t.market]}>{t.market}</span></td>
-            <td className="min-w-[210px] align-top text-[12.5px] text-slate-200">{t.short.sell}{t.nlegs > 1 ? <span className="text-slate-400"> (half the money on each)</span> : null}</td>
-            <td className="min-w-[190px] align-top text-[12.5px] text-slate-200">{t.short.wing}</td><td className="whitespace-nowrap align-top text-[12.5px]">{goal(t)}</td><td className="min-w-[190px] align-top text-[12.5px] text-slate-200">{t.short.exit}</td>
-            <td className="num whitespace-nowrap align-top text-[12px]">{sizeTxt(t)}</td>
-            <td className="num whitespace-nowrap align-top text-[12px] text-slate-300">{n(t.bt.trades, 0)} trades · {n(t.bt.win * 100, 1)}% won</td>
-          </tr>))}</tbody>
-      </table></div>
-      <div className="grid md:grid-cols-2 xl:hidden">{trades.map((t) => (
-        <div key={t.kind} className={`border-b border-line px-3 py-2 md:odd:border-r ${row(t)}`}>
-          <div className="flex flex-wrap items-baseline justify-between gap-x-2"><span className="text-[13.5px] font-semibold text-slate-50">{t.name}{mark(t)}</span><span className="text-[12px]"><span className="font-mono text-slate-100">{t.time}</span> <span className={MKT[t.market]}>{t.market}</span></span></div>
-          <dl className="mt-1 space-y-0.5 text-[12px] leading-snug">
-            {[["Sell", t.short.sell, "text-amber-300"], ["Wing", t.short.wing, "text-teal-300"], ["Target", goal(t), "text-teal-300"], ["Exit", t.short.exit, "text-sky-300"]].map(([k, v, c]) => (
-              <div key={k} className="grid grid-cols-[44px_minmax(0,1fr)] gap-x-2"><dt className={`font-semibold ${c}`}>{k}</dt><dd className="text-slate-300">{v}</dd></div>))}
-          </dl>
-          <div className="mt-1 text-[11.5px] text-slate-400">Size {sizeTxt(t)}{t.nlegs > 1 ? ", half on each sold leg" : ""} · backtest {n(t.bt.trades, 0)} trades, {n(t.bt.win * 100, 1)}% won</div>
-        </div>))}</div>
-      <p className="border-t border-line px-3 py-1.5 text-[11.5px] leading-snug text-slate-500">No stop on any trade: the wing is the limit. Only one of the four is open at a time. Never on a Saturday expiry.</p>
-    </Card>
   );
 }
 
@@ -476,6 +440,7 @@ export default function SoloPlan() {
         </div>
       </div>
       {!st.enabled && <Note tone="amber">Paper trading is paused: no check is traded until you start it again (tab C).</Note>}
+      <PlanRule trades={d.trades} size={st} next={next} openKind={openKind} />
       <Zones d={d} now={m} />
       <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
         <TradeNow s="solo" />
@@ -485,7 +450,6 @@ export default function SoloPlan() {
       <SoloDecision s={d.decision} />
       <SizeBar vs={vs} bot={{ cap: st.capital, day: st.lev_day, night: st.lev_night, down: st.lev_down }} stress={bt?.stress} />
       <Ticket tk={tk} size={size} />
-      <TradesTable trades={d.trades} size={size} next={next} openKind={openKind} />
       <div className="flex flex-wrap gap-2" data-testid="solo-tabs">
         <button className={btn(tab === "A")} onClick={() => setTab("A")} data-testid="solo-tab-A">A · Paper trading{s.trades ? ` · ${s.trades} closed` : ""}</button>
         <button className={btn(tab === "B")} onClick={() => setTab("B")} data-testid="solo-tab-B">B · Backtest 2024 → today</button>

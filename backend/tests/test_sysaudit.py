@@ -107,7 +107,7 @@ def test_the_whole_report_reads_only(sa):
     assert {s["key"] for s in r["strategies"]} == set(sa.KEYS) and r["money"]["real"] == [] and r["two_factor"] is False
     assert r["summary"]["total"] >= r["summary"]["ok"] > 0
     bt = {s["key"]: s["backtest"] for s in r["strategies"]}
-    assert bt["optpicks"]["trades"] == 806 and round(bt["optpicks"]["net"]) == 18335 and round(bt["fly"]["net"]) == 16559 and round(bt["solo"]["net"]) == 11369
+    assert bt["optpicks"]["trades"] == 806 and round(bt["optpicks"]["net"]) == 18335 and round(bt["fly"]["net"]) == 16559 and round(bt["solo"]["net"]) == 15738 and bt["solo"]["size"] == "$4,000 at 10x / 10x / 10x"
     e = r["afternoon"]["events"]
     assert [x["ts"] for x in e] == sorted(x["ts"] for x in e) and r["afternoon"]["from"] < e[0]["ts"] < e[-1]["ts"] < r["afternoon"]["to"]
     txt = repr(r).lower()
@@ -130,3 +130,19 @@ def test_the_targets_are_written_in_every_rule_and_match_the_code(sa):
         js, end = dict(re.findall(r'(night|down|day|fly|picks): \["([^"]*)"', src.read_text())), dict(re.findall(r'(night|down|day|fly|picks): \["[^"]*", "[^"]*", "([^"]*)"', src.read_text()))
         assert js == {"picks": "none", "fly": "none", "night": "50% of the premium", "down": "80% of the premium", "day": "none"}
         assert end["down"] == solo.LAST and end["fly"].endswith(solo.LAST) and end["night"] == solo.KINDS["night"]["close"] == end["day"] == solo.KINDS["day_up"]["close"]
+
+
+def test_the_easy_rule_of_the_fly_matches_the_code():
+    """Owner, 25 Dec 2026: the rule in plain words on the page. Its numbers are compared with the code that trades."""
+    import re
+    from datetime import date
+    from pathlib import Path
+    import satfly
+    import satpaper as sp
+    src = Path(__file__).resolve().parents[2] / "frontend/src/components/desk/RuleEasy.jsx"
+    if not src.exists():                                        # the server's image holds the backend only
+        return
+    fly = dict(re.findall(r'(\w+): "([^"]*)"', re.search(r"const FLY = \{(.*?)\};", src.read_text()).group(1)))
+    et, st = sp.times(date(2026, 12, 26))
+    at = lambda ts: datetime.fromtimestamp(ts, IST).strftime("%A %H:%M")
+    assert fly == {"open": at(et), "close": at(st - sp.LATE), "wing": "5%", "vol": f"{sp.VOL_LINE:.1%}", "lev": f"{sp.DEFAULTS['leverage']:g}x"} and satfly.LEVERAGE == sp.DEFAULTS["leverage"]

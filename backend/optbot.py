@@ -41,7 +41,7 @@ COLL, EVENTS, STATE = "optbot_trades", "optbot_events", "optbot_state"
 ACTIVE = ("ENTERING", "OPEN", "CLOSING", "SETTLING")
 DEFAULTS = {"check": True, "max_lots": 2000, "slip_pct": 5.0, "practice_capital": 130.0}      # practice_capital: owner, 23 Dec 2026
 # Real money. capital: what the plan is sized on; keep_free: money of the account the bot never counts as its own (the owner's own late-afternoon straddle);
-# loss_pct: of the capital, open loss included: the trade is closed and the mode turns itself off. The worst trade of the backtest lost 14.5%.
+# loss_pct: of the capital, open loss included: the trade is closed and the mode turns itself off. The worst trade of the backtest lost 19.0% at 10x.
 LIVE_DEFAULTS = {"capital": 500.0, "max_lots": 100, "keep_free": 8300.0, "loss_pct": 20.0}
 LIVE_BOUNDS = {"capital": (100, 10000), "max_lots": (1, 1000), "keep_free": (0, 1000000), "loss_pct": (5, 50)}
 PRACTICE = {"solo": 10, "fly": 3}               # perfect practice trades in a row before a strategy may use real money (the Fly trades once a week)

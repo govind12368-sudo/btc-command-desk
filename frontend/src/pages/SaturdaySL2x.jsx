@@ -7,6 +7,7 @@ import { Btn } from "@/components/desk/forms";
 import { n, signedUsd } from "@/lib/fmt";
 import { Growth, TradeWall } from "@/components/desk/PageViz";
 import TradeNow from "@/components/desk/TradeNow";
+import { FlyRule } from "@/components/desk/RuleEasy";
 import { useViewSize, ViewSizeBar } from "@/components/desk/ViewSize";
 import { qtyFor, satflyAtSize } from "@/lib/sizing";
 
@@ -179,6 +180,7 @@ export default function SaturdaySL2x() {
   return (
     <div className="space-y-4" data-testid="saturday-sl2x">
       <PageHead title={d.name} sub={`${sizeLabel} · backtest ${dmy(d.first_day)} → ${dmy(d.last_day)}`} right={tabs || undefined} />
+      {!viewer && <FlyRule />}
       <div className={`grid items-start gap-4 ${viewer ? "" : "xl:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]"}`}>
         {!viewer && <TradeNow s="fly" />}
         <div className="min-w-0 space-y-4"><TradeWall title="Every Saturday since 2024" sub="backtest, one square a week" testid="sat-wall" items={trades.map((t) => ({ day: t.day, net: t.net, text: viewer ? "" : `BTC ${n(t.spot, 0)} to ${n(t.settle, 0)}, profit zone ${n(t.wing_put, 0)} to ${n(t.wing_call, 0)} around ${n(t.body, 0)}` }))} />
