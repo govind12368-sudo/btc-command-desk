@@ -42,7 +42,7 @@ FUNNEL = [
     {"search": "BTC option-selling strategies (owner's options workbook)", "data": "Delta options, Jan 2024 → Nov 2026", "tested": 2540,
      "passed": "5 picks rebuilt on Delta's own option prices: 1 confirmed, 2 profitable but sensitive to fills, 2 not confirmed. Dec 2026: 39 versions of "
                "the confirmed pick's entry time, stop and skip rule were tested again; the lower-risk one replaced it (about the same profit at real traded "
-               "prices, a fifth of the drawdown) and a second engine matched all 735 trades",
+               "prices, a fifth of the drawdown) and a second engine matched every trade. 25 Dec 2026: the owner moved the entry time again (806 trades, matched the same way)",
      "kept": 1, "kept_as": "Option Picks (★ Recommended)"},
     {"search": "Weekend option selling: audit of the options workbook's top 10, then the best version", "data": "Delta options, Jan 2024 → Dec 2026; ETH and Delta global from 2020 as second samples",
      "tested": 179, "page": "/saturday-sl2x",

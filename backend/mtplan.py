@@ -15,7 +15,7 @@ The rule is the backtested one (Delta India Mar 2024 - 18 Dec 2026, 774 trades, 
   hold     (owner, 22 Dec 2026: the best tested version) a trade that has not reached the target by 16:45 is NOT bought back: it is held to the
            17:30 IST expiry and every leg and wing settles at Delta's settlement price. Before: bought back at 16:45. Same 774 trades at
            $4,000 x 10x: $7,643 vs $6,705, worst trade -$565 vs -$669, max drawdown $581 vs $669, more in both halves of the record
-           (research2/deep2, research2/best). It leaves the position and its margin open while Option Picks enters at 17:10 (owner's decision).
+           (research2/deep2, research2/best). It leaves the position and its margin open while Option Picks enters at 17:06 (owner's decision).
            A paper trade keeps the target and the exit it opened with (doc["take"], doc["hold"]; older trades: LEGACY_TAKE, 16:45 buy-back).
            Night Strangle passes its own 50% target and keeps the 16:45 buy-back.
   one      only one trade at a time: a slot is skipped while an earlier trade is still open. Never on Saturday,
@@ -50,8 +50,8 @@ COLL, EVENTS, STATE = "mtplan_trades", "mtplan_events", "mtplan_state"
 DEFAULTS = {"enabled": True, "capital": 4000.0, "leverage": 10.0}
 FIRST_DAY = date(2026, 12, 9)                 # first expiry traded: its down check is 8 Dec 23:29 IST
 STEP = 900                                    # 15-minute mark candles, as the backtest
-LATE = 1260                                   # 17:09 IST = expiry - 21 minutes (owner, 24 Dec 2026): the One Trade Plan's Down Strangle and the Saturday Fly are closed then, so their money is free for Option Picks at 17:10. The Market Plan itself does not use it.
-LATE_EXIT = "Close 17:09"
+LATE = 1560                                   # 17:04 IST = expiry - 26 minutes (owner, 25 Dec 2026; 17:09 for one day before it): the One Trade Plan's Down Strangle and the Saturday Fly are closed then, so their money is free for Option Picks at 17:06. The Market Plan itself does not use it.
+LATE_EXIT = "Close 17:04"
 CLOSE = 2700                                  # 16:45 IST = expiry - 45 minutes: the last target check (older trades and Night Strangle: the buy-back)
 HOLD = True                                   # no buy-back at 16:45: held to the 17:30 settlement (owner, 22 Dec 2026)
 RETIRED = True                                # owner, 23 Dec 2026: the Market Plan is off the site (the One Trade Plan took its place). Its paper bot
@@ -356,7 +356,7 @@ def run(day, slot, legs, spot, series, prods, now_ts, qty=None, wings=None, take
     """The trade from public 15-minute mark candles up to now_ts (only completed candles count). Per 1 BTC per leg, and in dollars with qty.
     wings: [{"sym", "k", "type", "qty", "taker", "cap"}] bought at the entry (insurance wing); their share of the sold lots is qty / the sold qty.
     hold: no buy-back at 16:45; a trade not at its target by then settles at 17:30 at Delta's settlement price (`settle`, None until it is known).
-    close: a later buy-back than 16:45 (17:09: LATE), at the 1-minute marks `late` ({sym: mark}); the target is still checked every 15 minutes to 16:45.
+    close: a later buy-back than 16:45 (17:04: LATE), at the 1-minute marks `late` ({sym: mark}); the target is still checked every 15 minutes to 16:45.
     Until the marks are in, the trade stays open; five minutes after the close the last 15-minute marks are used."""
     te, tc, tx = entry_ts(day, slot), close_ts(day), expiry_ts(day)
     t_end = close or (tx if hold else tc)
@@ -817,7 +817,7 @@ async def close_reminder(day, slot, doc, now_ts):
         if doc.get("legs") and doc.get("status") == "open" and doc.get("seen_live") and tc + 60 <= now_ts < tc + 900:
             strikes = " / ".join(f"{l[1]:,.0f} {l[2]}" for l in doc["legs"])
             await alert(f"mtplan-hold-{doc['_id']}", f"Market Plan: target not reached, hold {strikes} to 17:30 IST", [("Trade", SLOTS[slot]["label"]),
-                        ("Action", "none: do not buy back. Delta settles it at 17:30 IST"), ("Margin", "stays blocked until 17:30, also while Option Picks enters at 17:10")])
+                        ("Action", "none: do not buy back. Delta settles it at 17:30 IST"), ("Margin", "stays blocked until 17:30, also while Option Picks enters at 17:06")])
         return
     if doc.get("status") == "open" and doc.get("seen_live") and tc - 600 <= now_ts < tc:
         strikes = " / ".join(f"{l[1]:,.0f} {l[2]}" for l in doc["legs"])
@@ -1250,7 +1250,7 @@ RULES = [
     "The last check is at 16:45 IST. No stop.",
     "HOLD TO 17:30 (owner, 22 Dec 2026): a trade that has not reached the target by 16:45 is not bought back. It settles at 17:30 IST at Delta's settlement price, the wings too. "
     "In the backtest 78 of 774 trades were held on: 55 expired worthless and 23 settled in the money. $7,643 against $6,705 with the old 16:45 buy-back ($4,000 at 10x), worst trade -$565 against -$669.",
-    "MARGIN: a held trade keeps its margin blocked until 17:30, so on those days it is open together with Option Picks (17:10 to 17:30). Keep free money for both, or skip Option Picks that day.",
+    "MARGIN: a held trade keeps its margin blocked until 17:30, so on those days it is open together with Option Picks (17:06 to 17:30). Keep free money for both, or skip Option Picks that day.",
     "One trade at a time: a slot is skipped while an earlier trade is still open. Never on Saturday: nothing open Friday 17:30 - Saturday 17:30 IST.",
     "Strikes: the nearest strike listed at the entry (ties to the lower one), at most 1% of the BTC price away, otherwise no trade.",
     "Size: capital x leverage / (sold legs x BTC price), rounded down to 0.001 BTC per leg. Defaults $4,000 at 10x. An open trade keeps its size.",
@@ -1274,7 +1274,7 @@ PLAYBOOK = [
     {"when": "While it is open", "do": "Nothing, unless the target is reached: buy the sold option(s) back as soon as they cost 20% of the credit (shown on the ticket; 80% kept), and sell the wing(s) at the same time.",
      "dont": "No stop loss: do not buy back early because the price jumps (stops lost money in every test). Do not add lots on a red sign."},
     {"when": "16:45 to 17:30 IST on the expiry day", "do": "If the target was not reached at the 16:45 check: do nothing. Delta settles the sold option(s) and the wing(s) by itself at 17:30.",
-     "dont": "Do not buy back at 16:45: 55 of the 78 trades held on in the backtest expired worthless 45 minutes later. Do not use the blocked margin for Option Picks at 17:10."},
+     "dont": "Do not buy back at 16:45: 55 of the 78 trades held on in the backtest expired worthless 45 minutes later. Do not use the blocked margin for Option Picks at 17:06."},
     {"when": "Money", "do": "Keep at least the worst backtest day free in cash (about $2,260 at $16,000 x 10x). Size = capital x leverage / (sold legs x BTC price).",
      "dont": "Do not compound or raise the leverage until several months of paper results match the backtest."},
 ]

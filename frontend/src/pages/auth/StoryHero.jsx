@@ -131,7 +131,7 @@ export default function StoryHero({ light }) {
   const soft = light ? "text-slate-600" : "text-slate-400", strong = light ? "text-slate-900" : "text-slate-50", C = COLORS[light ? "light" : "dark"];
   return (
     <section data-testid="auth-hero" className="min-w-0">
-      <h2 className={`auth-shine whitespace-nowrap text-[min(calc((100vw_-_32px)/14.8),32px)] font-bold leading-[1.12] tracking-tight sm:text-[38px] lg:text-[36px] xl:text-[47px] 2xl:text-[56px] ${light ? "auth-shine-light" : ""} ${strong}`}>Know the risk. Then the reward.</h2>
+      <h2 className={`auth-shine whitespace-nowrap text-[min(calc((100vw_-_32px)/14.8),32px)] font-bold leading-[1.12] tracking-tight sm:text-[38px] lg:text-[32px] xl:text-[47px] 2xl:text-[56px] ${light ? "auth-shine-light" : ""} ${strong}`}>Know the risk. Then the reward.</h2>
       <p className={`mt-2 hidden max-w-[60ch] text-[15px] leading-relaxed sm:block lg:mt-4 lg:text-[17px] ${soft}`}>Every strategy is studied for what it can lose before what it can make.</p>
       <div className="mt-3 hidden lg:mt-8 lg:block"><Flow light={light} H={320} focus={f} onFocus={setF} onStep={setTurn} /></div>
       <div className="mt-2 lg:hidden"><Flow light={light} H={140} focus={f} onFocus={setF} onStep={setTurn} /></div>

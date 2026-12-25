@@ -89,8 +89,8 @@ def test_missing_and_warnings():
     assert lc.calc({**SAT, "put_wing": ""}, D)["missing"] == ["the put wing premium"]
     o = lc.calc({**PICKS, "capital": 50, "keep_free": 0, "leverage": 1}, D)
     assert not o["ok"] and o["lots"] == 0 and o["warnings"][-1] == {"level": "red", "text": "Capital too small for 1 lot"}
-    assert any("skip today" in w["text"] for w in lc.calc({**PICKS, "put": 15.9}, D)["warnings"])            # $16 at 17:10 (owner, 19 Dec 2026)
-    assert not any("skip today" in w["text"] for w in lc.calc({**PICKS, "put": 16.5}, D)["warnings"])
+    assert any("skip today" in w["text"] for w in lc.calc({**PICKS, "put": 17.9}, D)["warnings"])            # $18 at 17:06 (owner, 25 Dec 2026)
+    assert not any("skip today" in w["text"] for w in lc.calc({**PICKS, "put": 18.1}, D)["warnings"])
     assert any("Put: best bid" in w["text"] for w in lc.calc({**PICKS, "put_bid": 89}, D)["warnings"]) and not lc.calc({**PICKS, "put_bid": 91}, D)["warnings"]
     assert any("No net credit" in w["text"] for w in lc.calc({**SAT, "put_wing": 400, "call_wing": 400}, D)["warnings"])
     assert lc.fee_rates(date(2025, 12, 10)) == (0.00015, 0.05) and lc.fee_rates(date(2025, 12, 11)) == (0.0001, 0.035)
@@ -117,7 +117,7 @@ def test_open_trade_window_every_friday_to_saturday():
     at = lambda *a: datetime(*a, tzinfo=lc.IST)
     assert lc.open_window(at(2026, 12, 4, 21, 29)) is None                                        # Friday before the entry
     assert lc.open_window(at(2026, 12, 4, 21, 30)) == (at(2026, 12, 4, 21, 30), at(2026, 12, 5, 17, 30))
-    assert lc.open_window(at(2026, 12, 5, 17, 8))[1] == at(2026, 12, 5, 17, 30) and lc.open_window(at(2026, 12, 5, 17, 9)) is None      # closed at 17:09 (owner, 24 Dec 2026)
+    assert lc.open_window(at(2026, 12, 5, 17, 3))[1] == at(2026, 12, 5, 17, 30) and lc.open_window(at(2026, 12, 5, 17, 4)) is None      # closed at 17:04 (owner, 25 Dec 2026)
     assert all(lc.open_window(at(2026, 12, d, 12, 0)) is None for d in (6, 7, 8, 9, 10))           # Sunday to Thursday: the regular calculator
     assert lc.open_window(at(2026, 12, 11, 23, 0)) == (at(2026, 12, 11, 21, 30), at(2026, 12, 12, 17, 30))      # and again the next Friday
     assert lc.open_window(at(2027, 1, 2, 9, 0)) == (at(2027, 1, 1, 21, 30), at(2027, 1, 2, 17, 30))             # across a month and a year end
@@ -223,11 +223,11 @@ def test_market_type_plan_target_is_80_percent_on_every_slot():
 
 
 def test_option_picks_premium_levels_and_size_table():
-    """Owner, 22 Dec 2026: the 17:10 premium is graded against the backtest's days, and the owner's size table changes the lots."""
+    """Owner, 22 Dec 2026: the 17:06 premium is graded against the backtest's days, and the owner's size table changes the lots."""
     lv = lc.premium_levels(65.6, 52.0, 75850.0)
     assert (lv["put"]["level"], lv["call"]["level"], lv["level"]) == ("Medium", "Medium", "Medium")
     assert lc.premium_levels(20.0, 20.0, 75850.0)["level"] == "Cheap" and lc.premium_levels(90.0, 70.0, 75850.0)["level"] == "High" and lc.premium_levels(None, 1, 1) is None
-    assert sum(v[0] for v in lc.PREM_BT.values()) == 735
+    assert sum(v[0] for v in lc.PREM_BT.values()) == 806
     base = {"strategy": "picks", "capital": 4000, "keep_free": 0, "leverage": 25, "price": 75850.0, "put": 20.0, "call": 20.0}
     full = lc.calc(base, D)
     assert full["premium"]["level"] == "Cheap" and full["size_share"] == 1.0 and full["lots"] == full["lots_full"] and full["skip"] is False       # the default is the rule: same size every day
@@ -236,7 +236,7 @@ def test_option_picks_premium_levels_and_size_table():
     none = lc.calc({**base, "size_table": {"cheap": 0, "medium": 100, "high": 100}}, D)
     assert none["lots"] == 0 and "size table" in none["warnings"][0]["text"]
     assert lc.calc({**base, "size_table": {"cheap": 250}}, D)["lots"] == full["lots"]                                                              # never more than the margin allows
-    assert lc.calc({**base, "put": 12.0}, D)["skip"] is True                                                                                       # under $16: the rule skips the day
+    assert lc.calc({**base, "put": 12.0}, D)["skip"] is True                                                                                       # under $18: the rule skips the day
 
 
 def test_saturday_half_size_in_a_volatile_week():

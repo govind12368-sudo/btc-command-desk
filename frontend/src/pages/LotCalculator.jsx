@@ -636,7 +636,7 @@ function FillsForm({ t, onSaved }) {
   );
 }
 
-/** The open Saturday Fly trade on the same chart, every week from Friday 21:30 IST to Saturday 17:09 IST (owner, 4-5 Dec 2026). */
+/** The open Saturday Fly trade on the same chart, every week from Friday 21:30 IST to Saturday 17:04 IST (owner, 4-5 Dec 2026). */
 function OpenTrade({ t, onSaved }) {
   const res = { curve: t.curve, strike: t.strike, price: t.price, breakeven: t.breakeven, now: t.now };
   const h = Math.floor(t.hours_left), m = Math.round((t.hours_left - h) * 60);
@@ -674,7 +674,7 @@ function OpenTrade({ t, onSaved }) {
         </table></div>
       </Card>
       <Expand label="Change to my real fills" testid="open-edit"><FillsForm t={t} onSaved={onSaved} /></Expand>
-      <p className="text-[11.5px] leading-relaxed text-slate-500">This tab shows every week from Friday 21:30 IST to Saturday 17:09 IST, when the trade is closed. The site holds no keys and does not read your Delta account: the legs are {typed ? "the fills you typed" : "what the backtested rule takes at 21:30"},
+      <p className="text-[11.5px] leading-relaxed text-slate-500">This tab shows every week from Friday 21:30 IST to Saturday 17:04 IST, when the trade is closed. The site holds no keys and does not read your Delta account: the legs are {typed ? "the fills you typed" : "what the backtested rule takes at 21:30"},
         and a stop, a close or any change made on Delta does not show here. The chart is the trade held to expiry with all four legs open.</p>
     </div>
   );
@@ -682,7 +682,7 @@ function OpenTrade({ t, onSaved }) {
 
 const LEVEL_CLS = { Cheap: "text-slate-200", Medium: "text-sky-300", High: "text-teal-300" };
 
-/** Option Picks: how today's premium compares with the 735 days of the backtest, and the owner's own size for each level. */
+/** Option Picks: how today's premium compares with the 806 days of the backtest, and the owner's own size for each level. */
 function PremiumLevels({ pr, skip, putMin, early, table, setTable, reset }) {
   const changed = Object.entries(TABLE).some(([k, v]) => String(table[k]) !== v);
   return (
@@ -693,7 +693,7 @@ function PremiumLevels({ pr, skip, putMin, early, table, setTable, reset }) {
             <tbody>{[["put", "Put"], ["call", "Call"], ["total", "Put + call"]].map(([k, l]) => (
               <tr key={k} className={`border-t border-line/60 ${k === "total" ? "font-semibold" : ""}`}><td className="py-1 text-slate-300">{l} <span className={LEVEL_CLS[pr[k].level]}>{pr[k].level.toLowerCase()}</span></td>
                 <td className="py-1 text-right font-mono text-slate-100">{n(pr[k].value, 1)}</td><td className="py-1 text-right font-mono text-slate-400">{n(pr[k].cheap_below, 0)}</td><td className="py-1 text-right font-mono text-slate-400">{n(pr[k].high_above, 0)}</td></tr>))}</tbody></table>
-          {early && <p className="mt-1.5 text-[11px] leading-snug text-amber-200/80">Before 17:10 the premium still holds more time value, so it reads higher than it will at the entry.</p>}
+          {early && <p className="mt-1.5 text-[11px] leading-snug text-amber-200/80">Before 17:06 the premium still holds more time value, so it reads higher than it will at the entry.</p>}
           {skip && <p className="mt-1.5 text-[12px] font-semibold text-red-300">The put is under ${n(putMin, 0)}: the rule skips this day.</p>}
           <p className="mt-1.5 text-[11.5px] leading-snug text-slate-400">On {pr.level.toLowerCase()} days the backtest won {pct(pr.bt.win, 0)}, averaged {signedUsd(pr.bt.avg)} a trade, and hit a stop on {pct(pr.bt.stopped, 0)} of days (at {pr.bt.size}).</p>
         </>) : <p className="text-[12px] text-slate-500">Waiting for the premiums.</p>}
@@ -903,7 +903,7 @@ export default function LotCalculator() {
               </Card>
               {live && q?.ok && <TimeChart title="Premiums and result over time (predicted, from the live marks)" req={{ strategy: calcKey, price: num(f.price), capital: num(f.capital), leverage: num(f.leverage), expiry: q.expiry, qty: res.btc, stop_mult: calcKey === "saturday" ? 0 : 2, stop_scope: calcKey === "saturday" ? "all" : "leg", take: 0,
                 legs: res.legs.map((l) => ({ key: l.key, type: l.label.toLowerCase().includes("put") ? "P" : "C", strike: l.strike, qty_sign: l.side === "SELL" ? -1 : 1, mark: l.premium, entry: l.premium })) }} />}
-              <Card title={sat ? "The four legs" : "The two legs"} pad={false} sub={`${res.leverage}x · Delta blocks $${n(res.margin_per_btc, 0)} per 1 BTC sold${sat ? " · no stop: closed on Saturday at 17:09" : ""}`}><LegsTable res={res} /></Card>
+              <Card title={sat ? "The four legs" : "The two legs"} pad={false} sub={`${res.leverage}x · Delta blocks $${n(res.margin_per_btc, 0)} per 1 BTC sold${sat ? " · no stop: closed on Saturday at 17:04" : ""}`}><LegsTable res={res} /></Card>
               <Card title={sat ? "What can happen at expiry" : "If SL or target is hit"} pad={false}><Scenarios res={res} /></Card>
               <Expand label="How it is calculated" testid="calc-how">
                 <ul className="list-disc space-y-1 pl-5 text-[12px] leading-relaxed text-slate-400">
@@ -912,7 +912,7 @@ export default function LotCalculator() {
                   <li>{res.sl_note}</li>
                   <li>{res.target_note}</li>
                   {sat && <li>Not known from the tickets: whether Delta lowers the margin of the sold legs once the wings are bought. The calculator assumes it does not, so the lot count is on the safe side.</li>}
-                  <li>{sat ? "Fees" : "The SL loss includes 1% slippage and fees"} ({pct(res.fee_rate, 2)} of position value per side, capped at {pct(res.fee_cap)} of the premium, plus {pct(res.gst, 0)} GST).{sat ? " Paid on entry and at the 17:09 close." : " A fast move can fill a real stop worse."}</li>
+                  <li>{sat ? "Fees" : "The SL loss includes 1% slippage and fees"} ({pct(res.fee_rate, 2)} of position value per side, capped at {pct(res.fee_cap)} of the premium, plus {pct(res.gst, 0)} GST).{sat ? " Paid on entry and at the 17:04 close." : " A fast move can fill a real stop worse."}</li>
                 </ul>
               </Expand>
             </>

@@ -17,11 +17,11 @@ Rules:
                   usable capital = (capital - capital to keep free) x (1 - 0.2% buffer); lots are rounded DOWN (1 lot = 0.001 BTC).
   fee             per leg per side, per 1 BTC: min(rate x BTC index, cap x premium), + 18% GST.
   SL              Option Picks: each leg on its own, bought back at 2x its sell price (+1% slippage).
-                  Saturday: none since 18 Dec 2026 (owner); closed at 17:09 since 24 Dec 2026; the wings cap the loss.
+                  Saturday: none since 18 Dec 2026 (owner); closed at 17:04 since 25 Dec 2026; the wings cap the loss.
   target          Option Picks and Saturday: no early exit, hold to expiry. Market Plan (owner, 19 Dec 2026): every slot takes profit when
                   the sold options cost 20% of the credit (80% kept), checked to 16:45 IST; otherwise held to the 17:30 settlement
                   (owner, 22 Dec 2026; before: bought back at 16:45).
-  size            (owner, 22 Dec 2026) Option Picks: the 17:10 premium is graded cheap / medium / high against the 735 traded days of the backtest, and
+  size            (owner, 22 Dec 2026) Option Picks: the 17:06 premium is graded cheap / medium / high against the 806 traded days of the backtest, and
                   the owner's own size table (100% / 100% / 100% = the rule) sets the share of the lots. Both legs always get the same lots: sizing
                   each leg by its own premium doubled the drawdown. Saturday: half the lots when BTC's 30-day volatility is above 55.2%.
 """
@@ -43,13 +43,13 @@ STRIKE_STEP = 200.0       # used only when no live strike is given
 DEFAULT_LEVERAGE = {"saturday": 10, "picks": 25, "mtplan": 10}
 LEVERAGES = [1, 2, 3, 5, 10, 15, 20, 25]
 NAMES = {"saturday": "Saturday Fly", "picks": "Option Picks", "mtplan": "Market Plan"}
-PUT_MIN = 16.0            # Option Picks: no trade when the put's mark is below this (owner, 19 Dec 2026: $16 at the 17:10 entry)
+PUT_MIN = 18.0            # Option Picks: no trade when the put's mark is below this (owner, 25 Dec 2026: $18 at the 17:06 entry)
 WING_PCT = 0.05           # Saturday: wings nearest to 5% below / above the index
-# Option Picks premium levels: thirds of the 735 traded days of the 17:10 backtest (23 Jan 2024 - 18 Dec 2026), as a share of BTC's price, and how the
-# days of each put + call level did at $4,000 x 25x (research2/opprem: trades, win ratio, average per trade, worst trade, share of days with a stop).
-PREM_CUTS = {"put": (0.000498, 0.000980), "call": (0.000304, 0.000742), "total": (0.001122, 0.001679)}
-PREM_AVG = {"put": 0.000873, "call": 0.000678, "total": 0.001551}
-PREM_BT = {"Cheap": (245, 0.714, 9.91, -51.48, 0.33), "Medium": (245, 0.759, 20.63, -68.99, 0.19), "High": (245, 0.784, 39.90, -103.40, 0.14)}
+# Option Picks premium levels: thirds of the 806 traded days of the 17:06 backtest (23 Jan 2024 - 24 Dec 2026), as a share of BTC's price, and how the
+# days of each put + call level did at $4,000 x 25x (research2/t1706/prem.py: trades, win ratio, average per trade, worst trade, share of days with a stop).
+PREM_CUTS = {"put": (0.000557, 0.00101), "call": (0.000456, 0.000939), "total": (0.001308, 0.001831)}
+PREM_AVG = {"put": 0.000906, "call": 0.000809, "total": 0.001714}
+PREM_BT = {"Cheap": (268, 0.649, 8.43, -62.39, 0.38), "Medium": (269, 0.729, 20.09, -76.75, 0.25), "High": (269, 0.777, 39.67, -132.26, 0.17)}
 BID_GAP = 0.10            # price check (under test): bid more than 10% below the mark
 LIVE_TTL = 10.0           # seconds a live answer is reused, so the page cannot hammer Delta
 _LIVE = {}
@@ -232,8 +232,8 @@ def _saturday(inp, out, prem, usable, k, margin, fee1, warn):
     far = -((wing - g) * q + fees)
     out.update(lots=lots, btc=round(q, 3), legs=legs, put_wing_strike=kp, call_wing_strike=kc, capital_used=round(sum(l["capital"] for l in legs), 2), credit_per_btc=round(g, 2), credit=round(credit, 2), fees=round(fees, 2),
                notional=round(2 * q * price, 2), sl_price=None, sl_loss=None, sl_reachable=False, sl_zone=None,
-               sl_note="No stop: the trade is closed on Saturday at 17:09 IST (owner, 24 Dec 2026). The wings cap the loss: at most the wing width less the net credit, plus fees.",
-               target_note="No target: close all four legs on Saturday at 17:09 IST, before Option Picks at 17:10. The most it can make is the net credit, when BTC ends at the ATM strike (at 17:09 the options still hold a little value); it makes money when BTC ends inside the breakeven range.",
+               sl_note="No stop: the trade is closed on Saturday at 17:04 IST (owner, 25 Dec 2026). The wings cap the loss: at most the wing width less the net credit, plus fees.",
+               target_note="No target: close all four legs on Saturday at 17:04 IST, before Option Picks at 17:06. The most it can make is the net credit, when BTC ends at the ATM strike (at 17:04 the options still hold a little value); it makes money when BTC ends inside the breakeven range.",
                breakeven=[round(k - g, 2), round(k + g, 2)], best=round(best, 2), worst=round(far, 2), far_wing_loss=round(far, 2))
     if g <= 0:
         warn.append({"level": "red", "text": "No net credit: the wings cost more than the sold legs bring in"})
@@ -360,7 +360,7 @@ def _mtplan(inp, out, prem, usable, margin, fee1, warn):
          + " In the backtests wings cut most of the profit, because they cost a large part of the credit: use them on risky days, not every day.")},
         {"title": "Trade smaller", "text": f"Half the leverage halves the worst day. At this size the backtest's worst day was {money(spec['worst_bt'] * scale)}."},
         {"title": "Skip big-news days", "text": "Skip days with a US rate decision, CPI or a large scheduled event before 17:30 IST: most large falls come on such days. This was not part of the backtest."},
-        {"title": "Mind the margin at 17:10", "text": "A trade held to 17:30 keeps its margin blocked while Option Picks enters at 17:10. Keep free money for both, or skip Option Picks on that day."},
+        {"title": "Mind the margin at 17:06", "text": "A trade held to 17:30 keeps its margin blocked while Option Picks enters at 17:06. Keep free money for both, or skip Option Picks on that day."},
         {"title": "Keep money free", "text": "Keep at least the backtest's worst day free (about 20-25% of the capital) so one bad day never forces a smaller next trade."},
         {"title": "Follow the exits exactly", "text": "Take the profit as soon as the sold options cost 20% of the credit (every slot). If that has not happened by 16:45 IST, do nothing: they settle at 17:30. A stop on the option price lost money in the backtest (normal dips hit it, then the put recovered)."},
         {"title": "BTC-price stop (optional)", "text": "Closing if BTC falls 2% below the entry price limited the worst day in the backtest of the 2% put, but cost about a third of the profit and needs a 1-5 minute watch."},
@@ -520,9 +520,9 @@ async def _live(strategy):
     if not vals:
         return {**base, "ok": False, "price": index or fut, "note": f"Delta has not listed the options for {d.strftime('%a %-d %b')} yet. The BTC price is live; type the premiums."}
     entry = (datetime(d.year, d.month, d.day, 17, 0, tzinfo=IST) - timedelta(hours=19, minutes=30) if strategy == "saturday"
-             else datetime(d.year, d.month, d.day, 17, 10, tzinfo=IST))                       # Option Picks enters at 17:10 (owner, 19 Dec 2026)
+             else datetime(d.year, d.month, d.day, 17, 6, tzinfo=IST))                        # Option Picks enters at 17:06 (owner, 25 Dec 2026)
     early = (entry - now).total_seconds() / 3600
-    return {**base, "ok": True, **vals, "hours_to_entry": round(early, 2), "entry_label": "Friday 21:30 IST" if strategy == "saturday" else "17:10 IST",
+    return {**base, "ok": True, **vals, "hours_to_entry": round(early, 2), "entry_label": "Friday 21:30 IST" if strategy == "saturday" else "17:06 IST",
             "note": (f"Entry is about {early:.0f} h away: premiums now are higher than they will be at the entry." if early >= 1 else "")}
 
 
@@ -540,12 +540,12 @@ OPEN_SEED = {"2026-12-05": {"source": "typed", "capital": 1000.0, "leverage": 10
 
 
 def open_window(now=None):
-    """(entry, expiry) of the Saturday trade that is open now, else None. Open = Friday 21:30 IST up to the 17:09 close on Saturday."""
+    """(entry, expiry) of the Saturday trade that is open now, else None. Open = Friday 21:30 IST up to the 17:04 close on Saturday."""
     now = now or datetime.now(IST)
     sat = (now + timedelta(days=(5 - now.weekday()) % 7)).date()
     expiry = datetime(sat.year, sat.month, sat.day, 17, 30, tzinfo=IST)
     entry = expiry - timedelta(hours=20)
-    return (entry, expiry) if entry <= now < expiry - timedelta(minutes=21) else None
+    return (entry, expiry) if entry <= now < expiry - timedelta(minutes=26) else None
 
 
 def clean_trade(body, base=None):
@@ -701,7 +701,7 @@ async def save_open_trade(body):
     from core import db
     w = open_window()
     if not w:
-        raise ValueError("No Saturday trade is open right now (Friday 21:30 IST to Saturday 17:09 IST)")
+        raise ValueError("No Saturday trade is open right now (Friday 21:30 IST to Saturday 17:04 IST)")
     key = w[1].date().isoformat()
     trade = clean_trade(body, await db[OPEN_COLL].find_one({"_id": key}) or {})
     await db[OPEN_COLL].update_one({"_id": key}, {"$set": trade}, upsert=True)

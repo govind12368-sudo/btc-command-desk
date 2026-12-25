@@ -49,7 +49,7 @@ def test_decision_table():
     assert solo.decide("up", "Range") == (None, "market", "Range market: no trade at 09:30. The 12:30 check can sell the Day Put")
     assert {k: (v["take"], v["hold"], v["lev"]) for k, v in solo.KINDS.items()} == {"night": (0.5, False, "lev_night"), "down": (0.8, False, "lev_down"), "day_up": (None, False, "lev_day"),
                                                                                        "day_range": (None, False, "lev_day")}
-    assert {k: v["close"] for k, v in solo.KINDS.items()} == {"night": "16:45", "down": "17:09", "day_up": "16:45", "day_range": "16:45"}      # all before Option Picks at 17:10
+    assert {k: v["close"] for k, v in solo.KINDS.items()} == {"night": "16:45", "down": "17:04", "day_up": "16:45", "day_range": "16:45"}      # all before Option Picks at 17:06
     rows = solo.table_view()
     assert [(r["time"], r["Up"], r["Range"], r["Down"]) for r in rows] == [("23:30", "No trade", "Night Strangle", "Down Strangle"), ("09:30", "Day Put: Up", "Wait for 12:30", "No trade"),
                                                                              ("12:30", "No trade", "Day Put: Range", "No trade")]
@@ -65,7 +65,7 @@ def test_fall_rule_and_seat():
 
 def doc(kind, day, status, entry, exit_=None, **kw):
     K = solo.KINDS[kind]
-    return {"_id": f"{day.isoformat()}-{K['check']}", "expiry": day.isoformat(), "check": K["check"], "slot": K["slot"], "kind": kind, "name": K["name"], "status": status, "take": K["take"], "hold": K["hold"], "close_at": solo.close_at(kind, day) if K["close"] == "17:09" else None,
+    return {"_id": f"{day.isoformat()}-{K['check']}", "expiry": day.isoformat(), "check": K["check"], "slot": K["slot"], "kind": kind, "name": K["name"], "status": status, "take": K["take"], "hold": K["hold"], "close_at": solo.close_at(kind, day) if K["close"] == "17:04" else None,
             "legs": [["P-X", 44000.0, "P", None, None]], "qty": 0.4, "rule": {"status": status, "entry_ts": entry, **({"exit_ts": exit_} if exit_ else {})}, **kw}
 
 
@@ -76,7 +76,7 @@ def test_seat_is_held_from_entry_to_exit():
     open_night = doc("night", THU, "open", at(2026, 12, 23, 23, 30))
     assert solo.seat([open_night], at(2026, 12, 24, 12, 30)) is open_night and solo.seat([open_night], at(2026, 12, 24, 16, 45)) is None      # it ends at 16:45 at the latest
     down = doc("down", THU, "open", at(2026, 12, 23, 23, 30))
-    assert solo.seat([down], at(2026, 12, 24, 17, 0)) is down and solo.seat([down], at(2026, 12, 24, 17, 9)) is None        # closed at 17:09 at the latest
+    assert solo.seat([down], at(2026, 12, 24, 17, 0)) is down and solo.seat([down], at(2026, 12, 24, 17, 4)) is None        # closed at 17:04 at the latest
     old = {**down, "hold": True, "close_at": None}
     assert solo.seat([old], at(2026, 12, 24, 17, 20)) is old and solo.seat([old], at(2026, 12, 24, 23, 30)) is None        # one opened before 24 Dec 2026 keeps its rule: held to 17:30
     assert solo.seat([{"_id": "x", "status": "no trade"}, doc("day_up", THU, "closed", at(2026, 12, 24, 9, 30), at(2026, 12, 24, 16, 45))], at(2026, 12, 24, 12, 30))["kind"] == "day_up"
@@ -120,7 +120,7 @@ def test_up_market_day_put_at_0930_holds_the_seat_all_day():
 
 def test_down_market_and_the_fall_rule_and_pause():
     r, _ = rows(-0.08)
-    assert (r[0]["state"], r[0]["pick"], r[0]["end_ts"]) == ("run", "down", at(2026, 12, 24, 17, 9)) and [x["state"] for x in r[1:3]] == ["no", "no"]      # Down Strangle is closed at 17:09; no day trade
+    assert (r[0]["state"], r[0]["pick"], r[0]["end_ts"]) == ("run", "down", at(2026, 12, 24, 17, 4)) and [x["state"] for x in r[1:3]] == ["no", "no"]      # Down Strangle is closed at 17:04; no day trade
     f, _ = rows(0.08, p24=46200.0)                                                                 # 45,000 is 2.6% below 46,200
     assert (f[1]["state"], f[1]["reason"]) == ("no", "fall") and "2.6% below" in f[1]["why"] and f[1]["fall"]["line"] == 45276.0
     ok, _ = rows(0.08, p24=45500.0)
@@ -196,8 +196,8 @@ def test_the_backtest_rows_follow_the_rules():
             assert r["kind"] != "day_up" or r["ch24"] >= solo.FALL
         else:
             assert len(r["legs"]) == 2 and hm(r["entry_ts"]) == "23:30" and r["market"] == ("Range" if r["kind"] == "night" else "Down")
-            assert r["exit"] in (("Take 50%", "Close 16:45") if r["kind"] == "night" else ("Take 80%", "Close 17:09"))
-            assert r["exit"] != "Close 17:09" or hm(r["exit_ts"]) == "17:09"
+            assert r["exit"] in (("Take 50%", "Close 16:45") if r["kind"] == "night" else ("Take 80%", "Close 17:04"))
+            assert r["exit"] != "Close 17:04" or hm(r["exit_ts"]) == "17:04"
     bt = solo.backtest_data()
     assert len(bt["trades"]) == 1012 and bt["trades"][0]["nlegs"] in (1, 2) and bt["summary"] is solo.BACKTEST and bt["max_lots"] == 5000
     assert {t["kind"] for t in solo.trade_cards()} == set(solo.KINDS) and [t["name"] for t in solo.trade_cards()] == ["Night Strangle", "Down Strangle", "Day Put: Up", "Day Put: Range"]
@@ -254,7 +254,7 @@ def engine(monkeypatch, m):
 
 
 CFG = dict(solo.DEFAULTS)
-T_NIGHT, T_UP, T_RANGE, T_CLOSE, T_LATE, T_EXP = at(2026, 12, 23, 23, 30), at(2026, 12, 24, 9, 30), at(2026, 12, 24, 12, 30), at(2026, 12, 24, 16, 45), at(2026, 12, 24, 17, 9), at(2026, 12, 24, 17, 30)
+T_NIGHT, T_UP, T_RANGE, T_CLOSE, T_LATE, T_EXP = at(2026, 12, 23, 23, 30), at(2026, 12, 24, 9, 30), at(2026, 12, 24, 12, 30), at(2026, 12, 24, 16, 45), at(2026, 12, 24, 17, 4), at(2026, 12, 24, 17, 30)
 
 
 def strangle_marks(m, later=None):
@@ -344,8 +344,8 @@ def test_engine_open_strangle_keeps_the_seat_and_the_fall_rule(monkeypatch):
     asyncio.run(go())
 
 
-def test_engine_down_strangle_is_closed_at_1709_and_day_put_needs_its_wing(monkeypatch):
-    """Owner, 24 Dec 2026: not at its target by 16:45 = bought back at 17:09, so the seat and the money are free for Option Picks at 17:10."""
+def test_engine_down_strangle_is_closed_at_1704_and_day_put_needs_its_wing(monkeypatch):
+    """Owner, 25 Dec 2026: not at its target by 16:45 = bought back at 17:04, so the seat and the money are free for Option Picks at 17:06."""
     m = Market(-0.08, settle=45100.0)
     strangle_marks(m)
     engine(monkeypatch, m)
@@ -370,14 +370,25 @@ def test_engine_down_strangle_is_closed_at_1709_and_day_put_needs_its_wing(monke
         assert (await tick("up", T_UP + 61))["why"].startswith("Down market: no day trade") and (await tick("range", T_RANGE + 61))["status"] == "no trade"
         d = await tick("night", T_CLOSE + 120)
         assert d["status"] == "open" and solo.seat(docs, T_CLOSE + 60) is d                         # no buy-back at 16:45
-        assert (await tick("night", T_LATE - 1))["status"] == "open" and (await tick("night", T_LATE + 3))["status"] == "open"      # the 17:08 candle is not in yet: wait for it
+        assert (await tick("night", T_LATE - 1))["status"] == "open" and (await tick("night", T_LATE + 3))["status"] == "open"      # the 17:03 candle is not in yet: wait for it
         slow["on"] = False
         d = await tick("night", T_LATE + 6)
-        assert (d["status"], d["rule"]["exit"], d["rule"]["exit_ts"], d["rule"]["settle"]) == ("closed", "Close 17:09", T_LATE, None)
+        assert (d["status"], d["rule"]["exit"], d["rule"]["exit_ts"], d["rule"]["settle"]) == ("closed", "Close 17:04", T_LATE, None)
         assert d["rule"]["exits"] == pytest.approx([20.2, 8.1]) and d["rule"]["wing_exit"] == [1.0, 1.0] and solo.seat(docs, T_LATE + 60) is None      # bought back at the mark +1% (at least $0.10); the wings sold
         want = d["rule"]["credit"] - 28.3 - d["rule"]["fees_in"] - d["rule"]["fees_out"] - d["rule"]["wing_cost"] + d["rule"]["wing_value"]
         assert d["rule"]["net_btc"] == pytest.approx(want)
-        # one that was opened before the change keeps its rule: held to the settlement
+        # owner, 25 Dec 2026: one that was opened under the 17:09 close moves to 17:04 while it is still open: same strikes, size and target
+        moved = {**d, "close_at": mp.expiry_ts(THU) - 1260, "status": "open"}
+        docs[:] = [moved]
+        d = await tick("night", T_CLOSE + 300)
+        assert d["status"] == "open" and d["close_at"] == T_LATE == solo.end_ts(d) and all(d[k] == moved[k] for k in ("legs", "wings", "qty", "take", "spot"))
+        assert solo.seat(docs, T_LATE + 180) is None                                              # the seat is free when Option Picks is filled at 17:07
+        d = await tick("night", T_LATE + 6)
+        assert (d["status"], d["rule"]["exit"], d["rule"]["exit_ts"]) == ("closed", "Close 17:04", T_LATE)
+        # seen only after 17:04 (the bot was down): the time it opened with stays, nothing is closed at a time that has passed
+        docs[:] = [{**moved, "status": "open", "close_at": mp.expiry_ts(THU) - 1260}]
+        assert (await tick("night", T_LATE + 60))["close_at"] == mp.expiry_ts(THU) - 1260
+        # one that was opened before 24 Dec keeps its rule: held to the settlement
         old = {**d, "hold": True, "close_at": None, "status": "open"}
         docs[:] = [old]
         d = await tick("night", T_LATE + 60)
@@ -420,7 +431,7 @@ def test_live_chain_pick_and_texts():
     assert solo.day_put_pick({k: v for k, v in ch.items() if v["k"] > 44900}, "day_up", 45060.0) == ("P-BTC-45000", None)
     t = solo.texts("night", 55.0)
     assert "$27.5 per BTC or less (50% of the premium: 50% kept)" in t["target_text"] and "16:45" in t["exit_text"]
-    assert "$11.0 per BTC or less (20% of the premium: 80% kept)" in solo.texts("down", 55.0)["target_text"] and "buy back both at 17:09 IST" in solo.texts("down")["exit_text"]
+    assert "$11.0 per BTC or less (20% of the premium: 80% kept)" in solo.texts("down", 55.0)["target_text"] and "buy back both at 17:04 IST" in solo.texts("down")["exit_text"]
     assert solo.texts("day_up")["target_text"].startswith("None") and "wing on every lot" in solo.texts("day_range")["stop_text"]
 
 
@@ -453,7 +464,7 @@ def test_running_view_for_the_board():
     s = doc("down", THU, "open", T_NIGHT)
     s["rule"].update(credit=50.0, take_at=10.0, cost_now=30.0)
     v = solo.running_view(s, T_NIGHT + 600)
-    assert v["end_ts"] == T_LATE and v["end_word"] == "buy back" and "buy back at 17:09" in v["do"] and v["progress"] == pytest.approx(0.5) and "$10.0 per BTC or less (now $30.0)" in v["do"]
+    assert v["end_ts"] == T_LATE and v["end_word"] == "buy back" and "buy back at 17:04" in v["do"] and v["progress"] == pytest.approx(0.5) and "$10.0 per BTC or less (now $30.0)" in v["do"]
 
 
 def test_the_board_and_the_menu_know_the_solo_plan():
@@ -529,7 +540,7 @@ def test_calculator_strangles():
     assert sc["m-10"]["pnl"] == pytest.approx((52 - (2700 - 2300) - (fee(30) + fee(25) + fee(2) * 1.5) - fee(2700) - fee(2300)) * q, abs=0.01)      # the put side has a full wing
     assert sc["m10"]["pnl"] < sc["m-10"]["pnl"] and n["breakeven"] == [43148.0, 46852.0]            # the call wing covers half the lots only
     d = solocalc.calc({"trade": "down", **base, "call_wing_share": 1.0}, date(2026, 12, 23))
-    assert d["leverage"] == 12.0 and d["take"] == 0.8 and d["end"] == "17:09" and d["wing_full"] and d["max_loss_capped"] and d["lots"] < n["lots"]
+    assert d["leverage"] == 12.0 and d["take"] == 0.8 and d["end"] == "17:04" and d["wing_full"] and d["max_loss_capped"] and d["lots"] < n["lots"]
     assert {s["key"]: s for s in d["scenarios"]}["take"]["label"] == "Target reached: 80% of the premium kept"
     bare = solocalc.calc({"trade": "night", "capital": 4000, "price": 45000, "put": 30, "call": 25})
     assert bare["ok"] and not bare["hedged"] and any("No wing price typed" in w["text"] for w in bare["warnings"])

@@ -40,7 +40,7 @@ STRATS = {"solo": solo.SOLO, "fly": "Saturday Fly"}
 COLL, EVENTS, STATE = "optbot_trades", "optbot_events", "optbot_state"
 ACTIVE = ("ENTERING", "OPEN", "CLOSING", "SETTLING")
 DEFAULTS = {"check": True, "max_lots": 2000, "slip_pct": 5.0, "practice_capital": 130.0}      # practice_capital: owner, 23 Dec 2026
-# Real money. capital: what the plan is sized on; keep_free: money of the account the bot never counts as its own (the owner's 5:10 pm straddle);
+# Real money. capital: what the plan is sized on; keep_free: money of the account the bot never counts as its own (the owner's own late-afternoon straddle);
 # loss_pct: of the capital, open loss included: the trade is closed and the mode turns itself off. The worst trade of the backtest lost 14.5%.
 LIVE_DEFAULTS = {"capital": 500.0, "max_lots": 100, "keep_free": 8300.0, "loss_pct": 20.0}
 LIVE_BOUNDS = {"capital": (100, 10000), "max_lots": (1, 1000), "keep_free": (0, 1000000), "loss_pct": (5, 50)}
@@ -822,7 +822,11 @@ async def follow(t, now_ts, cfg):
         r = p.get("rule") or {}
         if p.get("status") == "closed" and "Settle" not in str(r.get("exit")):
             return await leave(t, b, str(r.get("exit")), exit_ts=r.get("exit_ts"))
-        if t.get("close_ts") and now_ts >= t["close_ts"]:               # 17:09 is a time, not a price: the bot does not wait for the paper bot, so the money is free at 17:10
+        ends = p.get("close_at") or p.get("close")
+        if t.get("close_ts") and ends and ends < t["close_ts"]:         # the rule's last buy-back was moved earlier while the trade is open (25 Dec 2026: 17:09 -> 17:04): the bot follows it
+            t["close_ts"] = ends
+            await save(t)
+        if t.get("close_ts") and now_ts >= t["close_ts"]:               # 17:04 is a time, not a price: the bot does not wait for the paper bot, so the money is free at 17:06
             return await leave(t, b, mp.LATE_EXIT, exit_ts=t["close_ts"])
         if not t["hold"] and not t.get("close_ts") and now_ts > tc + 240:                         # the paper bot should have closed it at 16:45: do not wait for it
             return await leave(t, b, "Close 16:45 (safety: the paper bot was late)", exit_ts=tc)

@@ -215,7 +215,7 @@ function Live({ d, viewer }) {
   const k0 = d.enabled[0];
   return (
     <div className="space-y-4">
-      <Note>Paper trades on Delta's live prices: opened at the mark at the end of the entry minute, each leg stopped on the 1-minute mark, settled at Delta's official settlement index. No orders are sent. Trades before 19 Dec 2026 ran the old 17:00 rule: they are marked and left out of the paper totals.</Note>
+      <Note>Paper trades on Delta's live prices: opened at the mark at the end of the entry minute, each leg stopped on the 1-minute mark, settled at Delta's official settlement index. No orders are sent. Trades before 25 Dec 2026 ran the 17:10 rule (before 19 Dec: 17:00): they are marked and left out of the paper totals.</Note>
       <Totals s={d.live_stats[k0]} viewer={viewer} testid="opt-live-totals" />
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         {d.enabled.map((k) => {
@@ -235,7 +235,7 @@ function Live({ d, viewer }) {
           <table className="desk-table">
             <thead><tr><th>Expiry</th><th>Status</th><th>Entry (IST)</th><th className="num">BTC futures</th><th className="num">Capital</th><th className="num">Qty per leg</th><th>Legs</th><th className="num">Gross</th><th className="num">Fees</th><th className="num">Net</th><th className="num">Balance after</th>{!viewer && <th>Note</th>}</tr></thead>
             <tbody>{live.map((t) => (
-              <tr key={t.id} className={t.old_rule ? "opacity-60" : ""}><td className="font-mono">{t.day}</td><td className={STATUS_TONE[t.status] || ""}>{t.status}{t.old_rule && <span className="ml-1.5 whitespace-nowrap rounded-sm border border-slate-500/50 px-1 text-[10px] text-slate-400" data-testid="opt-old-rule">17:00 rule</span>}</td><td className="font-mono">{t.entry_ist ? t.entry_ist.slice(11) : "—"}</td>
+              <tr key={t.id} className={t.old_rule ? "opacity-60" : ""}><td className="font-mono">{t.day}</td><td className={STATUS_TONE[t.status] || ""}>{t.status}{t.old_rule && <span className="ml-1.5 whitespace-nowrap rounded-sm border border-slate-500/50 px-1 text-[10px] text-slate-400" data-testid="opt-old-rule">{t.rule ? t.rule.split(" ")[0] : "17:00"} rule</span>}</td><td className="font-mono">{t.entry_ist ? t.entry_ist.slice(11) : "—"}</td>
                 <td className="num">{n(t.price, 1)}</td><td className="num">{t.capital != null ? usd0(t.capital) : "—"}</td><td className="num">{t.qty != null ? t.qty.toFixed(3) : "—"}</td>
                 <td className="min-w-[300px] text-[11.5px]">{viewer ? (t.legs || []).map((l) => <div key={l.sym}>{legsText([l])}</div>) : (t.legs || []).map((l) => <div key={l.sym}>{legLive(l, t.status)}</div>)}</td>
                 <td className={`num ${tone(t.gross)}`}>{t.gross != null ? signedUsd(t.gross) : "—"}</td><td className="num">{t.fees != null ? signedUsd(-t.fees) : "—"}</td>
@@ -289,7 +289,7 @@ export default function OptionPicks() {
   const viewer = !d.is_admin;   // users see trades and results only (the server also removes the rest from their data)
   const z = d.view_sizing || d.sizing || {};
   const same = z.put_capital === z.call_capital && z.put_leverage === z.call_leverage;
-  const sub = viewer ? "Backtest journal, net after fees" : `Pick 5: short ATM BTC straddle at ${s?.entry_ist || "17:10"} IST on Delta Exchange India (expiry 17:30 IST), stop 2× each leg, skip put < $${n(d.put_min ?? 16, 0)} · ${same
+  const sub = viewer ? "Backtest journal, net after fees" : `Pick 5: short ATM BTC straddle at ${s?.entry_ist || "17:06"} IST on Delta Exchange India (expiry 17:30 IST), stop 2× each leg, skip put < $${n(d.put_min ?? 18, 0)} · ${same
     ? `$${n(z.put_capital, 0)} × ${z.put_leverage}x per leg (put + call), about $${n(z.put_capital * z.put_leverage, 0)} of BTC per leg` : d.size_label}${d.compounded ? " · compounded" : " · fixed capital"} · paper`;
   return (
     <div className="space-y-4" data-testid="option-picks-page">
@@ -301,7 +301,7 @@ export default function OptionPicks() {
           <TradeNow s="picks" />
           <div className="min-w-0 space-y-4">
             {s && d.backtest?.[s.key]?.monthly?.length > 0 && <MonthMap title="Every month since 2024" sub="backtest, after fees" months={d.backtest[s.key].monthly} testid="opt-months" />}
-            {(d.live || []).some((t) => t.net != null) && <Card title="Paper trades" sub="live prices, after fees, oldest on the left" testid="opt-paper-bars"><TradeBars height={110} fmt={(v) => signedUsd(v, 0)} items={[...d.live].filter((t) => t.net != null).slice(0, 30).reverse().map((t) => ({ key: t.id, net: t.net, text: `${t.day}${t.old_rule ? ", old 17:00 rule" : ""}, ${t.legs?.some((l) => l.exit === "Stop") ? "a leg was stopped" : "held to settlement"}:` }))} /></Card>}
+            {(d.live || []).some((t) => t.net != null) && <Card title="Paper trades" sub="live prices, after fees, oldest on the left" testid="opt-paper-bars"><TradeBars height={110} fmt={(v) => signedUsd(v, 0)} items={[...d.live].filter((t) => t.net != null).slice(0, 30).reverse().map((t) => ({ key: t.id, net: t.net, text: `${t.day}${t.old_rule ? `, old ${t.rule ? t.rule.split(" ")[0] : "17:00"} rule` : ""}, ${t.legs?.some((l) => l.exit === "Stop") ? "a leg was stopped" : "held to settlement"}:` }))} /></Card>}
           </div>
         </div>
       ) : s && d.backtest?.[s.key]?.monthly?.length > 0 && <MonthMap title="Every month since 2024" sub="backtest, after fees" months={d.backtest[s.key].monthly} testid="opt-months" />}

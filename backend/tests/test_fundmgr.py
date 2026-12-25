@@ -81,17 +81,17 @@ def test_the_money_rule_after_profits_and_losses(fm):
 
 
 def test_the_shared_money_is_used_by_one_trade_at_a_time(fm):
-    c, e, x = fm.clean_settings({}), ts(2026, 12, 25, 21, 30), ts(2026, 12, 26, 17, 9)
+    c, e, x = fm.clean_settings({}), ts(2026, 12, 25, 21, 30), ts(2026, 12, 26, 17, 4)
     fly = tr(1, "fly", e, x, 10.0)
-    res = fm.replay([fly, tr(2, "optpicks", ts(2026, 12, 26, 17, 10), ts(2026, 12, 26, 17, 30), 5.0)], c, UNIT)
-    assert [r["decision"] for r in res["rows"]] == ["TAKEN", "TAKEN"]                                                    # closed at 17:09: free at 17:10
+    res = fm.replay([fly, tr(2, "optpicks", ts(2026, 12, 26, 17, 6), ts(2026, 12, 26, 17, 30), 5.0)], c, UNIT)
+    assert [r["decision"] for r in res["rows"]] == ["TAKEN", "TAKEN"]                                                    # closed at 17:04: free at 17:06
     late = {**fly, "exit_t": ts(2026, 12, 26, 17, 30)}
-    res = fm.replay([late, tr(2, "optpicks", ts(2026, 12, 26, 17, 10), ts(2026, 12, 26, 17, 30), 5.0), tr(3, "flush", ts(2026, 12, 26, 12), ts(2026, 12, 26, 13), 5.0)], c, UNIT)
+    res = fm.replay([late, tr(2, "optpicks", ts(2026, 12, 26, 17, 6), ts(2026, 12, 26, 17, 30), 5.0), tr(3, "flush", ts(2026, 12, 26, 12), ts(2026, 12, 26, 13), 5.0)], c, UNIT)
     by = {r["id"]: r for r in res["rows"]}
     assert by["optpicks:2"]["decision"] == "SKIPPED" and "in use by Saturday Fly" in by["optpicks:2"]["reason"] and by["flush:3"]["decision"] == "TAKEN"      # Flush Short has its own money
-    # its result is not in yet at 17:10, but its closing time has passed: the money counts as free
+    # its result is not in yet at 17:06, but its closing time has passed: the money counts as free
     waiting = {**fly, "exit_t": None, "status": "OPEN", "close_t": x}
-    res = fm.replay([waiting, tr(2, "optpicks", ts(2026, 12, 26, 17, 10), None, 0.0, "OPEN")], c, UNIT)
+    res = fm.replay([waiting, tr(2, "optpicks", ts(2026, 12, 26, 17, 6), None, 0.0, "OPEN")], c, UNIT)
     assert [r["decision"] for r in res["rows"]] == ["TAKEN", "TAKEN"]
 
 
@@ -325,13 +325,13 @@ def test_history_uses_the_pages_own_backtests_at_the_paper_bots_sizes(fm):
     assert all(b["net"] <= a["net"] for a, b in zip(s, bad_s)) and all(b["net"] <= a["net"] for a, b in zip(f, bad_f))
     twice = fm.solo_history({**solo.DEFAULTS, "capital": 8000.0})
     assert abs(sum(x["net"] for x in twice) / sum(x["net"] for x in s) - 2) < 0.02
-    # the money rule behind the pool: no two trades of the three strategies are ever open at the same time, and each is closed by 17:09 on its expiry day
+    # the money rule behind the pool: no two trades of the three strategies are ever open at the same time, and each is closed by 17:04 on its expiry day
     from datetime import date as _d
     import optpicks
     picks = [{"entry_t": optpicks.entry_t("SSTR", _d.fromisoformat(x)), "exit_t": optpicks.settle_t(_d.fromisoformat(x))} for x in sorted({t["day"] for t in optpicks.history()["trades"]["SSTR"]})]
     al = sorted(s + f + picks, key=lambda x: x["entry_t"])
     assert len(picks) > 700 and all(a["exit_t"] <= b["entry_t"] for a, b in zip(al, al[1:]))
-    assert {datetime.fromtimestamp(x["exit_t"], IST).strftime("%H:%M") for x in f} == {"17:09"} and max(datetime.fromtimestamp(x["exit_t"], IST).strftime("%H:%M") for x in s if x["label"] != "Night Strangle" and datetime.fromtimestamp(x["exit_t"], IST).hour < 20) == "17:09"
+    assert {datetime.fromtimestamp(x["exit_t"], IST).strftime("%H:%M") for x in f} == {"17:04"} and max(datetime.fromtimestamp(x["exit_t"], IST).strftime("%H:%M") for x in s if x["label"] != "Night Strangle" and datetime.fromtimestamp(x["exit_t"], IST).hour < 20) == "17:04"
 
 
 def test_signal_checks_of_the_two_new_strategies(fm):

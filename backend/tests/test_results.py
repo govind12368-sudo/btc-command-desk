@@ -21,8 +21,8 @@ def test_row_drawdown_is_positive_and_percent_by_size_kind():
 def test_saturday_row_equals_its_page():
     r = results.saturday_rows()[0]
     s = satfly.overview()["stats"]
-    assert (r["trades"], r["wins"], r["losses"], r["gross"], r["net"], r["worst"], r["max_dd"]) == (155, 113, 42, s["gross"], 16369.22, -914.63, 1485.04)
-    assert round(r["max_dd_pct"], 4) == round(1485.04 / 4000, 4) and r["page"] == "/saturday-sl2x"
+    assert (r["trades"], r["wins"], r["losses"], r["gross"], r["net"], r["worst"], r["max_dd"]) == (155, 111, 44, s["gross"], 16558.63, -862.51, 1322.04)
+    assert round(r["max_dd_pct"], 4) == round(1322.04 / 4000, 4) and r["page"] == "/saturday-sl2x"
 
 
 def test_flush_replay_row_and_journal_row(monkeypatch):
@@ -70,7 +70,7 @@ def test_one_trade_plan_row_equals_its_page(monkeypatch):
     r = asyncio.run(results.one_trade_rows())[0]
     s = solo.backtest_data()["summary"]
     assert (r["strategy"], r["page"], r["trades"], r["wins"], r["losses"]) == (solo.SOLO, "/solo-plan", 1012, s["wins"], s["losses"])
-    assert r["net"] == s["net_fixed"] == 11277.42 and r["max_dd"] == s["max_dd"] == 595.04 and r["worst"] == s["worst"] and round(r["max_dd_pct"], 3) == s["max_dd_pct"]
+    assert r["net"] == s["net_fixed"] == 11369.02 and r["max_dd"] == s["max_dd"] == 570.79 and r["worst"] == s["worst"] and round(r["max_dd_pct"], 3) == s["max_dd_pct"]
     assert abs(r["gross"] - r["fees"] - r["net"]) < 0.02 and r["capital"] == 4000.0 and r["compound"] is False
 
     async def none():

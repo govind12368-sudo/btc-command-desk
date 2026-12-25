@@ -16,12 +16,13 @@ import solo
 
 log = logging.getLogger("board")
 IST = mp.IST
-TTL, TTL_PICKS = 15, 6               # seconds; faster while Option Picks is open (17:10 to 17:30)
+TTL, TTL_PICKS = 15, 6               # seconds; faster while Option Picks is open (17:06 to 17:30)
 _CACHE = {"at": 0.0, "v": None}
 PICKS, FLY, SOLO = "Option Picks", "Saturday Fly", solo.SOLO
 LINK = {PICKS: "/option-picks", FLY: "/saturday-sl2x?tab=paper", SOLO: solo.LINK}
-PICKS_STEPS = ["Skip the day when the put is under $16", "Each leg is bought back on its own at 2x its sell price", "The rest settles at 17:30"]
-FLY_STEPS = ["Buy the wings 5% below and 5% above at the same moment", "Half the lots when BTC's 30-day volatility is above 55.2%", "No stop, no target: close all four legs on Saturday at 17:09, before Option Picks at 17:10"]
+PICKS_AT = (17, 6)                  # Option Picks' entry (owner, 25 Dec 2026; 17:10 before)
+PICKS_STEPS = ["Skip the day when the put is under $18", "Each leg is bought back on its own at 2x its sell price", "The rest settles at 17:30"]
+FLY_STEPS = ["Buy the wings 5% below and 5% above at the same moment", "Half the lots when BTC's 30-day volatility is above 55.2%", "No stop, no target: close all four legs on Saturday at 17:04, before Option Picks at 17:06"]
 
 
 def _at(day, h, m):
@@ -46,11 +47,11 @@ def coming(now, hours=48):
     d0 = now.astimezone(IST).date()
     for k in range(0, 9):
         day = d0 + timedelta(days=k)
-        tp = _at(day, 17, 10)
+        tp = _at(day, *PICKS_AT)
         if now_ts < tp <= now_ts + hours * 3600:
             sat = day.weekday() == 5
             out.append({"ts": tp, "end_ts": _at(day, 17, 30), "expiry": day.isoformat(), "name": PICKS, "needs": None, "title": "Sell the put and the call at BTC's price", "steps": PICKS_STEPS,
-                        "state": "run", "why": "Every day, in any market" + (". The Saturday Fly closes at 17:09, before this entry" if sat else "")})
+                        "state": "run", "why": "Every day, in any market" + (". The Saturday Fly closes at 17:04, before this entry" if sat else "")})
         tf = _at(day, 21, 30)
         if day.weekday() == 4 and tf > now_ts and not any(x["name"] == FLY for x in out):
             sat = day + timedelta(days=1)
@@ -69,7 +70,7 @@ async def _picks_figures(op_dash, expiry):
     import lotcalc
     import optpicks as op
     q = await lotcalc.live("picks")
-    if q.get("expiry") != expiry:                                      # 17:10 to 17:30: the calculator still reads today's options
+    if q.get("expiry") != expiry:                                      # 17:06 to 17:30: the calculator still reads today's options
         return {"note": "Tomorrow's prices show here after today's options settle at 17:30"}
     if not q.get("ok"):
         return {"note": q.get("note")}
@@ -82,7 +83,7 @@ async def _picks_figures(op_dash, expiry):
     skip = q["put"] < op.PUT_MIN
     return {"lines": [_line("SELL", "PUT", q["strike"], q["put"], lots["P"]), _line("SELL", "CALL", q["strike"], q["call"], lots["C"])], "credit": round((q["put"] * lots["P"] + q["call"] * lots["C"]) * 0.001, 2),
             "size": op_dash.get("size_label"), "target": f"SL if sold at these prices: put ${2 * q['put']:,.1f}, call ${2 * q['call']:,.1f}", "premium": None if early else {"level": pr["level"], "color": "green" if pr["level"] == "High" else "slate"},
-            "warn": f"The put is under ${op.PUT_MIN:.0f} now: the rule would skip" if skip else None, "note": "Prices now are higher than they will be at 17:10" if early else None}
+            "warn": f"The put is under ${op.PUT_MIN:.0f} now: the rule would skip" if skip else None, "note": "Prices now are higher than they will be at 17:06" if early else None}
 
 
 async def _fly_figures(vol):
@@ -153,11 +154,11 @@ def advice(mn, vol, up, held, now, skipped=None):
         out.append({"tone": "warn" if half else "ok", "text": f"Saturday Fly: {'half' if half else 'full'} size. BTC's 30-day volatility is {rv:.0%}, {'above' if half else 'under'} the {vol['line']:.1%} line."})
     today = now.astimezone(IST).date()
     if today.weekday() == 5 and now.timestamp() < _at(today, 17, 30) and not skipped:
-        out.append({"tone": "warn", "text": "Saturday: close the Saturday Fly at 17:09. Option Picks enters at 17:10 and needs its money."})
+        out.append({"tone": "warn", "text": "Saturday: close the Saturday Fly at 17:04. Option Picks enters at 17:06 and needs its money."})
     if skipped:
         out.append({"tone": "warn", "text": f"Option Picks did not trade today: {skipped}."})
     elif held and now.timestamp() < _at(now.astimezone(IST).date(), 17, 30):
-        out.append({"tone": "warn", "text": f"The {SOLO}'s {held.get('trade') or 'Down Strangle'} keeps its margin until 17:30 unless its target comes first. Option Picks enters at 17:10: keep free money for both, or skip Option Picks today."})
+        out.append({"tone": "warn", "text": f"The {SOLO}'s {held.get('trade') or 'Down Strangle'} keeps its margin until 17:30 unless its target comes first. Option Picks enters at 17:06: keep free money for both, or skip Option Picks today."})
     return out
 
 
@@ -200,7 +201,7 @@ async def _build():
     for t in opd.get("live") or []:
         if t.get("day") != d0.isoformat() or not t.get("legs") or t["status"] not in ("OPEN", "CLOSED"):
             continue
-        s, e = _at(d0, 17, 10), _at(d0, 17, 30)
+        s, e = _at(d0, *PICKS_AT), _at(d0, 17, 30)
         if t["status"] == "OPEN":
             stopped = [("put" if l["type"] == "P" else "call") for l in t["legs"] if l.get("status") == "STOPPED"]
             running.append({"name": PICKS, "legs": picks_legs(t, await safe(op.chain(d0), "option prices")), "to": LINK[PICKS], "since_ts": s, "end_ts": e, "title": f"{t['legs'][0]['k']:,.0f} put + call sold", "pnl": t.get("pnl_now"), "lots": int(round((t.get("qty") or 0) / 0.001)), "end_word": "settles",
@@ -214,7 +215,7 @@ async def _build():
         if sat.get("status") in ("open", "settling"):
             k, cr = sat["legs"][0][2], r.get("credit") or 0
             running.append({"name": FLY, "to": LINK[FLY], "since_ts": et, "end_ts": sat.get("close") or st, "title": f"{k:,.0f} put + call sold, wings {sat['legs'][2][2]:,.0f} / {sat['legs'][3][2]:,.0f}", "pnl": r.get("pnl_now"), "lots": sat.get("lots"), "end_word": "buy back" if sat.get("close") else "settles",
-                            "do": ("Close all four legs on Saturday at 17:09" if sat.get("close") else "Hold to Saturday 17:30") + f": no stop, no target. Makes money if BTC ends between ${k - cr:,.0f} and ${k + cr:,.0f}", "share": sat.get("share", 1.0)})
+                            "do": ("Close all four legs on Saturday at 17:04" if sat.get("close") else "Hold to Saturday 17:30") + f": no stop, no target. Makes money if BTC ends between ${k - cr:,.0f} and ${k + cr:,.0f}", "share": sat.get("share", 1.0)})
         elif sat.get("status") == "closed":
             done.append({"name": FLY, "since_ts": et, "end_ts": r.get("exit_ts") or st, "net": r.get("net")})
     # live figures for the next entry of each strategy that applies
@@ -226,7 +227,7 @@ async def _build():
             jobs.append((x, asyncio.ensure_future(safe(c, x["name"] + " figures"))))
     for x, j in jobs:
         x["figures"] = await j
-    # a Down Strangle opened before 24 Dec 2026 is held to the 17:30 settlement: on such a day it is still open when Option Picks enters at 17:10
+    # a Down Strangle opened before 24 Dec 2026 is held to the 17:30 settlement: on such a day it is still open when Option Picks enters at 17:06
     held = next((r for r in running if r["name"] == SOLO and r["expiry"] == d0.isoformat() and r["end_word"] == "settles"), None)
     skipped = next((t.get("reason") or t["status"].lower() for t in opd.get("live") or [] if t.get("day") == d0.isoformat() and t.get("status") in ("SKIPPED", "MISSED")), None)
     return {"now_ts": round(now_ts, 1), "market": {"type": mn.get("market"), "chg30": mn.get("chg30"), "btc": btc}, "vol": vol, "running": running, "coming": up, "next": next((x for x in up if x["state"] == "run"), None),

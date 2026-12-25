@@ -17,10 +17,10 @@ const pc = (v, d = 1) => (v == null ? "—" : `${v > 0 ? "+" : v < 0 ? "−" : "
 const KEYS = ["solo", "optpicks", "fly", "flush"];
 const COLOR = { solo: S.solo.color, optpicks: S.picks.color, fly: S.fly.color, flush: S.flush.color };
 const namesOf = (d) => Object.fromEntries((d.strategies || []).map((s) => [s.key, s.name]));
-const GROUPS = [["solo", "One Trade Plan"], ["optpicks", "Option Picks 17:10"], ["fly", "Saturday Fly"], ["flush", "Flush Short v3"], ["server", "Server and data feed"]];
+const GROUPS = [["solo", "One Trade Plan"], ["optpicks", "Option Picks 17:06"], ["fly", "Saturday Fly"], ["flush", "Flush Short v3"], ["server", "Server and data feed"]];
 const POOL = ["solo", "optpicks", "fly"];
 // When each one can have money in a trade, in hours after 18:00 IST. Flush Short has no fixed hour.
-const HOURS = { solo: [[5.5, 23.15, "Night trade 23:30 to 17:09 at the latest, or a day trade from 09:30 or 12:30 to 16:45"]], optpicks: [[23.17, 23.5, "17:10 to 17:30, every day"]], fly: [[3.5, 23.15, "Friday 21:30 to Saturday 17:09"]], flush: [[0, 24, "Any time, only in a falling market, 6 hours at most"]] };
+const HOURS = { solo: [[5.5, 23.067, "Night trade 23:30 to 17:04 at the latest, or a day trade from 09:30 or 12:30 to 16:45"]], optpicks: [[23.1, 23.5, "17:06 to 17:30, every day"]], fly: [[3.5, 23.067, "Friday 21:30 to Saturday 17:04"]], flush: [[0, 24, "Any time, only in a falling market, 6 hours at most"]] };
 
 // One pool for three strategies, one trade at a time; Flush Short's own money; the part that always stays free (owner, 24 Dec 2026).
 function Money({ d }) {
@@ -43,7 +43,7 @@ function Money({ d }) {
               <div className="pl-[18px] font-mono text-[11.5px] text-slate-400">{s.pool ? "up to " : ""}{usd0(s.capital)}{s.open_trades ? <span className="text-amber-300"> in a trade</span> : s.paused ? <span className="text-red-300"> paused</span> : null}</div></div>
             {d.is_admin && <div className="relative order-3 col-span-2 h-5 rounded-sm bg-panel2 lg:order-none lg:col-span-1">
               {HOURS[s.key].map(([a, b, t]) => <div key={a} title={t} className="absolute inset-y-0 rounded-sm" style={{ left: X(a), width: `max(4px, ${X(b - a)})`, ...(s.key === "flush" ? { background: `repeating-linear-gradient(135deg, ${COLOR.flush}66 0 5px, transparent 5px 10px)` } : { background: COLOR[s.key] }) }} />)}
-              {s.pool && <i className="absolute inset-y-0 w-px bg-white/70" style={{ left: X(23.16) }} title="17:09 / 17:10" />}
+              {s.pool && <i className="absolute inset-y-0 w-px bg-white/70" style={{ left: X(23.083) }} title="17:04 / 17:06" />}
             </div>}
             <div className="text-right"><div className={`font-mono text-[14px] font-semibold ${tone(s.net)}`}>{signedUsd(s.net, 0)}<span className="ml-1 text-[11px] font-normal text-slate-500">{s.joined ? "since it joined" : "since start"}</span></div>
               {s.next && <div className="truncate text-[11.5px] text-slate-400" title={s.next}>next {s.next.split(",")[0]}</div>}</div>
@@ -51,7 +51,7 @@ function Money({ d }) {
         ))}
         {d.is_admin && <div className="hidden grid-cols-[190px_minmax(0,1fr)_200px] gap-x-4 lg:grid"><span /><div className="flex justify-between font-mono text-[10.5px] text-slate-500">{["18:00", "00:00", "06:00", "12:00", "18:00"].map((x, i) => <span key={i}>{x}</span>)}</div><span /></div>}
       </div>
-      {d.is_admin && <p className="mt-2 text-[12px] text-slate-400">White line: every trade is closed by 17:09, Option Picks enters at 17:10. The One Trade Plan never trades a Saturday expiry, so it never meets the Saturday Fly.</p>}
+      {d.is_admin && <p className="mt-2 text-[12px] text-slate-400">White line: every trade is closed by 17:04, Option Picks enters at 17:06. The One Trade Plan never trades a Saturday expiry, so it never meets the Saturday Fly.</p>}
     </Card>
   );
 }
@@ -334,7 +334,7 @@ export default function FundManager() {
   return (
     <div className="space-y-3" data-testid="fund-page">
       <PageHead title="Fund Manager"
-        sub={`One paper fund over One Trade Plan, Option Picks 17:10, Saturday Fly and Flush Short v3: the first three share one pool and trade one at a time, Flush Short has its own money, a part always stays free; it stops a strategy or the whole fund at its loss limits and tracks the monthly target. It follows the strategies' paper trades and never sends an order. Started ${ist(f.start)} · updated ${ist(d.computed_at)}.`}
+        sub={`One paper fund over One Trade Plan, Option Picks 17:06, Saturday Fly and Flush Short v3: the first three share one pool and trade one at a time, Flush Short has its own money, a part always stays free; it stops a strategy or the whole fund at its loss limits and tracks the monthly target. It follows the strategies' paper trades and never sends an order. Started ${ist(f.start)} · updated ${ist(d.computed_at)}.`}
         right={<span className="flex items-center gap-2"><Chip status="PAPER" testid="fund-mode" /><Chip status={f.stop_all || f.month.stopped ? "STOPPED" : "ACTIVE"} testid="fund-status" /></span>} />
       {d.error && <Note tone="red">Last update failed: {d.error}</Note>}
       <KpiStrip testid="fund-kpi" items={[

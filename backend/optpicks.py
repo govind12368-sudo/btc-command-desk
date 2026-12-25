@@ -1,10 +1,10 @@
 """Option Picks: BTC daily-option selling on Delta Exchange India (paper only: no orders, no alerts).
 
 On the site (owner, 23 Nov 2026): only pick 5, the short ATM straddle for the 17:30 IST expiry.
-Owner, 19 Dec 2026: the lower-risk version replaced the 17:00 rule - BTC-SSTR-ATM-1710-SL2X-F16: enter at 17:10 IST, stop 2x each leg,
-skip when the ATM put mark is below $16. Over 1,050 expiry days (Jan 2024 - 18 Dec 2026) it made about the same as 17:00 at Delta's real
-traded prices ($13,776 vs $14,222 at $2,000 x 25x per leg) with a fifth of the drawdown ($218 vs $1,073); a second engine matched all 735
-trades to the cent (research2/audit3). Backtest days are tagged with SSTR_RULE; paper trades carry "rule" (older ones ran the 17:00 rule).
+Owner, 25 Dec 2026: BTC-SSTR-ATM-1706-SL2X-F18 - enter at 17:06 IST, stop 2x each leg, skip when the ATM put mark is below $18 (the site's skip rule
+scaled to the 24 minutes left: $20 at 17:00, $16 at 17:10). 10 Jan 2024 - 24 Dec 2026 at $2,000 x 25x per leg, fixed: 806 trades, $18,335 net, drawdown
+$247, worst trade -$132; the 17:10 rule it replaced: 738 trades, $17,251, $153, -$103. More profit with a somewhat larger drawdown; a second engine
+matched every trade to the cent (research2/op3). History of the rule: 17:00 / $20 until 19 Dec 2026, 17:10 / $16 until 24 Dec 2026. Backtest days are tagged with SSTR_RULE; paper trades carry "rule" (older ones ran the 17:00 rule).
 The other four picks stay in the code, switched off:
   IFLY  pick 2  BTC-IFLY-ATM2-1715-NS       iron fly: sell ATM put + call, buy put ~spot-2% and call ~spot+2%, 17:15 IST, hold
   SP16  pick 4  BTC-SP-ATM-1600-SL2X-F20    short ATM put 16:00, stop 2x on the 1-minute mark high
@@ -12,10 +12,10 @@ The other four picks stay in the code, switched off:
   BCS   pick 3  BTC-BCS-S2B5-2130-NS        bear call spread 2%/5%, 21:30 the day before
 
 Daily expiry 17:30 IST (12:00 UTC). Entry value = the candle that OPENS at the entry time (1-minute for SSTR/SP16, 5-minute for the
-others), so the live paper entry is at the end of that bar (SSTR 17:11). Strike = nearest listed strike (BTCUSD futures for SSTR/SP16,
+others), so the live paper entry is at the end of that bar (SSTR 17:07). Strike = nearest listed strike (BTCUSD futures for SSTR/SP16,
 BTC index .DEXBTUSD for the others). SELL at mark - max($0.10, 1%), BUY at mark + max($0.10, 1%) (rounded to $0.1 for SSTR/SP16).
 SSTR/SP16: each leg stopped when a 1-minute mark high reaches 2x its sell price, bought back at stop + max($0.10, 1%) rounded up; the
-other leg stays open; skip the day if the ATM put mark < $16 (was $20 at 17:00; the +2% rule was removed on 27 Nov 2026, owner: the days
+other leg stays open; skip the day if the ATM put mark < $18 (was $20 at 17:00 and $16 at 17:10; the +2% rule was removed on 27 Nov 2026, owner: the days
 it skipped made money in every year 2024-2026). Otherwise legs
 settle at Delta's official settlement index.
 
@@ -65,10 +65,10 @@ STRATS = {
              "verdict": "Profitable on Delta's real prices, but loses with 5% worse fills and 2x fees; real trades at the fill price only about 1 day in 4."},
     "SP16": {"pick": 4, "code": "BTC-SP-ATM-1600-SL2X-F20", "name": "Short ATM put 16:00, stop 2x", "kind": "stop", "ref": "futures", "entry": (16, 0), "bar": 60,
              "typs": "P", "enabled": False, "verdict": "Profitable on Delta's real prices, but loses with 5% worse fills and 2x fees."},
-    "SSTR": {"pick": 5, "code": "BTC-SSTR-ATM-1710-SL2X-F16", "name": "Short ATM straddle 17:10, stop 2x each leg", "kind": "stop", "ref": "futures", "entry": (17, 10),
+    "SSTR": {"pick": 5, "code": "BTC-SSTR-ATM-1706-SL2X-F18", "name": "Short ATM straddle 17:06, stop 2x each leg", "kind": "stop", "ref": "futures", "entry": (17, 6),
              "bar": 60, "typs": "PC", "enabled": True,
-             "verdict": "Profitable in 2024, 2025 and 2026 on Delta's prices, with a small drawdown. At Delta's real traded prices it earns about what the "
-                        "old 17:00 rule earned, with a fifth of its drawdown; fills at 17:10 are less often matched by a real trade (69% of legs vs 83%)."},
+             "verdict": "Profitable in 2024, 2025 and 2026 on Delta's prices. A little more profit than the 17:10 rule it replaced ($18,335 against $17,251 at $4,000 x 25x), with a larger "
+                        "drawdown ($247 against $153); at Delta's real traded prices it still earns about $15,500. A real trade matched 77% of the legs at our price."},
     "BPS": {"pick": 1, "code": "BTC-BPS-S2B5-2130-NS", "name": "Bull put spread sell 2% / buy 5%", "kind": "hold", "ref": "index", "entry": (21, 30), "bar": 300,
             "legs": [(-1, "P", 0.98), (1, "P", 0.95)], "enabled": False, "verdict": "Little profit on Delta's real prices and a deep drawdown; a loss in 2025."},
     "BCS": {"pick": 3, "code": "BTC-BCS-S2B5-2130-NS", "name": "Bear call spread sell 2% / buy 5%", "kind": "hold", "ref": "index", "entry": (21, 30), "bar": 300,
@@ -78,8 +78,8 @@ ORDER = ["IFLY", "SP16", "SSTR", "BPS", "BCS"]
 ENABLED = [k for k in ORDER if STRATS[k]["enabled"]]
 HISTORY_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "optpicks_history.json")
 HISTORY_TO = date(2026, 11, 22)                    # the history file covers expiries up to this day; the server backtests later days
-SSTR_HISTORY_TO = date(2026, 12, 18)               # pick 5 (17:10 rule) is in the history file up to this day (owner, 19 Dec 2026)
-SSTR_RULE = "17:10 put>=16"                         # tag on server backtest days and paper trades run with the current pick-5 rule
+SSTR_HISTORY_TO = date(2026, 12, 24)               # pick 5 (17:06 rule) is in the history file up to this day (owner, 25 Dec 2026)
+SSTR_RULE = "17:06 put>=18"                         # tag on server backtest days and paper trades run with the current pick-5 rule
 STATE = {"computed_at": None, "error": None, "data": None, "sizing": dict(SIZING_DEFAULT)}
 _HIST = {}
 
@@ -282,7 +282,7 @@ def pick_legs(key, prods, price, t):
     return legs, None
 
 
-PUT_MIN = 16.0          # pick 5's one skip rule: ATM put mark below $16 at 17:10 (owner, 19 Dec 2026; $20 at 17:00 scaled to 20 minutes)
+PUT_MIN = 18.0          # pick 5's one skip rule: ATM put mark below $18 at 17:06 (owner, 25 Dec 2026; $20 at 17:00 and $16 at 17:10, scaled to 24 minutes)
 
 
 def skip_rule(t):
@@ -866,7 +866,7 @@ async def dashboard(view=None):
     cmp_rows = []
     for t in live:
         if t["old_rule"]:
-            continue                       # a paper trade of the old 17:00 rule has no backtest twin under today's rule
+            continue                       # a paper trade of an earlier rule (17:00, 17:10) has no backtest twin under today's rule
         b = btmap.get((t["key"], t["day"]))
         bskip = (STATE.get("skips") or {}).get((t["key"], t["day"]))
         if b is not None:      # like for like: the backtest trade of that day at the paper trade's own size (compounded backtests grow far larger)
@@ -903,8 +903,8 @@ def rules_text(sizing):
         {"label": "Exit", "text": "Legs still open settle at 17:30 IST at Delta's official settlement price."},
         {"label": "Size", "text": ("Compounded: each leg gets its share of the balance after the last closed trade." if compounding(sizing)
                                    else "Fixed capital on every trade.") + f" Now: {size_label(sizing)}."},
-        {"label": "Changed", "text": "19 Dec 2026 (owner): 17:10 replaced 17:00 and the skip level went from $20 to $16. Same profit at real traded prices, "
-                                     "a fifth of the drawdown. Paper trades before the change ran the 17:00 rule and are marked 'old rule'."},
+        {"label": "Changed", "text": "25 Dec 2026 (owner): 17:06 replaced 17:10 and the skip level went from $16 to $18. A little more profit in the backtest, with a somewhat "
+                                     "larger drawdown. Paper trades before the change ran the 17:10 rule (before 19 Dec: 17:00) and are marked 'old rule'."},
     ]
 
 

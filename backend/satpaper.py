@@ -41,8 +41,8 @@ IST = timezone(timedelta(hours=5, minutes=30))
 GST = 0.18
 STOP = None                     # no stop: hold to settlement (owner, 18 Dec 2026). Trades opened before carry stop=2.0 (LEGACY_STOP).
 LEGACY_STOP = 2.0
-LATE = 1260                     # closed at 17:09 IST, 21 minutes before the expiry, so the money is free for Option Picks at 17:10 (owner, 24 Dec 2026). Trades opened before settle at 17:30.
-CLOSED = "Close 17:09"
+LATE = 1560                     # closed at 17:04 IST, 26 minutes before the expiry, so the money is free for Option Picks at 17:06 (owner, 25 Dec 2026). Trades opened before 24 Dec 2026 settled at 17:30.
+CLOSED = "Close 17:04"
 WING = 0.05
 VOL_LINE, VOL_SHARE = 0.552, 0.5  # half size when the 30-day realised volatility is above the line (owner, 22 Dec 2026)
 STEP = 300                      # 5-minute candles, as the backtest
@@ -98,7 +98,7 @@ def choose(prods, spot, et):
 def run(day, et, st, spot, legs, prods, series, now_ts, settle=None, lots=None, stop=STOP, close=None, late=None):
     """The rule's trade from public prices up to `now_ts`: pure, so the backtest and the bot are the same code.
     legs: [(side, sym)]; series: {sym: {candle start ts: close}}. Returns the state per 1 BTC per leg and, with lots, in dollars.
-    close: closed at this time (17:09, owner, 24 Dec 2026) at the 1-minute marks `late` ({sym: mark}) instead of being held to the 17:30 settlement;
+    close: closed at this time (17:04, owner, 25 Dec 2026) at the 1-minute marks `late` ({sym: mark}) instead of being held to the 17:30 settlement;
     five minutes later the last 5-minute marks are used when they never came."""
     marks = [series[sym].get(et) for _, sym in legs]
     if any(m is None for m in marks):
@@ -345,7 +345,7 @@ async def step(now=None):
         doc["why"] = r["why"]
     await db[COLL].replace_one({"_id": key}, doc, upsert=True)
     if r["status"] != was and r["status"] == "closed":
-        how = "closed by the stop (the rule this trade opened with)" if r["exit"] == "Stop" else "closed at 17:09: the sold options bought back, the wings sold" if r["exit"] == CLOSED else f"settled at {r['settle']:,.1f}"
+        how = "closed by the stop (the rule this trade opened with)" if r["exit"] == "Stop" else "closed at 17:04: the sold options bought back, the wings sold" if r["exit"] == CLOSED else f"settled at {r['settle']:,.1f}"
         await event(f"{key}: {how}. Net ${r.get('net', 0):+,.2f} on {doc.get('lots', 0)} lots", "good" if r.get("net", 0) > 0 else "warn", sat)
     elif r["status"] != was and r["status"] == "skipped":
         await event(f"{key}: skipped, {r['why']}", "warn", sat)
@@ -371,7 +371,7 @@ def _wake():
 
 
 def pace(now_ts):
-    """Seconds to the next pass: every 5 seconds from 21:34:30 to 21:39 on Friday, when the entry's 5-minute price comes in, every 3 seconds around the 17:09 close on Saturday, else every minute. Only how soon
+    """Seconds to the next pass: every 5 seconds from 21:34:30 to 21:39 on Friday, when the entry's 5-minute price comes in, every 3 seconds around the 17:04 close on Saturday, else every minute. Only how soon
     the bot looks, never what it decides (23 Dec 2026, so the Option Bot is not kept waiting)."""
     et, st = times(week_of(datetime.fromtimestamp(now_ts, IST) + timedelta(minutes=10)))
     return 5 if et + 270 <= now_ts < et + 540 else 3 if st - LATE - 65 <= now_ts < st - LATE + 180 else TICK
@@ -418,7 +418,7 @@ def _view(doc):
     out["rule_stop"] = doc["stop"] if "stop" in doc else (LEGACY_STOP if legs else STOP)
     out["close_ts"] = doc.get("close")
     timed = bool(doc.get("close")) or not legs
-    out["rule_label"] = ("closed at 17:09, no stop" if timed else "hold to settlement, no stop (the rule this trade opened with)") if out["rule_stop"] is None else f"stop at {out['rule_stop']:g}x the credit (the rule this trade opened with)"
+    out["rule_label"] = ("closed at 17:04, no stop" if timed else "hold to settlement, no stop (the rule this trade opened with)") if out["rule_stop"] is None else f"stop at {out['rule_stop']:g}x the credit (the rule this trade opened with)"
     if legs and r.get("credit"):
         k, kp, kc = legs[0][2], legs[2][2], legs[3][2]
         stop = r.get("stop_value")
@@ -483,7 +483,7 @@ async def dashboard():
             "journal": list(reversed(journal)), "events": events,
             "rules": ["Every Friday 21:30 IST (prices of the 5-minute candle, known at 21:35): sell the put and the call at the strike nearest Delta's BTC index; buy the put nearest 5% below and the call nearest 5% above. Only strikes listed at 21:30.",
                       "Paper fills: sold legs at the mark less 1% (at least $0.10), bought legs at the mark plus 1%, as in the backtest.",
-                      "CLOSED AT 17:09 (owner, 24 Dec 2026): no stop and no target; at Saturday 17:09 IST the two sold options are bought back and the two wings sold, so the money is free for Option Picks at 17:10. The wings cap the loss at about (5% of BTC - the credit) per BTC. Trades opened before keep the rule they opened with (held to the 17:30 settlement; before 18 Dec the 2x stop). Delta's fees with 18% GST on entry and exit.",
+                      "CLOSED AT 17:04 (owner, 25 Dec 2026): no stop and no target; at Saturday 17:04 IST the two sold options are bought back and the two wings sold, so the money is free for Option Picks at 17:06. The wings cap the loss at about (5% of BTC - the credit) per BTC. Trades opened before keep the rule they opened with (held to the 17:30 settlement; before 18 Dec the 2x stop). Delta's fees with 18% GST on entry and exit.",
                       "Lots by Delta's margin rule from the capital, capital kept free and leverage, fixed when the trade opens.",
                       f"HALF SIZE IN VOLATILE WEEKS (owner, 22 Dec 2026): when BTC's 30-day realised volatility at the entry is above {VOL_LINE:.1%} (Delta's BTCUSD hourly closes, per year), half the lots; at {VOL_LINE:.1%} or below, full size. "
                       "In the backtest 34 of 155 weeks were half size: it lowered the largest drop by almost half for about the same profit.",

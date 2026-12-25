@@ -82,10 +82,10 @@ def test_dashboard_backtest_and_journals_of_the_option_picks_bot(env):
     async def go():
         sys.modules.pop("optpicks", None)
         d = await env.st.dashboard("op")
-        assert d["bot"] == "op" and d["bot_name"] == "Option Picks bot" and d["mode"] == "PAPER" and d["entry_ist"] == "17:11:00"
+        assert d["bot"] == "op" and d["bot_name"] == "Option Picks bot" and d["mode"] == "PAPER" and d["entry_ist"] == "17:07:00"
         assert d["settings"]["sizing_mode"] == "compounded" and d["settings"]["starting_capital"] == 4000.0 and d["settings"]["stop_mode"] == "tick"
         assert d["leg_share"] == 0.5 and [b["key"] for b in d["bots"]] == ["sb", "op"] and d["variants"] == ["op_compound", "op_fixed"]
-        assert any(r.startswith("Skip the day when the ATM put mark is below $16") for r in d["rules"]) and (await env.st.dashboard())["settings"]["starting_capital"] == 1000.0      # the Straddle Bot keeps its own
+        assert any(r.startswith("Skip the day when the ATM put mark is below $18") for r in d["rules"]) and (await env.st.dashboard())["settings"]["starting_capital"] == 1000.0      # the Straddle Bot keeps its own
         v = await env.st.backtest_view("op")
         assert v["order"] == ["op_compound", "op_fixed"] and "★ Recommended" in v["variants"]["op_compound"]["name"]
         assert v["variants"]["op_compound"]["metrics"]["net"] > v["variants"]["op_fixed"]["metrics"]["net"] > 0
@@ -135,7 +135,7 @@ def test_the_put_rule_skips_and_a_btc_rise_no_longer_does(env):
         Skip = env.st.Skip
         eng = op_engine(env)
         market(env, put=(15.0, 14.5, 15.5))
-        with pytest.raises(Skip, match=r"put mark \$15.00 is below \$16"):
+        with pytest.raises(Skip, match=r"put mark \$15.00 is below \$18"):
             await eng.enter(opdoc(), env.legs, opcfg(env))
         market(env)
         eng = op_engine(env, futures=61900.0)                                                  # BTC up 2.31% since yesterday: traded (rule removed 27 Nov 2026)

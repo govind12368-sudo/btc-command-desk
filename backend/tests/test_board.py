@@ -30,7 +30,7 @@ def test_three_strategies_are_on_the_board():
     assert board.SOLO == "One Trade Plan" and set(board.LINK) == {"One Trade Plan", "Option Picks", "Saturday Fly"} and board.LINK["One Trade Plan"] == "/solo-plan"
     own = board.coming(NOW)
     assert {x["name"] for x in own} == {"Option Picks", "Saturday Fly"}                           # the plan's checks are not made here
-    assert key(own) == [("Option Picks", "17:10", "tomorrow"), ("Option Picks", "17:10", "Thu 24 Dec"), ("Saturday Fly", "21:30", "Fri 25 Dec")]
+    assert key(own) == [("Option Picks", "17:06", "tomorrow"), ("Option Picks", "17:06", "Thu 24 Dec"), ("Saturday Fly", "21:30", "Fri 25 Dec")]
     assert all(x["to"] == board.LINK[x["name"]] and x["needs"] is None for x in own)
     names = {x["name"] for x in merged()}
     assert names == {"One Trade Plan", "Option Picks", "Saturday Fly"} and not names & {"Market Plan", "Night Strangle"}
@@ -38,7 +38,7 @@ def test_three_strategies_are_on_the_board():
 
 def test_the_plans_rows_sit_in_time_order_with_the_others():
     r = merged()                                                                                  # a Range market: Night Strangle tonight, Day Put: Range tomorrow if the seat is free
-    assert key(r)[:3] == [("One Trade Plan", "23:30", "today"), ("One Trade Plan", "12:30", "tomorrow"), ("Option Picks", "17:10", "tomorrow")]
+    assert key(r)[:3] == [("One Trade Plan", "23:30", "today"), ("One Trade Plan", "12:30", "tomorrow"), ("Option Picks", "17:06", "tomorrow")]
     night = next(x for x in r if x["name"] == "One Trade Plan" and x["check"] == "night")
     assert (night["trade"], night["levels"]["up_above"], night["levels"]["down_below"], night["cond"]) == ("Night Strangle", 105000.0, 95000.0, "BTC between $95,000 and $105,000")
     assert key(merged(btc=94000.0))[0] == ("One Trade Plan", "23:30", "today") and next(x for x in merged(btc=94000.0) if x["state"] == "run")["trade"] == "Down Strangle"
@@ -48,9 +48,9 @@ def test_the_plans_rows_sit_in_time_order_with_the_others():
 def test_on_saturday_option_picks_trades_too_while_the_fly_is_open():
     r = board.coming(at(2026, 12, 25, 12, 45), hours=48)                                           # Friday
     fly = [x for x in r if x["name"] == "Saturday Fly"]
-    assert len(fly) == 1 and fly[0]["time"] == "21:30" and fly[0]["day"] == "today" and fly[0]["end_ts"] == mp.late_ts(at(2026, 12, 26, 0, 0).date()) == at(2026, 12, 26, 17, 9).timestamp()
+    assert len(fly) == 1 and fly[0]["time"] == "21:30" and fly[0]["day"] == "today" and fly[0]["end_ts"] == mp.late_ts(at(2026, 12, 26, 0, 0).date()) == at(2026, 12, 26, 17, 4).timestamp()
     sat = next(x for x in r if x["name"] == "Option Picks" and x["expiry"] == "2026-12-26")
-    assert sat["state"] == "run" and sat["why"] == "Every day, in any market. The Saturday Fly closes at 17:09, before this entry"      # the paper bot trades Saturday too
+    assert sat["state"] == "run" and sat["why"] == "Every day, in any market. The Saturday Fly closes at 17:04, before this entry"      # the paper bot trades Saturday too
     assert all(x["state"] == "run" and x["why"].startswith("Every day, in any market") for x in r if x["name"] == "Option Picks")
     assert [x for x in board.coming(NOW) if x["name"] == "Saturday Fly"]                           # shown days ahead too
     assert not [x for x in plan_rows(now=at(2026, 12, 25, 12, 45)) if x["expiry"] == "2026-12-26"]  # the One Trade Plan never takes a Saturday expiry
@@ -59,7 +59,7 @@ def test_on_saturday_option_picks_trades_too_while_the_fly_is_open():
     assert "weekday" not in inspect.getsource(op.Engine.tick) + inspect.getsource(op.Engine.open_trade) + inspect.getsource(op.skip_rule)   # the bot has no weekday rule: the board must not claim one
     sat_noon, mn = at(2026, 12, 26, 12, 0), {"market": "Down", "chg30": -0.2, "btc": 47000.0}
     texts = [x["text"] for x in board.advice(mn, {}, [], None, sat_noon)]
-    assert any("Saturday: close the Saturday Fly at 17:09. Option Picks enters at 17:10" in t for t in texts)
+    assert any("Saturday: close the Saturday Fly at 17:04. Option Picks enters at 17:06" in t for t in texts)
     assert not any("Saturday:" in x["text"] for x in board.advice(mn, {}, [], None, at(2026, 12, 26, 17, 31)))         # the Fly has settled
     assert not any("Saturday:" in x["text"] for x in board.advice(mn, {}, [], None, at(2026, 12, 25, 12, 0)))
 
@@ -69,12 +69,12 @@ def test_end_times():
     hm = lambda ts: datetime.fromtimestamp(ts, mp.IST).strftime("%H:%M")
     assert hm(r[("Option Picks", None)]["end_ts"]) == "17:30"
     assert hm(r[("One Trade Plan", "night")]["end_ts"]) == "16:45"                                 # Night Strangle is bought back
-    assert hm(next(x for x in merged(btc=94000.0) if x.get("check") == "night")["end_ts"]) == "17:09"      # a Down Strangle is closed before Option Picks at 17:10
+    assert hm(next(x for x in merged(btc=94000.0) if x.get("check") == "night")["end_ts"]) == "17:04"      # a Down Strangle is closed before Option Picks at 17:06
 
 
 def test_time_bar_window():
     up, t = merged(), WED.timestamp()
-    bar = board.time_bar(t, up, [], [{"name": "Option Picks", "since_ts": at(2026, 12, 23, 17, 10).timestamp(), "end_ts": at(2026, 12, 23, 17, 30).timestamp(), "net": 5.0},
+    bar = board.time_bar(t, up, [], [{"name": "Option Picks", "since_ts": at(2026, 12, 23, 17, 6).timestamp(), "end_ts": at(2026, 12, 23, 17, 30).timestamp(), "net": 5.0},
                                      {"name": "One Trade Plan", "since_ts": t - 90000, "end_ts": t - 80000, "net": 1.0}])
     assert (bar["from"], bar["to"]) == (t - 4 * 3600, t + 24 * 3600)
     assert [(b["name"], b["state"]) for b in bar["blocks"]] == [("Option Picks", "done"), ("One Trade Plan", "next"), ("One Trade Plan", "next"), ("Option Picks", "next")]
@@ -90,7 +90,7 @@ def test_advice_names_the_trade_the_plan_sells_in_this_market():
     held = {"name": "One Trade Plan", "trade": "Down Strangle"}
     b = board.advice({"market": "Up", "chg30": 0.2, "btc": 120000.0}, {"rv30": 0.4, "line": 0.552, "share": 1.0}, merged(btc=120000.0), held, at(2026, 12, 23, 12, 0))
     assert b[0]["text"] == "Up market (BTC +20.0% over 30 days): the One Trade Plan sells its Day Put: Up at 09:30 (not when BTC is more than 2% below its price 24 hours earlier). Nothing at its other checks."
-    assert "full size" in b[1]["text"] and "One Trade Plan's Down Strangle keeps its margin until 17:30" in b[2]["text"] and "17:10" in b[2]["text"] and len(b) == 3
+    assert "full size" in b[1]["text"] and "One Trade Plan's Down Strangle keeps its margin until 17:30" in b[2]["text"] and "17:06" in b[2]["text"] and len(b) == 3
     assert len(board.advice({"market": "Up", "chg30": 0.2, "btc": 120000.0}, {}, merged(btc=120000.0), held, WED)) == 1                         # after 17:30: no margin note
     c = board.advice({"market": "Up", "chg30": 0.2, "btc": 120000.0}, {}, merged(btc=120000.0), held, at(2026, 12, 23, 17, 12), "put mark $3.44 below $16")
     assert c[-1]["text"] == "Option Picks did not trade today: put mark $3.44 below $16." and len(c) == 2                                    # no trade: nothing to share the margin with

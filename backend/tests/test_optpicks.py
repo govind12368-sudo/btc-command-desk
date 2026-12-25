@@ -48,8 +48,8 @@ def flat(t0, t1, step, px, vol=0.0):
 def test_setup(op):
     st = op.settle_t(DAY)
     assert datetime.fromtimestamp(st, op.IST).strftime("%H:%M") == "17:30"
-    assert st - op.live_entry_t("SSTR", DAY) == 1140                         # filled at 17:11 = close of the 17:10 minute (owner, 19 Dec 2026)
-    assert op.STRATS["SSTR"]["entry"] == (17, 10) and op.PUT_MIN == 16.0 and op.STRATS["SSTR"]["code"] == "BTC-SSTR-ATM-1710-SL2X-F16"
+    assert st - op.live_entry_t("SSTR", DAY) == 1380                         # filled at 17:07 = close of the 17:06 minute (owner, 25 Dec 2026)
+    assert op.STRATS["SSTR"]["entry"] == (17, 6) and op.PUT_MIN == 18.0 and op.STRATS["SSTR"]["code"] == "BTC-SSTR-ATM-1706-SL2X-F18"
     assert op.ENABLED == ["SSTR"] and op.SIZING_DEFAULT == SZC and op.RECOMMENDED["key"] == "SSTR" and op.RECOMMENDED["compound"] is True
     assert op.leg_qty("P", 61390.5, SZ) == pytest.approx(0.814)               # owner's example: $50,000 / 61,390.5 -> 0.814 BTC
     assert op.capital_for("SSTR", SZ) == 4000.0 and op.size_label(SZ) == "$2,000 × 25x per leg (put + call) · fixed"
@@ -75,18 +75,18 @@ def test_straddle_facts_stop_and_skips(op):
     assert put["fill"] == 99.0 and call["fill"] == 79.2 and call["stop"] == 158.4
     assert call["exit"] == "Stop" and call["exit_price"] == pytest.approx(160.0) and put["exit"] == "Settle" and put["exit_price"] == pytest.approx(1000.0)
     assert put["real"] is True and call["real"] is False
-    assert op.build_trade("SSTR", straddle_day(op, put_mark=15.0))[0]["skip"] == "put mark below $16"
+    assert op.build_trade("SSTR", straddle_day(op, put_mark=17.0))[0]["skip"] == "put mark below $18"
     up, _ = op.build_trade("SSTR", straddle_day(op, fut_prev=58500.0))                       # BTC up 2.6% since 17:31 IST yesterday
     assert up["skip"] is None and up["chg_1731"] == pytest.approx(60020 / 58500 - 1)            # traded: the +2% rule was removed (owner, 27 Nov 2026)
 
 
 def test_the_plus_2pct_rule_is_gone_everywhere_and_the_history_holds_those_days(op):
     old = {**op.build_trade("SSTR", straddle_day(op, fut_prev=58500.0))[0], "skip": "BTC up more than 2% since 17:31 IST yesterday"}
-    low = op.build_trade("SSTR", straddle_day(op, put_mark=15.0))[0]
-    assert [r["skip"] for r in op.apply_rules("SSTR", [old, low])] == [None, "put mark below $16"]   # stored facts re-checked
+    low = op.build_trade("SSTR", straddle_day(op, put_mark=17.0))[0]
+    assert [r["skip"] for r in op.apply_rules("SSTR", [old, low])] == [None, "put mark below $18"]   # stored facts re-checked
     sstr = op.history()["trades"]["SSTR"]
     up = [t for t in sstr if not t.get("skip") and (t.get("chg_1731") or 0) > 0.02]
-    assert len(up) == 113 and sum(1 for t in sstr if t.get("skip") == "put mark below $16") == 316
+    assert len(up) == 124 and sum(1 for t in sstr if t.get("skip") == "put mark below $18") == 251
     assert all(op.skip_rule(t) == t.get("skip") for t in sstr)                                  # the file follows today's rule
 
 
@@ -170,7 +170,7 @@ def test_compounded_sizing_from_equity(op):
 
 def test_resize_everything_and_skips_left_out(op, monkeypatch):
     t, _ = op.build_trade("SSTR", straddle_day(op, call_high=160.0))
-    skip, _ = op.build_trade("SSTR", straddle_day(op, put_mark=15.0))
+    skip, _ = op.build_trade("SSTR", straddle_day(op, put_mark=17.0))
     monkeypatch.setattr(op, "history", lambda: {"trades": {"SSTR": [t]}})
 
     async def go():
@@ -286,7 +286,7 @@ def test_paper_trades_compound_and_the_comparison_is_like_for_like(op, monkeypat
 def test_journal_a_is_the_history_file_then_the_servers_own_days_and_there_is_no_journal_b(op, monkeypatch):
     """Owner, 27 Nov 2026: journal B (the server's re-run from 1 Oct 2026) was removed; journal A = history file, then server days."""
     t, _ = op.build_trade("SSTR", straddle_day(op, settle=60010.0))
-    hist = ["2026-09-30", "2026-10-01", "2026-10-02", "2026-12-18"]
+    hist = ["2026-09-30", "2026-10-01", "2026-10-02", "2026-12-24"]
     monkeypatch.setattr(op, "history", lambda: {"trades": {"SSTR": [{**t, "day": d, "entry_ist": f"{d} 17:00"} for d in hist]}})
     day = lambda d, **kw: {**t, "day": d, "entry_ist": f"{d} 17:00", **kw}  # noqa: E731
 
@@ -294,8 +294,8 @@ def test_journal_a_is_the_history_file_then_the_servers_own_days_and_there_is_no
         await op.db.opt_backtest.insert_many([
             {"_id": "2026-10-01", "trades": {"SSTR": day("2026-10-01")}, "skips": {}},          # a server doc inside the history period: not used
             {"_id": "2026-11-23", "trades": {"SSTR": day("2026-11-23")}, "skips": {}},          # old 17:00 rule, inside the pick-5 history: not used
-            {"_id": "2026-12-19", "trades": {"SSTR": day("2026-12-19")}, "skips": {}, "sstr_rule": op.SSTR_RULE},
-            {"_id": "2026-12-20", "trades": {"SSTR": day("2026-12-20")}, "skips": {}}])          # stored by the old code after the history: not used
+            {"_id": "2026-12-25", "trades": {"SSTR": day("2026-12-25")}, "skips": {}, "sstr_rule": op.SSTR_RULE},
+            {"_id": "2026-12-26", "trades": {"SSTR": day("2026-12-26")}, "skips": {}, "sstr_rule": "17:10 put>=16"}])          # stored by the old code after the history: not used
         await op.compute()
         d = await op.dashboard()
         a = d["backtest"]["SSTR"]
@@ -323,7 +323,7 @@ def test_server_backfill_runs_only_the_enabled_pick_on_history_days(op, monkeypa
 
 
 def test_old_rule_server_days_are_rerun_for_pick_5_only(op, monkeypatch):
-    """Owner, 19 Dec 2026: a day stored by the old 17:00 code after the pick-5 history is run again with today's rule; the other picks stay."""
+    """Owner, 19 and 25 Dec 2026: a day stored by the code of an older rule after the pick-5 history is run again with today's rule; the other picks stay."""
     calls = []
     t, _ = op.build_trade("SSTR", straddle_day(op, settle=60010.0))
 
@@ -331,21 +331,21 @@ def test_old_rule_server_days_are_rerun_for_pick_5_only(op, monkeypatch):
         calls.append((d, tuple(keys)))
         return {"settle": 60010.0}
     monkeypatch.setattr(op, "fetch_day", fake_fetch)
-    monkeypatch.setattr(op, "build_trade", lambda key, D: ({**t, "day": "2026-12-20", "entry_ist": "2026-12-20 17:10"}, None))
+    monkeypatch.setattr(op, "build_trade", lambda key, D: ({**t, "day": "2026-12-26", "entry_ist": "2026-12-26 17:06"}, None))
 
     async def go():
-        await op.db.opt_backtest.insert_one({"_id": "2026-12-20", "trades": {"SSTR": {"old": True}, "BPS": {"keep": True}}, "skips": {}})
-        assert await op.backtest_day(date(2026, 12, 20)) is True and calls == [(date(2026, 12, 20), ("SSTR",))]
-        doc = await op.db.opt_backtest.find_one({"_id": "2026-12-20"})
-        assert doc["sstr_rule"] == op.SSTR_RULE and doc["trades"]["BPS"] == {"keep": True} and doc["trades"]["SSTR"]["entry_ist"] == "2026-12-20 17:10"
-        assert await op.backtest_day(date(2026, 12, 20)) is False                                   # done once
-        await op.db.opt_backtest.insert_one({"_id": "2026-12-05", "trades": {"SSTR": {"old": True}}, "skips": {}})
-        assert await op.backtest_day(date(2026, 12, 5)) is False and len(calls) == 1               # an old day inside the pick-5 history: not re-run
+        await op.db.opt_backtest.insert_one({"_id": "2026-12-26", "trades": {"SSTR": {"old": True}, "BPS": {"keep": True}}, "skips": {}, "sstr_rule": "17:10 put>=16"})
+        assert await op.backtest_day(date(2026, 12, 26)) is True and calls == [(date(2026, 12, 26), ("SSTR",))]
+        doc = await op.db.opt_backtest.find_one({"_id": "2026-12-26"})
+        assert doc["sstr_rule"] == op.SSTR_RULE and doc["trades"]["BPS"] == {"keep": True} and doc["trades"]["SSTR"]["entry_ist"] == "2026-12-26 17:06"
+        assert await op.backtest_day(date(2026, 12, 26)) is False                                   # done once
+        await op.db.opt_backtest.insert_one({"_id": "2026-12-22", "trades": {"SSTR": {"old": True}}, "skips": {}})
+        assert await op.backtest_day(date(2026, 12, 22)) is False and len(calls) == 1               # an old day inside the pick-5 history: not re-run
     run(go())
 
 
 def test_old_rule_paper_trades_are_marked_and_the_open_trade_shows_pnl_now(op, monkeypatch):
-    """Paper trades from before 19 Dec 2026 ran the 17:00 rule: shown as 'old rule', not in the paper stats or the comparison.
+    """Paper trades from before 25 Dec 2026 ran the 17:10 or the 17:00 rule: shown as 'old rule', not in the paper stats or the comparison.
     An open trade carries the last 1-minute marks and its P&L now."""
     t, _ = op.build_trade("SSTR", straddle_day(op, settle=60010.0))
     monkeypatch.setattr(op, "history", lambda: {"trades": {"SSTR": []}})
@@ -353,17 +353,18 @@ def test_old_rule_paper_trades_are_marked_and_the_open_trade_shows_pnl_now(op, m
     async def go():
         await op.db.opt_live.insert_one({**t, "_id": "SSTR-2026-12-18", "key": "SSTR", "day": "2026-12-18", "status": "CLOSED", "created": "2026-12-18T11:31:00+00:00",
                                          "entry_ist": "2026-12-18 17:01:00"})                         # no rule tag: the old 17:00 rule
+        await op.db.opt_live.insert_one({**t, "_id": "SSTR-2026-12-24", "key": "SSTR", "day": "2026-12-24", "status": "CLOSED", "created": "2026-12-24T11:41:00+00:00",
+                                         "entry_ist": "2026-12-24 17:11:00", "rule": "17:10 put>=16"})
         legs = [{**l, "status": "OPEN", "mark_now": l["mark"] * 0.5} for l in t["legs"]]
-        await op.db.opt_live.insert_one({**t, "legs": legs, "_id": "SSTR-2026-12-19", "key": "SSTR", "day": "2026-12-19", "status": "OPEN",
-                                         "created": "2026-12-19T11:41:00+00:00", "entry_ist": "2026-12-19 17:11:00", "rule": op.SSTR_RULE, "marks_at": "17:20"})
+        await op.db.opt_live.insert_one({**t, "legs": legs, "_id": "SSTR-2026-12-25", "key": "SSTR", "day": "2026-12-25", "status": "OPEN",
+                                         "created": "2026-12-25T11:37:00+00:00", "entry_ist": "2026-12-25 17:07:00", "rule": op.SSTR_RULE, "marks_at": "17:20"})
         await op.compute()
         d = await op.dashboard()
-        old = next(x for x in d["live"] if x["day"] == "2026-12-18")
-        assert old["old_rule"] is True and d["live_stats"]["SSTR"]["trades"] == 0
-        assert all(c["day"] != "2026-12-18" for c in d["compare"])
+        assert all(next(x for x in d["live"] if x["day"] == y)["old_rule"] is True for y in ("2026-12-18", "2026-12-24")) and d["live_stats"]["SSTR"]["trades"] == 0
+        assert all(c["day"] not in ("2026-12-18", "2026-12-24") for c in d["compare"])
         o = d["open"]
-        assert o["day"] == "2026-12-19" and o["old_rule"] is False and o["marks_at"] == "17:20"
+        assert o["day"] == "2026-12-25" and o["old_rule"] is False and o["marks_at"] == "17:20"
         q = o["qty"]
         assert o["pnl_now"] == pytest.approx(sum((l["fill"] - l["mark"] * 0.5) * q for l in t["legs"]) - o["fees"], abs=0.01)
-        assert d["put_min"] == 16.0 and any(r["label"] == "Changed" for r in d["rules"])
+        assert d["put_min"] == 18.0 and any(r["label"] == "Changed" for r in d["rules"])
     run(go())

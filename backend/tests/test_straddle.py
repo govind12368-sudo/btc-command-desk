@@ -481,14 +481,14 @@ def test_server_straddle_is_admin_only(monkeypatch):
 
 
 def test_option_picks_bot_follows_the_strategy_rule():
-    """Owner, 19 Dec 2026: the Option Picks bot runs the lower-risk rule of its strategy (17:10 minute, filled 17:11, skip put < $16);
+    """Owner, 25 Dec 2026: the Option Picks bot runs the rule of its strategy (17:06 minute, filled 17:07, skip put < $18);
     the Straddle Bot's own 17:00 rule is unchanged."""
     import optpicks
     import straddle as stb
     from datetime import date as _date, datetime as _dt, timedelta as _td, timezone as _tz
     ist = lambda hm: (_dt(2026, 12, 20, *hm, tzinfo=_tz.utc) + _td(hours=5, minutes=30)).strftime("%H:%M")  # noqa: E731
-    assert ist(stb.BOTS["op"]["entry"]) == "17:11" and ist(stb.BOTS["op"]["pre"]) == "17:06" and ist(stb.BOTS["sb"]["entry"]) == "17:00"
-    assert stb.OP_PUT_MIN == optpicks.PUT_MIN == 16.0
+    assert ist(stb.BOTS["op"]["entry"]) == "17:07" and ist(stb.BOTS["op"]["pre"]) == "17:02" and ist(stb.BOTS["sb"]["entry"]) == "17:00"
+    assert stb.OP_PUT_MIN == optpicks.PUT_MIN == 18.0
     d = _date(2026, 12, 20)
     assert optpicks.live_entry_t("SSTR", d) == int(_dt(2026, 12, 20, *stb.BOTS["op"]["entry"], tzinfo=_tz.utc).timestamp())   # same minute as the paper engine
-    assert any("17:11" in r for r in stb.RULES["op"]) and any(r.startswith("Skip the day when the ATM put mark is below $16") for r in stb.RULES["op"])
+    assert any("17:07" in r for r in stb.RULES["op"]) and any(r.startswith("Skip the day when the ATM put mark is below $18") for r in stb.RULES["op"])

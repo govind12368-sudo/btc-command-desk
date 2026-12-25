@@ -66,18 +66,18 @@ def test_no_stop_holds_the_same_path_to_settlement():
     assert old["exit"] == "Stop" and old["net"] < 0 < r["net"]
 
 
-def test_closed_at_1709_on_one_minute_marks():
-    """Owner, 24 Dec 2026: the four legs are closed at Saturday 17:09, 21 minutes before the expiry."""
+def test_closed_at_1704_on_one_minute_marks():
+    """Owner, 25 Dec 2026: the four legs are closed at Saturday 17:04, 26 minutes before the expiry."""
     late, close = {"P-50000": 210.0, "C-50000": 4.0, "P-47600": 1.0, "C-52400": 0.05}, ST - sp.LATE
-    assert datetime.fromtimestamp(close, sp.IST).strftime("%a %H:%M") == "Sat 17:09"
+    assert datetime.fromtimestamp(close, sp.IST).strftime("%a %H:%M") == "Sat 17:04"
     go = lambda now, m=late: sp.run(D, ET, ST, 50010.0, LEGS, PRODS, series(), now, lots=100, close=close, late=m)
     assert go(close - 1)["status"] == "open" and go(close + 5, {})["status"] == "open" and go(close + 5, {"P-50000": 1.0})["status"] == "open"      # it waits for all four prices
     r = go(close + 5)
-    assert (r["status"], r["exit"], r["exit_ts"], r["settle"]) == ("closed", "Close 17:09", close, None) and [round(x, 2) for x in r["exits"]] == [212.1, 4.1, 0.9, 0.0]
+    assert (r["status"], r["exit"], r["exit_ts"], r["settle"]) == ("closed", "Close 17:04", close, None) and [round(x, 2) for x in r["exits"]] == [212.1, 4.1, 0.9, 0.0]
     credit = 594 + 613.8 - 60.6 - 50.5
     assert abs(r["gross_btc"] - (credit - 212.1 - 4.1 + 0.9)) < 1e-9 and r["net"] == round((r["gross_btc"] - r["fees_btc"]) * 0.1, 2)
-    assert go(close + 300, {})["exit"] == "Close 17:09" and go(close + 300, {})["exits"][0] == 606.0           # the prices never came: the last 5-minute marks
-    assert go(ST + 60)["exit"] == "Close 17:09"                                                                 # looked at later (the bot was down): still the 17:09 price
+    assert go(close + 300, {})["exit"] == "Close 17:04" and go(close + 300, {})["exits"][0] == 606.0           # the prices never came: the last 5-minute marks
+    assert go(ST + 60)["exit"] == "Close 17:04"                                                                 # looked at later (the bot was down): still the 17:04 price
     assert sp.run(D, ET, ST, 50010.0, LEGS, PRODS, series(), ST + 1, settle=50300.0, lots=100)["exit"] == "Settle"      # a trade from before keeps the settlement
 
 
@@ -111,7 +111,7 @@ def test_the_bot_stores_the_close_with_the_trade(monkeypatch):
         assert d["status"] == "open" and d["close"] == ST - sp.LATE and d["share"] == 1.0
         assert (await sp.step(at(ST - sp.LATE - 2)))["status"] == "open"
         d = await sp.step(at(ST - sp.LATE + 4))
-        assert (d["status"], d["rule"]["exit"], d["rule"]["exit_ts"]) == ("closed", "Close 17:09", ST - sp.LATE) and sp._view(d)["rule_label"] == "closed at 17:09, no stop"
+        assert (d["status"], d["rule"]["exit"], d["rule"]["exit_ts"]) == ("closed", "Close 17:04", ST - sp.LATE) and sp._view(d)["rule_label"] == "closed at 17:04, no stop"
         await sp.db[sp.COLL].update_one({"_id": d["_id"]}, {"$set": {"status": "open"}, "$unset": {"close": ""}})      # the same trade opened before 24 Dec 2026
         assert (await sp.step(at(ST - sp.LATE + 60)))["status"] == "open"
         d = await sp.step(at(ST + 60))

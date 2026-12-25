@@ -28,7 +28,7 @@ def test_overview_totals_add_up_and_show_no_rules(monkeypatch):
     text = json.dumps(shown)          # every text of the page; not "page" (an address, never shown) nor "changes" (admins only, names a retired page)
     for w in ("RSI", "ATR", "SMA"):
         assert w not in text, w
-    for w in ("straddle", "strangle", "candles in a row", "17:00", "17:10", "23:30", "09:30", "12:30", "5%", "4%", "3%", "2x", "$16"):      # no rule: no structure, clock time, distance or stop
+    for w in ("straddle", "strangle", "candles in a row", "17:00", "17:10", "17:06", "17:04", "23:30", "09:30", "12:30", "5%", "4%", "3%", "2x", "$16", "$18"):      # no rule: no structure, clock time, distance or stop
         assert w not in text.lower(), w
 
 
@@ -121,7 +121,7 @@ def test_saturday_fly_and_one_trade_plan_rows_are_their_pages_numbers():
     assert fly["yearly"] == {y["year"]: y["net"] for y in o["yearly"] if y["year"] != "Total"} and "Total" not in fly["yearly"]
     one = by[solo.SOLO]
     s = solo.backtest_data()["summary"]
-    assert (one["trades"], one["wins"], one["net"], one["capital"], one["page"]) == (1012, 864, 11277.42, 4000.0, "/solo-plan")
+    assert (one["trades"], one["wins"], one["net"], one["capital"], one["page"]) == (1012, 863, 11369.02, 4000.0, "/solo-plan")
     assert abs(one["per_year"] - s["per_year"]) < 0.0006 and one["yearly"] == s["years"]          # the same yearly figure as its own page
     assert one["status"] == fly["status"] == "Proven" and one["stage"] == fly["stage"] == "Paper trading"
     assert "not a clean unseen year" in one["note"] and "few trades" in fly["note"]                # the limits are said on the row

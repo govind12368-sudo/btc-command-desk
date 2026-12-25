@@ -26,8 +26,8 @@ The maths is in straddle_core.py, market data and orders in straddle_exec.py. Ad
 Two bots share this engine (owner, 26 Nov 2026), each with its own settings, state, journal, events and rehearsals:
   sb  Straddle Bot       the rules above (owner's spec)
   op  Option Picks bot   Option Picks pick 5 rules, ★ Recommended with compounded capital:
-        17:06 pre-flight, 17:11:00 IST entry (the close of the 17:10 minute, as its backtest), strike nearest BTCUSD futures,
-        skip the day when the ATM put mark is below $16 (owner, 19 Dec 2026: the lower-risk version replaced 17:00 / $20; the +2% rule
+        17:02 pre-flight, 17:07:00 IST entry (the close of the 17:06 minute, as its backtest), strike nearest BTCUSD futures,
+        skip the day when the ATM put mark is below $18 (owner, 25 Dec 2026; 17:10 / $16 from 19 Dec, 17:00 / $20 before; the +2% rule
         was removed on 27 Nov 2026),
         each leg sized from half the equity, each leg stopped on its own when its mark reaches 2x its sell price (the other
         leg stays open to the 17:30 expiry), backup stop on the exchange at disaster multiple x each leg's sell price.
@@ -60,8 +60,8 @@ NOT_DRILL = {"drill": {"$ne": True}}
 QUIET_FROM, QUIET_TO = (11, 15), (12, 10)                       # UTC: no rehearsal 16:45-17:40 IST
 
 BOTS = {"sb": {"name": "Straddle Bot", "prefix": "straddle", "coid": "ST", "pre": PRE_T, "entry": ENTRY_T},
-        "op": {"name": "Option Picks bot", "prefix": "opbot", "coid": "OP", "pre": (11, 36), "entry": (11, 41)}}   # 17:06 and 17:11:00 IST (owner, 19 Dec 2026)
-OP_PUT_MIN, FUTURES = 16.0, "BTCUSD"                            # Option Picks skip rule (owner, 19 Dec 2026: $16 at 17:10) and the futures that set its strike
+        "op": {"name": "Option Picks bot", "prefix": "opbot", "coid": "OP", "pre": (11, 32), "entry": (11, 37)}}   # 17:02 and 17:07:00 IST (owner, 25 Dec 2026)
+OP_PUT_MIN, FUTURES = 18.0, "BTCUSD"                            # Option Picks skip rule (owner, 25 Dec 2026: $18 at 17:06) and the futures that set its strike
 LEG_SHARE = {"sb": 1.0, "op": 0.5}                              # share of the equity each leg is sized from
 DEFAULTS = {"starting_capital": 1000.0, "leverage": 25.0, "sizing_mode": "fixed", "stop_multiple": 2.0, "stop_mode": "parity",
             "max_entry_slip": 2.0, "max_exit_slip": 5.0, "entry_deadline_sec": 30.0, "disaster_multiple": 3.0, "max_daily_loss_pct": 15.0,
@@ -907,7 +907,7 @@ class Engine:
                     f"{doc[f'entry_{name}']:.2f}. {tail}", "warn", f"{name.title()} stop", doc["mode"], cfg)
 
     async def monitor_legs(self, doc, cfg):
-        """Option Picks bot, 17:11 -> 17:30: each leg is bought back when its own mark reaches stop multiple x its sell price; the
+        """Option Picks bot, 17:07 -> 17:30: each leg is bought back when its own mark reaches stop multiple x its sell price; the
         other leg stays open. Daily loss guard, kill switch and backup-stop watch as the Straddle Bot. 'stop' when both legs are
         closed, 'expiry' at 17:30 (open legs settle)."""
         day = _day(doc)
@@ -1648,9 +1648,9 @@ RULES = {
            "Size: equity × leverage ÷ BTC price per leg (lot 0.001 BTC).",
            "Stop: buy both legs back when call + put ≥ stop multiple × P (P = both sell prices).",
            "Otherwise hold to the 17:30 IST expiry; settled at Delta's official settlement price."],
-    "op": ["17:06 IST pre-flight: clock, option list, the 9 strikes around BTCUSD futures, live prices, balance.",
-           "17:11:00 IST (close of the 17:10 minute, as the backtest): sell the ATM call and ATM put, strike nearest BTCUSD futures.",
-           "Skip the day when the ATM put mark is below $16 (premium too small for the fees). Changed on 19 Dec 2026 from 17:00 and $20 (the lower-risk version).",
+    "op": ["17:02 IST pre-flight: clock, option list, the 9 strikes around BTCUSD futures, live prices, balance.",
+           "17:07:00 IST (close of the 17:06 minute, as the backtest): sell the ATM call and ATM put, strike nearest BTCUSD futures.",
+           "Skip the day when the ATM put mark is below $18 (premium too small for the fees). Changed on 25 Dec 2026 from 17:10 and $16.",
            "Size: each leg gets half the equity × leverage ÷ BTC futures (compounded: the equity after the last closed trade; lot 0.001 BTC).",
            "Stop: each leg on its own, bought back when its mark reaches stop multiple × its sell price; the other leg stays open.",
            "Open legs settle at the 17:30 IST expiry at Delta's official settlement price."],

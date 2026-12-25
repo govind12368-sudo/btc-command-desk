@@ -1,5 +1,5 @@
-"""Saturday Fly journal: the iron fly closed on Saturday at 17:09 IST (owner, 24 Dec 2026: 21 minutes before the expiry, so its money is free for
-Option Picks at 17:10; the file that held it to the 17:30 settlement is satfly_history_hold.json). Before that: held to settlement (owner, 30 Nov 2026 as "Saturday SL 2x" with a stop at 2x the credit; rule changed by the owner on
+"""Saturday Fly journal: the iron fly closed on Saturday at 17:04 IST (owner, 25 Dec 2026: 26 minutes before the expiry, so its money is free for
+Option Picks at 17:06; 17:09 for one day before that; the file that held it to the 17:30 settlement is satfly_history_hold.json). Before that: held to settlement (owner, 30 Nov 2026 as "Saturday SL 2x" with a stop at 2x the credit; rule changed by the owner on
 18 Dec 2026 to hold-to-settlement after the study "Saturday SL 2x - the best version": +22% net, lower drawdown, better in every year; the
 old file is satfly_history_sl2x.json).
 
@@ -10,7 +10,7 @@ prices them at one fixed size and adds the totals, the yearly and monthly tables
 Fixed size: every trade is sized from the starting capital, whatever the capital is after earlier trades:
     BTC per leg = floor(capital x leverage x share / BTC index at entry / 0.001) x 0.001      (Delta's lot is 0.001 BTC)
 share (owner, 22 Dec 2026, the best tested version): 0.5 in a volatile week (BTC's 30-day realised volatility above 55.2% at the entry), else 1.
-Same 155 weeks at $4,000 x 10x, held to settlement: $17,484 vs $16,614 at full size, max drawdown $1,319 vs $2,481, worst week -$928 vs -$1,183. Closed at 17:09: $16,369, $1,485, -$915. It lowers risk; on
+Same 155 weeks at $4,000 x 10x, held to settlement: $17,484 vs $16,614 at full size, max drawdown $1,319 vs $2,481, worst week -$928 vs -$1,183. Closed at 17:04: $16,559, $1,322, -$863 (at 17:09: $16,369, $1,485, -$915). It lowers risk; on
 ETH Saturdays it also lowered profit a little, and 155 weeks do not prove it.
 The reference is the study workbook "Saturday fly hold to settlement - backtest.xlsx" (research2/satbest, 18 Dec 2026), whose engine
 reproduced the previous journal to the cent before the stop was removed: tests/test_satfly.py checks these totals against it.
@@ -18,7 +18,7 @@ reproduced the previous journal to the cent before the stop was removed: tests/t
 Limits of this backtest (kept here; the owner took the note off the page on 30 Nov 2026):
   - no paper or live trade of this strategy has been placed;
   - the Saturday rule was seen in the whole-period results before it was written down, so it is not tested on unseen data;
-  - the 17:09 prices are Delta's 1-minute mark prices plus 1% (bought back) or less 1% (sold): the real price gap can be wider in the last minutes;
+  - the 17:04 prices are Delta's 1-minute mark prices plus 1% (bought back) or less 1% (sold): the real price gap can be wider in the last minutes;
   - there is no stop: the wings cap the loss at about (5% of BTC - the credit) per BTC, and the four legs can show 2-4x the credit as an
     unrealised loss overnight (3 of 154 nights did);
   - Delta's order-book depth at this size and the exact margin for the short legs were not checked.
@@ -43,13 +43,13 @@ RULES = [
                                "and buy a put and a call at the listed strikes nearest to 5% below and 5% above."},
     {"label": "Stop", "text": "None, and no target. The wings are the cap: the most the trade can lose is about (5% of BTC minus the credit) per BTC. The previous rule's 2x stop "
                               "closed 19 trades in three years, 15 of which would have ended better held on (study of 18 Dec 2026)."},
-    {"label": "Exit", "text": "Saturday 17:09 IST: buy back the two sold options and sell the two wings, so the money is free for Option Picks at 17:10 (owner, 24 Dec 2026). Nothing is closed before that, even when the four legs show 2-4x the credit overnight. "
-                              "The previous rule held it to the 17:30 settlement: $17,484 instead of $16,369 in the backtest, because the close costs the price gap on four legs."},
+    {"label": "Exit", "text": "Saturday 17:04 IST: buy back the two sold options and sell the two wings, so the money is free for Option Picks at 17:06 (owner, 25 Dec 2026). Nothing is closed before that, even when the four legs show 2-4x the credit overnight. "
+                              "The previous rule held it to the 17:30 settlement: $17,484 instead of $16,559 in the backtest, because the close costs the price gap on four legs."},
     {"label": "Size", "text": f"${CAPITAL:,.0f} × {LEVERAGE:g}x ÷ BTC index at entry, rounded down to 0.001 BTC per leg. It does not grow with the profit."},
     {"label": "Half size in volatile weeks", "text": "Before the entry, look at BTC's 30-day realised volatility (hourly closes, per year). Above 55.2%: trade half the usual lots. At 55.2% or below: full size "
                               "(owner, 22 Dec 2026). In the backtest 34 of 155 weeks were half size, among them all three losses of December 2026; it lowered the largest drop by almost half for about the same profit."},
     {"label": "How it was tested", "text": "Backtest on Delta Exchange India: only strikes that were listed at the entry time, sold at the mark price less the larger of $0.10 or 1%, "
-                                           "bought back at the 17:09 mark plus the same, Delta's option fee with its cap, plus 18% GST. Every Saturday expiry in the period is in the journal, "
+                                           "bought back at the 17:04 mark plus the same, Delta's option fee with its cap, plus 18% GST. Every Saturday expiry in the period is in the journal, "
                                            "winning or losing."},
 ]
 

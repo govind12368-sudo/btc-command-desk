@@ -1,13 +1,13 @@
 """Fund Manager: one PAPER fund over the owner's strategies (owner request 23 Nov 2026).
 
-Since 24 Dec 2026 (owner): One Trade Plan, Option Picks 17:10, Saturday Fly and Flush Short v3. Elite 4 Edge left the fund that day; its own page and
+Since 24 Dec 2026 (owner): One Trade Plan, Option Picks (17:06 since 25 Dec), Saturday Fly and Flush Short v3. Elite 4 Edge left the fund that day; its own page and
 its paper trading are not touched, and what the fund decided for it stays in db.fund_trades, it is only not counted any more. upgrade() makes the change once.
 
 It never sends an order. It follows the paper trades of the four, sizes each one
 from the fund's money, and applies the fund's risk rules to decide which trades the fund takes:
 
   money           (owner, 24 Dec 2026) One Trade Plan, Option Picks and Saturday Fly share one pool of $9,000 and never trade at the same time: the two that could
-                  still be open are closed at 17:09, before Option Picks enters at 17:10. So whichever trade is open may use the whole pool. Flush Short has its
+                  still be open are closed at 17:04, before Option Picks enters at 17:06. So whichever trade is open may use the whole pool. Flush Short has its
                   own $500. $500 always stays free. After losses the pool is what is left: the fund's value less Flush Short's money and the free money,
                   never more than $9,000, so a smaller fund trades smaller by itself. Profits do not make it bigger.
   size            the money a trade gets / the capital one "page-size" trade needs
@@ -47,8 +47,8 @@ OPT_KEY = "SSTR"
 FLUSH_UNIT = 1000.0                               # margin for one $10,000 Flush Short position at 10x
 INFO = {
     "solo": {"name": "One Trade Plan", "to": "/solo-plan", "what": "one trade at a time · 23:30, 09:30 or 12:30 IST"},
-    "optpicks": {"name": "Option Picks 17:10", "to": "/option-picks", "what": "short straddle, last 20 minutes · 2x stop on each leg"},
-    "fly": {"name": "Saturday Fly", "to": "/saturday-sl2x", "what": "Friday 21:30 to Saturday 17:30 · the wings cap the loss"},
+    "optpicks": {"name": "Option Picks 17:06", "to": "/option-picks", "what": "short straddle, last 24 minutes · 2x stop on each leg"},
+    "fly": {"name": "Saturday Fly", "to": "/saturday-sl2x", "what": "Friday 21:30 to Saturday 17:04 · the wings cap the loss"},
     "flush": {"name": "Flush Short v3", "to": "/flush-short", "what": "SHORT breakdowns, only in a falling market"},
 }
 POOL = ("solo", "optpicks", "fly")                # they share one pool of money, one trade at a time; Flush Short has its own
@@ -56,7 +56,7 @@ DEFAULTS = {"capital": 10000.0, "pool": 9000.0, "flush": 500.0, "free": 500.0, "
             "strat_dd_pct": {"solo": 22.0, "optpicks": 22.0, "fly": 22.0, "flush": 30.0}, "lock_at_target": False}
 LIMITS = {"capital": (100.0, 10_000_000.0), "pool": (0.0, 10_000_000.0), "flush": (0.0, 10_000_000.0), "free": (0.0, 10_000_000.0), "target_pct": (0.5, 100.0), "month_loss_pct": (1.0, 100.0),
           "fund_dd_pct": (1.0, 100.0)}
-WHY_DEFAULT = ("One pool of $9,000 for the One Trade Plan, Option Picks and the Saturday Fly: only one of them is open at a time, because every trade is closed by 17:09 and Option Picks enters at 17:10. "
+WHY_DEFAULT = ("One pool of $9,000 for the One Trade Plan, Option Picks and the Saturday Fly: only one of them is open at a time, because every trade is closed by 17:04 and Option Picks enters at 17:06. "
                "Flush Short has $500 of its own and $500 always stays free. After losses the pool is the money that is left, never more than $9,000. "
                "Strategy stops are about 1.5 x each strategy's worst backtest drawdown. They were not tuned to make the history table look better.")
 STATE = {"computed_at": None, "error": None, "data": None, "history": None, "history_at": 0.0, "integrity": None, "integrity_at": 0.0}
@@ -153,7 +153,7 @@ async def upgrade(doc):
             was = " Its earlier trades are kept in the records and no longer counted."
         await event("start", f"Elite 4 Edge left the fund.{was} One Trade Plan and Saturday Fly joined and count from now on.", "warn", key=UPGRADE)
     if not first:
-        await event("settings", f"New money plan: One Trade Plan, Option Picks 17:10 and Saturday Fly share ${new['pool']:,.0f}, one trade at a time. Flush Short has ${new['flush']:,.0f}, ${new['free']:,.0f} always stays free. "
+        await event("settings", f"New money plan: One Trade Plan, Option Picks and Saturday Fly share ${new['pool']:,.0f}, one trade at a time. Flush Short has ${new['flush']:,.0f}, ${new['free']:,.0f} always stays free. "
                     "After losses the shared money is what is left. It applies to new trades; earlier trades keep their size.", "warn", key="pool-2026-12-24")
     return {**doc, **new}
 
@@ -418,7 +418,7 @@ def fly_history(cfg=None, stress=False):
         full = int(c["capital"] * (1 - c["keep_free_pct"] / 100.0) / (2 * t["spot"] / c["leverage"] + wings) / 0.001 + 1e-9)
         q = satpaper.lots_with(full, t.get("share", 1.0)) * 0.001
         net = t["gross_btc"] - t["fees_btc"]
-        if stress:                                    # both ways: the sold pair (credit + wings) and the wings at the entry; at 17:09 the cost to close (the wings are worth little then)
+        if stress:                                    # both ways: the sold pair (credit + wings) and the wings at the entry; at 17:04 the cost to close (the wings are worth little then)
             net = _worse(t["gross_btc"], t["credit"] + 2 * wings + abs(t["cost_close"]), t["fees_btc"])
         et, st = satpaper.times(date.fromisoformat(t["day"]))
         out.append({"id": f"fly:{t['day']}", "strat": "fly", "entry_t": et, "exit_t": st - satpaper.LATE, "net": round(net * q, 2), "status": "CLOSED", "label": "Saturday Fly"})
@@ -705,11 +705,11 @@ async def check_optpicks(now_t):
         missed = [x for x in due if (by_day.get(x) or {}).get("status") == "MISSED"]
         took = [x for x in due if (by_day.get(x) or {}).get("status") in ("OPEN", "CLOSED")]
         rule = [x for x in due if (by_day.get(x) or {}).get("status") == "SKIPPED"]
-        out.append(_chk("Daily entry at 17:11 IST", "OK" if not norec and not missed else "FAIL",
+        out.append(_chk("Daily entry at 17:07 IST", "OK" if not norec and not missed else "FAIL",
                         f"{len(due)} days since {d0.strftime('%d %b')}: {len(took)} traded, {len(rule)} skipped by its rules" +
                         (f", {len(missed)} MISSED ({', '.join(missed[-3:])}: {by_day[missed[-1]].get('reason')})" if missed else "") +
                         (f", {len(norec)} with no record ({', '.join(norec[-3:])})" if norec else ""),
-                        "Its rule skips a day when the put is under $16 at the 17:10 entry (17:00 and $20 before 19 Dec 2026)."))
+                        "Its rule skips a day when the put is under $18 at the 17:06 entry (17:10 and $16 before 25 Dec 2026, 17:00 and $20 before 19 Dec)."))
         chk = [d for d in docs if d.get("fill_checked") and d.get("legs")]
         legs = [l for d in chk for l in d["legs"]]
         unreal = sum(1 for l in legs if not l.get("real"))
@@ -719,7 +719,10 @@ async def check_optpicks(now_t):
         bt = {r["day"]: r for r in (optpicks.STATE.get("rows") or {}).get(OPT_KEY) or []}
         skips = optpicks.STATE.get("skips") or {}
         diffs, clash = [], []
+        older = sum(1 for d in docs if d.get("rule") != optpicks.SSTR_RULE and d.get("status") == "CLOSED")
         for d in docs:
+            if d.get("rule") != optpicks.SSTR_RULE:                       # traded at 17:00 or 17:10: the backtest of the 17:06 rule is another trade
+                continue
             b, live_took = bt.get(d["day"]), d.get("status") == "CLOSED" and d.get("legs")
             if live_took and b and b.get("net") is not None:
                 ln = optpicks.price(d, sizing).get("net")
@@ -731,12 +734,12 @@ async def check_optpicks(now_t):
         if clash:
             out.append(_chk("Paper result matches the backtest", "WARN", f"paper and backtest disagree on taking the trade on {', '.join(clash[-3:])}"))
         elif not diffs:
-            out.append(_chk("Paper result matches the backtest", "WAIT", "no closed day to compare yet"))
+            out.append(_chk("Paper result matches the backtest", "WAIT", "no closed day under the 17:06 rule yet" + (f" ({older} earlier trades ran the 17:00 or 17:10 rule)" if older else "")))
         else:
             w = max(diffs)
             out.append(_chk("Paper result matches the backtest", "WARN" if big else "OK",
                             f"{len(diffs)} days compared, largest difference ${w[0]:,.2f} on {w[1]} (paper {w[2]:+,.2f}, backtest {w[3]:+,.2f})",
-                            "The paper trade opens at the live price at 17:01 IST; the backtest uses the candle of that minute, so small differences are normal."))
+                            "The paper trade opens at the live price at 17:07 IST; the backtest uses the candle of that minute, so small differences are normal."))
     last_bt = None
     async for x in db.opt_backtest.find({}, {"_id": 1}).sort("_id", -1).limit(1):
         last_bt = x["_id"]

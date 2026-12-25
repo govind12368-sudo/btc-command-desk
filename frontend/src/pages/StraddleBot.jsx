@@ -21,7 +21,7 @@ const variantsOf = (bt) => (bt?.order || Object.keys(bt?.variants || {})).map((k
 const FIRST = { sb: "mark_fixed", op: "op_compound" };
 const BOT_SUB = {
   sb: "Sell the ATM BTC call + put on Delta India at 17:00 IST, stop at 2 × premium, otherwise hold to the 17:30 expiry. Admin only.",
-  op: "Option Picks pick 5 rules (since 19 Dec 2026): sell the ATM BTC call + put at 17:11 IST, the close of the 17:10 minute (strike from BTC futures), skip when the put is below $16, each leg stopped on its own at 2 × its sell price, compounded capital. Admin only.",
+  op: "Option Picks pick 5 rules (since 25 Dec 2026): sell the ATM BTC call + put at 17:07 IST, the close of the 17:06 minute (strike from BTC futures), skip when the put is below $18, each leg stopped on its own at 2 × its sell price, compounded capital. Admin only.",
 };
 // what a setting means for the Option Picks bot, where it differs
 const OP_LABEL = {
@@ -181,7 +181,7 @@ function Rehearsal({ d, setPushed }) {
   };
   const off = !!busy || r.quiet;
   return (
-    <Card title="Rehearsal" sub="Run these before real money. They use the bot's own code on Delta's real API, outside the trade schedule (Straddle Bot 17:00, Option Picks 17:11)." testid="straddle-rehearsal">
+    <Card title="Rehearsal" sub="Run these before real money. They use the bot's own code on Delta's real API, outside the trade schedule (Straddle Bot 17:00, Option Picks 17:07)." testid="straddle-rehearsal">
       <div className="flex flex-wrap items-center gap-2">
         <Btn tone="ghost" disabled={off || !r.testnet_key} onClick={() => go("connection", "TESTNET", "Testnet connection test")} data-testid="straddle-check-conn-testnet">Testnet connection test</Btn>
         <Btn tone="ghost" disabled={off || !r.testnet_key} onClick={() => go("round_trip", "TESTNET", "Testnet round trip")} data-testid="straddle-check-drill">Testnet round trip (1 lot)</Btn>
@@ -408,7 +408,7 @@ function BotSwitch({ bot, setBot, bots }) {
         <div className="font-semibold">Straddle Bot rules</div><div className="text-[11px] text-slate-400">17:00 · stop on call + put together · {line("sb")}</div>
       </button>
       <button type="button" className={btn(bot === "op")} onClick={() => setBot("op")} data-testid="straddle-bot-op">
-        <div className="font-semibold">Option Picks bot <span className="text-amber-300">★ Recommended</span></div><div className="text-[11px] text-slate-400">17:11 · each leg stopped on its own · skip put &lt; $16 · compounded · {line("op")}</div>
+        <div className="font-semibold">Option Picks bot <span className="text-amber-300">★ Recommended</span></div><div className="text-[11px] text-slate-400">17:07 · each leg stopped on its own · skip put &lt; $18 · compounded · {line("op")}</div>
       </button>
     </div>
   );
