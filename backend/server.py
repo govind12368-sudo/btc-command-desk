@@ -839,7 +839,7 @@ async def summary_get(u=Depends(admin_user)):
     import daily_summary
     d = await daily_summary.build()
     text, _ = daily_summary.render(d)
-    return {"preview": text, "schedule": "daily 20:00 IST (built-in server timer; sent only while alert mode is ARMED)", "history": [clean(x) async for x in db.daily_summaries.find({}, {"text": 0}).sort("at", -1).limit(10)]}
+    return {"preview": text, "schedule": "every day at 20:00 IST when the Daily recap switch is on", "history": [clean(x) async for x in db.daily_summaries.find({}, {"text": 0}).sort("at", -1).limit(10)]}
 
 
 @api.get("/delta-sync")
@@ -1941,6 +1941,23 @@ async def alerts_channels_put(body: ChannelsIn, request: Request, u=Depends(admi
     return out
 
 
+@api.get("/alerts/sources")
+async def alert_sources_get(u=Depends(admin_user)):
+    import myalerts
+    return await myalerts.public()
+
+
+@api.put("/alerts/sources")
+async def alert_sources_put(body: ChannelsIn, request: Request, u=Depends(admin_user)):
+    import myalerts
+    try:
+        await myalerts.save(body.values, u["email"])
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+    await SEC.log_event("alert_sources", request, u["email"], detail=", ".join(f"{k} {'on' if v else 'off'}" for k, v in sorted(body.values.items())))
+    return await myalerts.public()
+
+
 class AlertModeIn(BaseModel):
     armed: bool
     version: int
@@ -2106,13 +2123,14 @@ async def startup():
         # (the first prune runs at start-up, so the clean-up above happens as soon as the server comes up)
 
     import daily_summary
+    import myalerts
     import workbook_archive
     try:
         await channel_config.load()
     except Exception:
         logging.getLogger("alerts").exception("could not load alert channel settings")
     for coro in (workbook_archive.ensure_loaded(), recovery.scheduler_loop(), engine.compute_loop(), engine.slow_loop(), recovery.recovery_loop(), delta_loop(),
-                 daily_summary.scheduler_loop(), maintenance_loop(), plan_a.loop(), regime.loop(), flush.loop(), runs.loop(), elite.loop(), sysmon.loop(), optpicks.loop(), satpaper.loop(), mtplan.loop(), nightrange.loop(), solo.loop(), optbot.loop(), stream.pulse_loop(), broker_keys.loop(), fundmgr.loop(), straddle.watchdog(), autotrade.loop(), daytype.loop(), scanner.loop(lambda: engine.STATE)):
+                 daily_summary.scheduler_loop(), maintenance_loop(), plan_a.loop(), regime.loop(), flush.loop(), runs.loop(), elite.loop(), sysmon.loop(), optpicks.loop(), satpaper.loop(), mtplan.loop(), nightrange.loop(), solo.loop(), optbot.loop(), stream.pulse_loop(), broker_keys.loop(), fundmgr.loop(), myalerts.loop(), straddle.watchdog(), autotrade.loop(), daytype.loop(), scanner.loop(lambda: engine.STATE)):
         # regime.loop() stays: it writes the per-signal features (regime_feat) that Flush Short v3 needs for every new scalp signal.
         # observer.loop() no longer runs (owner, 14 Dec 2026): its page is retired; the route computes on demand.
         # intel.start() no longer runs (owner, 14 Dec 2026, server load): Market Intelligence is retired; ~19 workers and 2 websockets off.

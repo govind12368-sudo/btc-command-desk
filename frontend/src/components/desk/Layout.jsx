@@ -303,7 +303,7 @@ export default function Layout() {
         </div>
         <div className="flex shrink-0 items-center gap-2 pr-3">
           {user?.role === "admin" && state && (
-            <Link to="/settings" data-testid="header-alert-mode" title="Alert mode (Settings → Signal alerts)"
+            <Link to="/settings" data-testid="header-alert-mode" title="Alerts (Settings)"
               className={`hidden items-center gap-1 rounded-sm border px-1.5 py-px font-mono text-[10px] font-semibold md:inline-flex ${state.alert_mode_armed ? "border-teal-500/45 text-teal-300" : "border-amber-500/40 text-amber-300"}`}>
               <span className={`h-1.5 w-1.5 rounded-full ${state.alert_mode_armed ? "bg-teal-400" : "bg-amber-400"}`} />ALERTS {state.alert_mode_armed ? "ON" : "OFF"}
             </Link>

@@ -44,7 +44,7 @@ export function SoundPicker() {
         <p className="font-semibold text-slate-100">When your iPhone is locked or the app is closed</p>
         <p className="mt-1">iPhone does not let web apps choose their notification sound, so the app's pop-up uses the standard iPhone tone. To hear your chosen loud sound with the phone locked, get the same alerts in Telegram, which allows a custom sound:</p>
         <ol className="mt-1 list-decimal space-y-0.5 pl-5">
-          <li>Set up Telegram in <b>Settings → Signal alerts → Set up where alerts go</b> (bot token and chat ID).</li>
+          <li>Set up Telegram in <b>Settings → Alerts → Where messages go</b> (bot token and chat ID).</li>
           <li>On this page tap <b>Save</b> next to your sound and keep it in the Files app.</li>
           <li>In Telegram open the chat with your bot → tap its name → <b>Notifications → Sound → Upload Sound</b>, pick the file, then select it.</li>
           <li>Keep the iPhone ringer on (side switch) and the volume up.</li>

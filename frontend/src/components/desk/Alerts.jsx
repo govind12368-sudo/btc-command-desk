@@ -4,6 +4,7 @@ import { useFetch } from "@/hooks/useFetch";
 import { api, errText } from "@/lib/api";
 import { Card, Chip, Note } from "./ui";
 import { Btn } from "./forms";
+import { Answer, Dial, GOOD, Sure, Switch, WATCH } from "./SysViz";
 import { ist } from "@/lib/fmt";
 
 const on = (s) => String(s || "").startsWith("configured");
@@ -45,14 +46,14 @@ function ChannelSetup({ onSaved }) {
     try {
       await api.put("/alerts/channels", { values: form });
       setForm({}); reload(); onSaved();
-      toast.success("Alert channels saved. Press “Send test alert” to check them.");
+      toast.success('Saved. Press "Send a test" to check it.');
     } catch (e) { toast.error(errText(e)); } finally { setBusy(false); }
   };
   return (
-    <div className="mb-4 rounded-xl border border-line bg-panel2/50" data-testid="channel-setup">
+    <div className="desk-card" data-testid="channel-setup">
       <button className="flex w-full items-center justify-between px-4 py-3 text-left" onClick={() => setOpen(!open)} aria-expanded={open} data-testid="channel-setup-toggle">
-        <span><span className="text-sm font-semibold text-slate-100">Set up where alerts go</span>
-          <span className="block text-[11.5px] text-slate-400">{anySet ? "Some channels are set up. Open to change them." : "Step 1 — add Gmail, Telegram or a phone call. Saved securely on your server."}</span></span>
+        <span><span className="text-sm font-semibold text-slate-100">Where messages go</span>
+          <span className="block text-[11.5px] text-slate-400">{anySet ? "Your email, Telegram and phone call. Open to change them." : "Add Gmail, Telegram or a phone call. Kept encrypted on your server."}</span></span>
         <span className="text-amber-300 text-sm">{open ? "Close" : "Open"}</span>
       </button>
       {open && (
@@ -86,109 +87,52 @@ function ChannelSetup({ onSaved }) {
   );
 }
 
-const CH_LABEL = { email: "Email", telegram: "Telegram", sms: "SMS", call: "Phone call", daily_recap: "Daily 8 PM recap" };
+const CH = { email: "Email", telegram: "Telegram", call: "Phone call", sms: "SMS", daily_recap: "Daily recap, 8 PM" };
+// A line of the message log in plain words.
+const KIND = { solo: "One Trade Plan", optpicks: "Option Picks", fly: "Saturday Fly", site: "Something stopped", accounts: "New account", mtplan: "Market Plan (old)", "runs-entry": "Candle Runs opened", "runs-exit": "Candle Runs closed", "elite-entry": "Elite 4 Edge opened",
+  "elite-exit": "Elite 4 Edge closed", "flush-entry": "Flush Short opened", "flush-exit": "Flush Short closed", "flush-not_filled": "Flush Short not filled" };
 
-function AlertModePanel({ data, reload, isAdmin }) {
-  const m = data?.mode;
-  const [confirm, setConfirm] = useState("");
-  const [busy, setBusy] = useState(false);
-  if (!m) return null;
-  const ready = { email: on(data.email) && !!data.email_to, telegram: on(data.telegram), sms: on(data.sms), call: on(data.call), daily_recap: on(data.email) || on(data.telegram) };
-  const save = async (armed, channels) => {
-    setBusy(true);
-    try {
-      await api.put("/alerts/mode", { armed, version: m.version, channels: channels || m.channels, confirm });
-      toast.success(armed ? "Alert mode is ON — real alerts will be sent" : channels ? "Channels updated" : "Alert mode is OFF — alerts are dry-run only");
-      setConfirm("");
-      reload();
-    } catch (e) { toast.error(errText(e)); } finally { setBusy(false); }
-  };
-  const armed = m.effective_armed;
-  return (
-    <div data-testid="alert-mode" className={`mb-4 rounded-xl border p-4 ${armed ? "border-teal-500/50 bg-teal-950/30" : "border-amber-500/40 bg-amber-950/20"}`}>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <span className={`relative flex h-3 w-3`}>
-            {armed && <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-teal-400 opacity-60" />}
-            <span className={`relative inline-flex h-3 w-3 rounded-full ${armed ? "bg-teal-400" : "bg-amber-400"}`} />
-          </span>
-          <div>
-            <div className="text-sm font-semibold text-slate-100" data-testid="alert-mode-state">Alert mode: {armed ? "ON (armed)" : "OFF (dry run)"}</div>
-            <div className="text-[11.5px] text-slate-400">
-              {armed ? `Armed ${ist(m.armed_at)} by ${m.armed_by}. Real alerts go out on every captured signal.`
-                : m.kill_switch ? "Forced OFF by ALERTS_KILL_SWITCH in the server environment."
-                : "Everything is prepared. Signals are logged below as “dry run” — nothing is sent until you switch this ON."}
-            </div>
-          </div>
-        </div>
-        {isAdmin && (armed ? (
-          <Btn tone="ghost" data-testid="alert-disarm" disabled={busy} onClick={() => save(false)}>Turn OFF</Btn>
-        ) : (
-          <div className="flex flex-col items-end gap-1"><div className="flex items-center gap-2">
-            <input data-testid="alert-arm-confirm" value={confirm} onChange={(e) => setConfirm(e.target.value)} placeholder={`type ${data.confirm_word}`}
-              className="w-24 rounded-md border border-line bg-panel2 px-2 py-1.5 font-mono text-xs text-slate-100 outline-none focus:border-amber-400" disabled={m.kill_switch} />
-            <Btn data-testid="alert-arm" disabled={busy || m.kill_switch || confirm.trim().toUpperCase() !== data.confirm_word} onClick={() => save(true)}>Turn ON alerts</Btn>
-          </div><span className="text-[11px] text-slate-400">Type ARM in the box to unlock the button.{!Object.values(ready).some(Boolean) && " No channel is set up yet — set one up first, or nothing will reach you."}</span></div>
-        ))}
-      </div>
-      <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-5">
-        {Object.keys(CH_LABEL).map((c) => (
-          <label key={c} data-testid={`alert-ch-${c}`} className="flex cursor-pointer items-center justify-between gap-2 rounded-lg border border-line bg-panel2/70 px-2.5 py-2 text-[11.5px]">
-            <span>
-              <span className="block font-semibold text-slate-200">{CH_LABEL[c]}</span>
-              <span className={ready[c] ? "text-teal-300" : "text-slate-500"}>{ready[c] ? "ready" : "not set up"}</span>
-            </span>
-            <input type="checkbox" className="h-4 w-4 accent-amber-500" checked={!!m.channels[c]} disabled={!isAdmin || busy}
-              onChange={(e) => save(m.armed, { ...m.channels, [c]: e.target.checked })} />
-          </label>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-export function AlertsCard({ isAdmin }) {
+/** Settings, Alerts: is it on, by which way, about what, and what was sent (owner, 25 Dec 2026). */
+export function AlertCenter() {
   const { data, reload } = useFetch("/alerts", 30000);
-  const test = async () => {
-    try {
-      const { data: r } = await api.post("/alerts/test");
-      toast(`Email: ${r.result} · SMS: ${r.sms} · Telegram: ${r.telegram} · Call: ${r.call}`);
-      reload();
-    } catch (e) { toast.error(errText(e)); }
-  };
+  const { data: src, reload: again } = useFetch("/alerts/sources", 0);
+  const [confirm, setConfirm] = useState(""), [busy, setBusy] = useState(false), [all, setAll] = useState(false);
+  if (!data || !src) return <Card title="Alerts"><p className="text-[13px] text-slate-400">Reading…</p></Card>;
+  const m = data.mode, armed = m.effective_armed, email = on(data.email) && !!data.email_to;
+  const ready = { email, telegram: on(data.telegram), sms: on(data.sms), call: on(data.call), daily_recap: email || on(data.telegram) };
+  const run = async (f, ok) => { setBusy(true); try { const r = await f(); toast.success(typeof ok === "function" ? ok(r.data) : ok); setConfirm(""); reload(); again(); } catch (e) { toast.error(errText(e)); } finally { setBusy(false); } };
+  const mode = (arm, channels, say) => run(() => api.put("/alerts/mode", { armed: arm, version: m.version, channels: channels || m.channels, confirm }), say);
+  const ways = Object.keys(CH).filter((c) => c !== "daily_recap" && ready[c] && m.channels[c]).map((c) => CH[c].toLowerCase());
+  const log = (data.log || []).slice(0, all ? 30 : 6);
   return (
-    <Card title="Signal alerts" sub="When alert mode is ON, an alert is sent once per signal ID when every active Scalping or Swing check passes (11 checks; F31 excluded). Test alerts work in both modes." testid="alerts-card"
-      right={isAdmin && <Btn data-testid="alert-test" onClick={test}>Send test alert</Btn>}>
-      {isAdmin && <ChannelSetup onSaved={reload} />}
-      <AlertModePanel data={data} reload={reload} isAdmin={isAdmin} />
-      <div className="flex flex-wrap gap-2">
-        <Chip status={on(data?.email) && data?.email_to ? "PASS" : "UNAVAILABLE"} label={`EMAIL → ${data?.email_to || "not set"}`} testid="alert-email" />
-        <Chip status={on(data?.sms) ? "PASS" : "UNAVAILABLE"} label={`SMS → ${data?.phone_to || "…"}`} testid="alert-sms" />
-        <Chip status={on(data?.telegram) ? "PASS" : "UNAVAILABLE"} label="TELEGRAM" testid="alert-telegram" />
-        <Chip status={on(data?.call) ? "PASS" : "UNAVAILABLE"} label="PHONE CALL" testid="alert-call" />
+    <>
+      <div className="grid items-start gap-4 lg:grid-cols-2">
+        <div className="space-y-4"><Answer testid="alert-mode" dial={<Dial value={armed ? "ON" : "OFF"} label={armed ? "alerts" : "nothing sent"} share={armed ? 1 : 0.001} color={armed && ways.length ? GOOD : WATCH} />} head={<span data-testid="alert-mode-state">{!armed ? "No alert is sent" : ways.length ? "You get alerts" : "On, but no way to reach you"}</span>}
+          sub={!armed ? "Turn it on below. Until then each message is only written in the list." : ways.length ? `By ${ways.join(" and ")}${email && m.channels.email ? `, to ${data.email_to}` : ""}.` : "Set up email or Telegram below."} foot={armed && m.armed_at ? `On since ${ist(m.armed_at)}` : m.kill_switch ? "Turned off in the server's own settings" : undefined}>
+          <ul className="space-y-2.5">{Object.keys(CH).filter((c) => c !== "sms" || ready.sms).map((c) => <li key={c} className="flex items-center justify-between gap-3" data-testid={`alert-ch-${c}`}><span className="text-[13px] text-slate-200">{CH[c]} {!ready[c] && <span className="text-[12px] text-slate-500">not set up</span>}</span><Switch label={CH[c]} on={!!m.channels[c] && ready[c]} disabled={busy || !ready[c]} onChange={(v) => mode(m.armed, { ...m.channels, [c]: v }, v ? `${CH[c]} is on` : `${CH[c]} is off`)} /></li>)}</ul>
+          <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-line pt-3"><Btn tone="ghost" data-testid="alert-test" disabled={busy} onClick={() => run(() => api.post("/alerts/test"), (r) => `Test: email ${r.result}, Telegram ${r.telegram}`)}>Send a test</Btn>
+            {armed ? <Sure testid="alert-disarm" label="Turn all alerts off" ask="Turn every alert off?" yes="Yes, turn off" onYes={() => mode(false, null, "Alerts are off")} /> : <><input data-testid="alert-arm-confirm" aria-label={`Type ${data.confirm_word} to turn alerts on`} value={confirm} onChange={(e) => setConfirm(e.target.value)} placeholder={`type ${data.confirm_word}`} disabled={m.kill_switch} className="w-28 rounded-sm border border-line bg-panel2 px-2 py-1 font-mono text-[12.5px] text-slate-100 outline-none focus:border-amber-500/70" />
+              <Btn data-testid="alert-arm" disabled={busy || m.kill_switch || confirm.trim().toUpperCase() !== data.confirm_word} onClick={() => mode(true, null, "Alerts are on")}>Turn alerts on</Btn></>}</div>
+        </Answer><RecapCard /></div>
+        <Card title="What do you want to hear about?" testid="alert-sources"><ul className="divide-y divide-line/60">{src.sources.map((x) => <li key={x.key} className="flex items-center justify-between gap-4 py-2.5 first:pt-0 last:pb-0"><span className="min-w-0"><span className="block text-[13.5px] font-semibold text-slate-100">{x.name}</span><span className="block text-[12.5px] leading-snug text-slate-400">{x.what}</span></span>
+          <Switch label={x.name} testid={`source-${x.key}`} on={x.on} disabled={busy} onChange={(v) => run(() => api.put("/alerts/sources", { values: { [x.key]: v } }), v ? `${x.name}: on` : `${x.name}: off`)} /></li>)}</ul></Card>
       </div>
-      {data && <Note tone="plain">Email: {data.email} · SMS: {data.sms} · Telegram: {data.telegram} · Phone call: {data.call || "not configured"}</Note>}
-      <div className="mt-2">
-        {(data?.log || []).slice(0, 10).map((l) => (
-          <div key={l.id} className="flex justify-between gap-2 border-b border-line/40 py-1 font-mono text-[11px]">
-            <span className="truncate" title={l.preview || ""}>{ist(l.at)} · {l.channel || "email"} · {l.test ? "test" : l.signal_id}</span>
-            <span className={String(l.result).startsWith("sent") ? "text-teal-300" : String(l.result).startsWith("dry run") || String(l.result).startsWith("skipped") ? "text-amber-300" : "text-red-300"}>{l.result}</span>
-          </div>
-        ))}
-      </div>
-    </Card>
+      <ChannelSetup onSaved={reload} />
+      <Card title="Last messages" testid="alert-log" right={(data.log || []).length > 6 && <button type="button" onClick={() => setAll(!all)} className="text-[12px] text-amber-300 hover:underline">{all ? "Show fewer" : `Show all ${data.log.length}`}</button>}>
+        {!log.length ? <p className="text-[13px] text-slate-400">No message yet.</p> : <ul className="divide-y divide-line/60">{log.map((l) => { const r = String(l.result || ""), good = /sent$/.test(r) && !/not sent/.test(r), bad = /fail/.test(r); return <li key={l.id || l.at} className="flex items-center gap-3 py-2 text-[12.5px]"><i className={`h-2 w-2 shrink-0 rounded-full ${good ? "bg-teal-400" : bad ? "bg-red-400" : "bg-slate-500"}`} /><span className="min-w-0 flex-1 truncate text-slate-200">{l.subject || (l.test ? "Test" : KIND[l.kind] || l.kind || l.signal_id)}</span><span className="hidden truncate text-slate-500 sm:inline">{good ? "sent" : r}</span><span className="shrink-0 whitespace-nowrap text-slate-400">{ist(l.at).replace(/:\d\d IST/, "")}</span></li>; })}</ul>}
+      </Card>
+    </>
   );
 }
 
-export function DailySummaryCard({ isAdmin }) {
+function RecapCard() {
   const { data, reload } = useFetch("/summary", 60000);
-  const send = async () => {
-    try { const { data: r } = await api.post("/summary/send-now"); toast(`Recap — email: ${r.result.email}, Telegram: ${r.result.telegram}`); reload(); } catch (e) { toast.error(errText(e)); }
-  };
+  const [open, setOpen] = useState(false);
+  const send = async () => { try { const { data: r } = await api.post("/summary/send-now"); toast.success(`Recap: email ${r.result.email}, Telegram ${r.result.telegram}`); reload(); } catch (e) { toast.error(errText(e)); } };
   return (
-    <Card title="Daily recap (8 PM IST)" sub={data?.schedule} testid="daily-summary-card" right={isAdmin && <Btn data-testid="summary-send-now" onClick={send}>Send recap now</Btn>}>
-      <pre className="max-h-56 overflow-auto scroll-thin whitespace-pre-wrap rounded bg-panel2 p-2 font-mono text-[11px] text-slate-300" data-testid="summary-preview">{data?.preview || "Loading…"}</pre>
-      {(data?.history || []).slice(0, 5).map((h) => <div key={h.id} className="mt-1 font-mono text-[11px] text-slate-400">{ist(h.at)} · {h.dry_run ? "dry run (alert mode OFF) · " : ""}email {h.result?.email} · telegram {h.result?.telegram}</div>)}
+    <Card title="Daily recap" testid="daily-summary-card" right={<><Btn tone="ghost" onClick={() => setOpen(!open)}>{open ? "Hide" : "Look at today's"}</Btn><Btn tone="ghost" data-testid="summary-send-now" onClick={send}>Send now</Btn></>}>
+      <p className="text-[13px] leading-snug text-slate-400">One message at 8 PM: what closed today, what is open, the month so far, and whether everything works. It goes out only when "Daily recap, 8 PM" is on.</p>
+      {open && <pre className="mt-3 max-h-80 overflow-auto scroll-thin whitespace-pre-wrap rounded-sm border border-line bg-panel2 p-3 font-sans text-[12.5px] leading-relaxed text-slate-300" data-testid="summary-preview">{data?.preview || "Reading…"}</pre>}
     </Card>
   );
 }

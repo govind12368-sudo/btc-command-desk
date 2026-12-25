@@ -27,6 +27,70 @@ ENGINES = [  # module, label, cycle in seconds, key holding the last run
 ]
 
 
+# Plain words for the owner's page (25 Dec 2026): key -> (group, name, what it is for, what happens while it does not work).
+GROUPS = (("strategies", "Your strategies and bots"), ("delta", "Delta prices"), ("signals", "What Flush Short is built on"), ("market", "Other markets"), ("economy", "US economy"), ("news", "News"), ("background", "Background"))
+OWN = "The strategy opens and closes nothing until it runs again; an open trade is looked at again as soon as it does."
+INFO = {
+    "solo": ("strategies", "One Trade Plan", "opens and closes its practice trades", OWN),
+    "optpicks": ("strategies", "Option Picks", "opens, stops and settles its practice trades", OWN),
+    "satpaper": ("strategies", "Saturday Fly", "opens and closes its practice trades", OWN),
+    "flush": ("strategies", "Flush Short", "takes the signals its rule allows", OWN),
+    "optbot": ("strategies", "Option Bot", "sends the demo orders of the One Trade Plan and the Saturday Fly", "No demo order is sent, and that trade does not count for the practice."),
+    "straddle_op": ("strategies", "Option Picks order bot", "its own practice copy of Option Picks", "Its own practice copy stops. The Option Picks page goes on."),
+    "straddle_sb": ("strategies", "Straddle Bot", "its own practice trades", "Its practice trades stop."),
+    "fundmgr": ("strategies", "Fund Manager", "shares the money and checks the strategies", "The fund's figures stand still. The strategies go on."),
+    "delta_ws": ("delta", "Delta live price", "the BTC price on every page, as it moves", "The site changes to the slower price request below."),
+    "delta_ticker": ("delta", "Delta price, second way", "takes over when the live price stops", "Only a problem when the live price is away too."),
+    "delta_candles": ("delta", "Delta candles", "charts, market type and Flush Short", "Charts stand still and Flush Short gets no new signal. The option strategies ask Delta for their own prices and go on."),
+    "delta_product": ("delta", "Delta contract facts", "tick size and contract size", "Nothing changes for days: these facts almost never change."),
+    "engine": ("signals", "Signal engine", "finds the scalp signals", "No new signal, so no new Flush Short trade."),
+    "plan_a": ("signals", "Signal list", "follows each signal to its end", "Flush Short sees no new signal."),
+    "regime": ("signals", "Market measures", "RSI, ATR and trend at each signal", "Flush Short cannot check its rule, so it stands aside."),
+    "daytype": ("signals", "5-minute candles", "fills and exits of Flush Short, 12-hour levels", "Flush Short results wait."),
+    "okx": ("market", "OKX prices", "second exchange on Live Market", "That part of Live Market shows its last values."),
+    "funding_multi": ("market", "Funding, five exchanges", "funding on Live Market", "Shows its last value."),
+    "etf_bitbo": ("market", "Bitcoin ETF flows", "money into and out of the US funds", "Shows its last day."),
+    "fng": ("market", "Fear and Greed", "mood of the market", "Shows its last value."),
+    "fed_h10": ("economy", "US dollar index", "News & Events and the market score", "Shows its last value."),
+    "fed_h10_meta": ("economy", "Dollar index, release date", "tells how old the value is", "Only the date is missing."),
+    "fed_h15": ("economy", "US 2-year yield", "News & Events and the market score", "Shows its last value."),
+    "fed_h15_meta": ("economy", "2-year yield, release date", "tells how old the value is", "Only the date is missing."),
+    "eia_brent": ("economy", "Brent oil", "News & Events and the market score", "Shows its last value."),
+    "eia_meta": ("economy", "Brent oil, release date", "tells how old the value is", "Only the date is missing."),
+    "bls": ("economy", "US release calendar", "dates of the big releases, and Auto-Trade's news pause", "The dates already read stay; new ones are missing."),
+    "runs": ("background", "Candle Runs", "keeps its practice record", "Its record waits."), "elite": ("background", "Elite 4 Edge", "keeps its practice record", "Its record waits."),
+}
+FAMILY = {"delta": "delta", "delta_ws": "delta", "okx": "market", "funding_all": "market", "etf": "market", "sentiment": "market", "macro_usd": "economy", "macro_y2": "economy", "macro_brent": "economy", "calendar": "economy", "news": "news"}
+_HIST = {"at": 0.0, "v": None}
+
+
+def explain(x):
+    """The row with its group and plain words. A news feed has the same words as the others of its kind."""
+    if x["key"].startswith("news_"):
+        g, n, what, down = "news", x["name"].replace(" RSS", ""), "headlines on News & Events", "Its headlines are missing. No strategy reads the news."
+    else:
+        g, n, what, down = INFO.get(x["key"], ("background", x["name"], "", ""))
+    return {**x, "group": g, "plain": n, "what": what, "down": down}
+
+
+async def history(days=7):
+    """Interruptions the site repaired by itself, by group and IST day, oldest day first; kept for a minute. A long one is counted each time it was tried again."""
+    from datetime import timedelta
+    if _HIST["v"] and time.time() - _HIST["at"] < 60:
+        return _HIST["v"]
+    ist = timedelta(hours=5, minutes=30)
+    today = (now_utc() + ist).date()
+    lab = [(today - timedelta(days=i)).isoformat() for i in range(days - 1, -1, -1)]
+    out = {}
+    since = (now_utc() - timedelta(days=days + 1)).isoformat()
+    async for r in db.repair_history.find({"at": {"$gte": since}, "manual": {"$ne": True}}, {"at": 1, "family": 1}):
+        g, d = FAMILY.get(r.get("family")), (parse_iso(r["at"]) + ist).date().isoformat()
+        if g and d in lab:
+            out.setdefault(g, [0] * days)[lab.index(d)] += 1
+    _HIST.update(at=time.time(), v={"days": lab, "groups": out})
+    return _HIST["v"]
+
+
 def _age(ts):
     try:
         return max(0.0, (now_utc() - parse_iso(ts)).total_seconds()) if ts else None
@@ -123,8 +187,9 @@ def server():
 async def report(is_admin=True):
     import stream
     import showing
-    f, e = feeds(is_admin), engines(await showing.hidden())
+    f, e = [explain(x) for x in feeds(is_admin)], [explain(x) for x in engines(await showing.hidden())]
     bad = [x["name"] for x in f + e if x["status"] in ("ERROR", "STALE")]
     late = [x["name"] for x in f + e if x["status"] in ("LATE", "ACCESS NEEDED")]
     return {"at": now_utc().isoformat(), "feeds": f, "engines": e, "database": await database(), "stream": stream.public_stats(), "server": server(),
+            "groups": [{"key": k, "name": n} for k, n in GROUPS], "history": await history(),
             "summary": {"feeds": len(f), "engines": len(e), "ok": sum(1 for x in f + e if x["status"] in ("OK", "PARTIAL", "ON DEMAND")), "problems": bad, "late": late}}

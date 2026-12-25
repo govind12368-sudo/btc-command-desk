@@ -597,7 +597,8 @@ async def notify(kind, t):
     from channel_config import CFG
     from core import APP_NAME
     from html import escape
-    if not alert_mode.source_on("elite"):
+    import myalerts
+    if not alert_mode.source_on("elite") or not await myalerts.on("elite"):
         return
     key = f"elite-{kind}-{t['_id']}-{t['mode']}"
     if await db.alerts_log.find_one({"_id": key}, {"_id": 1}):

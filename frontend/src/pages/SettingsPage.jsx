@@ -1,14 +1,16 @@
 import React, { useEffect, useState } from "react";
+import { ChevronDown } from "lucide-react";
 import { toast } from "sonner";
-import { useDesk } from "@/context/DeskContext";
 import { api, errText } from "@/lib/api";
-import { Card, PageHead, Empty, Note } from "@/components/desk/ui";
+import { Card, PageHead, Empty, Note, Tabs } from "@/components/desk/ui";
 import { Field, Input, Select, Btn } from "@/components/desk/forms";
-import { AlertsCard, DailySummaryCard } from "@/components/desk/Alerts";
+import { AlertCenter } from "@/components/desk/Alerts";
 import { PushCard } from "@/components/desk/Push";
 import { SoundPicker } from "@/components/desk/SoundPicker";
 import { FredKeyCard } from "@/components/desk/Intel2";
 
+// Settings (owner, 25 Dec 2026). What the owner uses comes first: what he is told about, on which device and with which sound.
+// The fifty numbers of the first signal model stay, behind their own tab, with a list of what changes before anything is saved.
 const GROUPS = [
   ["Capital & risk", [["capital", "Capital (USD)"], ["risk_fraction", "Risk per trade (fraction of capital)"], ["max_order_notional", "Max order notional (USD)"], ["leverage_cap", "Leverage cap (×)"], ["daily_loss_limit", "Daily realized net-loss limit (USD)"], ["max_entries_per_day", "Max entries per IST day"], ["max_positions", "Max simultaneous positions"], ["journal_capacity", "Journal working capacity (open records)"]]],
   ["Costs & execution", [["fee_per_side", "Legacy flat fee per side for swing/planner (fraction, 0.00059 = 0.05% + GST)"], ["slippage_bps", "Slippage per side (bps)"], ["funding_bps", "Full-hold funding allowance (bps)"], ["max_spread_bps", "Max spread (bps)"], ["max_quote_age_sec", "Max retrieval/quote age (seconds)"]]],
@@ -20,66 +22,55 @@ const GROUPS = [
   ["Source ages & macro", [["trades_book_age_min", "Trades/book max age (min)"], ["oi_funding_age_min", "OI/funding max age (min)"], ["tech_candle_age_min", "Technical candle max age (min)"], ["strict_macro_age_days", "Strict macro observation age (days)"], ["macro_meta_max_age_min", "Macro retrieval recency (min)"], ["usd_cap_h", "Broad USD age cap (h, max 264)"], ["y2_cap_h", "US 2Y age cap (h, max 120)"], ["brent_cap_h", "Brent age cap (h, max 240)"]]],
   ["Planner & requests", [["planner_hold_hours", "Planned hold (hours)"], ["planner_win_rate", "Assumed win rate"], ["upgrade_limit", "Max saved upgrade requests"], ["upgrade_chars", "Max prompt characters"]]],
 ];
+GROUPS[8][1].push(["tranche_fractions.0", "Tranche 1 fraction"], ["tranche_fractions.1", "Tranche 2 fraction"], ["tranche_fractions.2", "Tranche 3 fraction"], ["atr_offsets.0", "ATR offset 1"], ["atr_offsets.1", "ATR offset 2"], ["atr_offsets.2", "ATR offset 3"]);
+const LABEL = Object.fromEntries([...GROUPS.flatMap(([, f]) => f), ["macro_mode", "Macro freshness"], ["conviction_scaling", "Planner conviction scaling"]]);
 const DRAFT = "vantage-settings-draft";
+const readAt = (o, k) => { const [a, i] = k.split("."); return i === undefined ? o?.[a] : o?.[a]?.[Number(i)]; };
+const same = (a, b) => (typeof a === "boolean" || typeof b === "boolean" ? !!a === !!b : a === b || (a !== "" && b !== "" && Number.isFinite(Number(a)) && Number(a) === Number(b)));
+const KEYS = Object.keys(LABEL);
+const show = (v) => (v === true ? "on" : v === false ? "off" : v === "" ? "empty" : String(v));
 
-export default function SettingsPage() {
-  const { isAdmin } = useDesk();
-  const [srv, setSrv] = useState(null);
-  const [draft, setDraft] = useState(null);
-  const [err, setErr] = useState(null);
-  const [saving, setSaving] = useState(false);
-  const load = async () => {
-    const { data } = await api.get("/settings");
-    setSrv(data);
-    const saved = localStorage.getItem(DRAFT);
-    setDraft(saved ? { ...data.values, ...JSON.parse(saved) } : data.values);
-  };
-  useEffect(() => { load().catch((e) => setErr(errText(e))); }, []);
-  const set = (k, v) => { const d = { ...draft, [k]: v }; setDraft(d); localStorage.setItem(DRAFT, JSON.stringify(d)); };
+function Model() {
+  const [srv, setSrv] = useState(null), [edit, setEdit] = useState({}), [err, setErr] = useState(null), [saving, setSaving] = useState(false), [q, setQ] = useState(""), [open, setOpen] = useState(null);
+  const load = async () => { const { data } = await api.get("/settings"); setSrv(data); return data; };
+  useEffect(() => { load().then(() => { try { const d = JSON.parse(localStorage.getItem(DRAFT) || "{}"); setEdit(Object.fromEntries(Object.entries(d).filter(([k]) => KEYS.includes(k)))); } catch (e) { /* no draft kept */ } }).catch((e) => setErr(errText(e))); }, []);
+  if (!srv) return <Empty>{err || "Reading the settings…"}</Empty>;
+  const val = (k) => (k in edit ? edit[k] : readAt(srv.values, k)), keep = (d) => { setEdit(d); try { localStorage.setItem(DRAFT, JSON.stringify(d)); } catch (e) { /* storage blocked: kept in memory */ } };
+  const set = (k, v) => keep({ ...edit, [k]: v }), changed = KEYS.filter((k) => k in edit && !same(edit[k], readAt(srv.values, k))), own = KEYS.filter((k) => !same(readAt(srv.values, k), readAt(srv.defaults, k)));
   const save = async () => {
+    const values = {};
+    changed.forEach((k) => { const [a, i] = k.split("."); if (i === undefined) values[a] = edit[k]; else { values[a] = values[a] || [...srv.values[a]]; values[a][Number(i)] = edit[k]; } });
     setSaving(true); setErr(null);
-    try {
-      const { data } = await api.put("/settings", { version: srv.version, values: draft });
-      localStorage.removeItem(DRAFT);
-      setSrv({ ...srv, values: data.values, version: data.version }); setDraft(data.values);
-      toast.success(`Saved (version ${data.version})`);
-    } catch (e) { setErr(errText(e)); } finally { setSaving(false); }
+    try { const { data } = await api.put("/settings", { version: srv.version, values }); setSrv({ ...srv, values: data.values, version: data.version }); keep({}); toast.success("Saved"); } catch (e) { setErr(errText(e)); } finally { setSaving(false); }
   };
-  const reloadServer = async () => { const keep = draft; const { data } = await api.get("/settings"); setSrv(data); setDraft({ ...data.values, ...keep }); setErr(null); toast("Server version reloaded; your unsaved edits are kept on top."); };
-  if (!draft) return <Empty>{err || "Loading settings…"}</Empty>;
-  const dirty = JSON.stringify(draft) !== JSON.stringify(srv.values);
+  const find = q.trim().toLowerCase(), hit = ([k, l]) => !find || l.toLowerCase().includes(find) || k.includes(find);
   return (
     <div className="space-y-4">
-      <PageHead title="Settings" sub={`Editable risk and model controls · server version ${srv.version}. Saved only after the server confirms persistence.`}
-        right={isAdmin && <div className="flex gap-2"><Btn tone="ghost" data-testid="settings-defaults" onClick={() => { setDraft({ ...srv.defaults }); localStorage.setItem(DRAFT, JSON.stringify(srv.defaults)); }}>Load defaults (unsaved)</Btn><Btn data-testid="settings-save" disabled={!dirty || saving} onClick={save}>{saving ? "Saving…" : dirty ? "Save changes" : "Saved"}</Btn></div>} />
-      {!isAdmin && <Note>View-only account: settings are visible but cannot be changed.</Note>}
-      {err && <Note tone="red">Not saved: {err} <button className="underline ml-2" data-testid="settings-reload" onClick={reloadServer}>Reload server version and keep my edits</button></Note>}
-      {dirty && !err && <Note tone="amber">Unsaved draft (kept locally until saved).</Note>}
-      {isAdmin && <PushCard />}
-      {isAdmin && <SoundPicker />}
-      {isAdmin && <FredKeyCard />}
-      <AlertsCard isAdmin={isAdmin} />
-      <DailySummaryCard isAdmin={isAdmin} />
-      <Card title="New account registration" testid="settings-registration-mode">
-        <div className="max-w-sm"><Select data-testid="setting-registration_mode" disabled={!isAdmin} value={draft.registration_mode || "approval"} onChange={(e) => set("registration_mode", e.target.value)} options={[{ value: "approval", label: "Admin approval required (recommended)" }, { value: "open", label: "Open — anyone can sign up and sign in" }, { value: "closed", label: "Closed — no new accounts" }]} /></div>
-      </Card>
-      <Card title="Macro freshness mode" testid="settings-macro-mode">
-        <div className="max-w-sm"><Select data-testid="setting-macro_mode" disabled={!isAdmin} value={draft.macro_mode} onChange={(e) => set("macro_mode", e.target.value)} options={[{ value: "publication", label: "Publication-aware (release schedules)" }, { value: "strict", label: "Strict observation age" }]} /></div>
-        <label className="mt-3 flex items-center gap-2 text-sm"><input type="checkbox" data-testid="setting-conviction_scaling" disabled={!isAdmin} checked={!!draft.conviction_scaling} onChange={(e) => set("conviction_scaling", e.target.checked)} /> Planner conviction scaling</label>
-      </Card>
-      <div className="grid gap-4 lg:grid-cols-2">
-        {GROUPS.map(([g, fields]) => (
-          <Card key={g} title={g}>
-            <div className="grid gap-3 sm:grid-cols-2">
-              {fields.map(([k, label]) => <Field key={k} label={label} hint={String(srv.defaults[k]) !== String(draft[k]) ? `default ${srv.defaults[k]}` : null}><Input data-testid={`setting-${k}`} type="number" step="any" disabled={!isAdmin} value={draft[k]} onChange={(e) => set(k, e.target.value)} /></Field>)}
-            </div>
-          </Card>
-        ))}
-        <Card title="Planner tranches">
-          <div className="grid grid-cols-3 gap-2">{[0, 1, 2].map((i) => <Field key={i} label={`Tranche ${i + 1} fraction`}><Input data-testid={`setting-tranche-${i}`} type="number" step="any" disabled={!isAdmin} value={draft.tranche_fractions[i]} onChange={(e) => { const a = [...draft.tranche_fractions]; a[i] = e.target.value; set("tranche_fractions", a); }} /></Field>)}
-            {[0, 1, 2].map((i) => <Field key={`o${i}`} label={`ATR offset ${i + 1}`}><Input data-testid={`setting-offset-${i}`} type="number" step="any" disabled={!isAdmin} value={draft.atr_offsets[i]} onChange={(e) => { const a = [...draft.atr_offsets]; a[i] = e.target.value; set("atr_offsets", a); }} /></Field>)}</div>
-        </Card>
-      </div>
+      <Note tone="amber"><b>Leave these as they are unless you know why.</b> They belong to the first signal model. Flush Short is built on its signals, so a change here changes Flush Short's trades. One Trade Plan, Option Picks and Saturday Fly do not use them.</Note>
+      <div className="flex flex-wrap items-center gap-3"><Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a setting" aria-label="Find a setting" className="!w-56 !py-1.5" /><span className="text-[12.5px] text-slate-400">{own.length ? `${own.length} differ from the standard value` : "All have their standard value"}</span></div>
+      {err && <Note tone="red">Not saved: {err} <button type="button" className="ml-2 underline" data-testid="settings-reload" onClick={() => load().then(() => setErr(null))}>Read them again and keep my changes</button></Note>}
+      {changed.length > 0 && <Card title={`${changed.length} ${changed.length === 1 ? "change" : "changes"}, not saved yet`} testid="settings-changes" right={<><Btn tone="ghost" onClick={() => keep({})}>Undo all</Btn><Btn data-testid="settings-save" disabled={saving} onClick={save}>{saving ? "Saving…" : "Save these changes"}</Btn></>}>
+        <ul className="divide-y divide-line/60">{changed.map((k) => <li key={k} className="flex flex-wrap items-baseline justify-between gap-x-4 py-1.5 text-[12.5px]"><span className="text-slate-300">{LABEL[k]}</span><span className="font-mono text-slate-400">{show(readAt(srv.values, k))} to <b className="text-amber-300">{show(edit[k])}</b><button type="button" className="ml-3 font-sans text-[12px] text-slate-500 underline hover:text-slate-200" onClick={() => { const d = { ...edit }; delete d[k]; keep(d); }}>undo</button></span></li>)}</ul></Card>}
+      <div className="space-y-2">{GROUPS.map(([g, fields]) => { const list = fields.filter(hit), isOpen = !!find || open === g, diff = fields.filter(([k]) => !same(val(k), readAt(srv.defaults, k))).length; if (!list.length) return null; return (
+        <section key={g} className="desk-card"><button type="button" onClick={() => setOpen(open === g ? null : g)} aria-expanded={isOpen} className="flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left"><span className="text-[13.5px] font-semibold text-slate-100">{g}</span><span className="flex items-center gap-3 text-[12px] text-slate-500">{diff ? <span className="text-amber-300">{diff} changed</span> : `${fields.length} settings`}<ChevronDown size={15} className={`transition-transform ${isOpen ? "rotate-180" : ""}`} aria-hidden="true" /></span></button>
+          {isOpen && <div className="grid gap-3 border-t border-line p-3 sm:grid-cols-2 lg:grid-cols-3">{list.map(([k, label]) => <Field key={k} label={label} hint={!same(val(k), readAt(srv.defaults, k)) ? `standard ${show(readAt(srv.defaults, k))}` : null}><Input data-testid={`setting-${k}`} type="number" step="any" value={val(k) ?? ""} onChange={(e) => set(k, e.target.value)} /></Field>)}
+            {g.startsWith("Source ages") && <Field label="How the age of US data is judged"><Select data-testid="setting-macro_mode" value={val("macro_mode")} onChange={(e) => set("macro_mode", e.target.value)} options={[{ value: "publication", label: "By its release dates" }, { value: "strict", label: "By its age only" }]} /></Field>}
+            {g.startsWith("Planner") && <label className="flex items-center gap-2 self-end pb-1 text-[12.5px] text-slate-300"><input type="checkbox" className="accent-amber-500" data-testid="setting-conviction_scaling" checked={!!val("conviction_scaling")} onChange={(e) => set("conviction_scaling", e.target.checked)} /> Planner conviction scaling</label>}</div>}</section>); })}
+        {find && !GROUPS.some(([, f]) => f.some(hit)) && <Empty>No setting has "{q}" in its name.</Empty>}</div>
+      {own.length > 0 && <Btn tone="ghost" data-testid="settings-defaults" onClick={() => keep(Object.fromEntries(own.map((k) => [k, readAt(srv.defaults, k)])))}>Put all back to the standard values</Btn>}
+    </div>
+  );
+}
+
+export default function SettingsPage() {
+  const [tab, setTab] = useState(window.location.hash === "#model" ? "model" : "alerts");
+  return (
+    <div className="space-y-4" data-testid="settings-page">
+      <PageHead title="Settings" sub="What the site tells you, and how." right={<Tabs value={tab} onChange={setTab} testid="settings-tab" items={[["alerts", "Alerts"], ["phone", "Phone and sound"], ["key", "Data key"], ["model", "Old signal model"]]} />} />
+      {tab === "alerts" && <AlertCenter />}
+      {tab === "phone" && <><PushCard /><SoundPicker /></>}
+      {tab === "key" && <FredKeyCard />}
+      {tab === "model" && <Model />}
     </div>
   );
 }

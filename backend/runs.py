@@ -317,7 +317,8 @@ async def compute():
     STATE.update(computed_at=data["computed_at"], error=None, data=data)
     try:
         import alert_mode
-        if alert_mode.source_on("runs"):
+        import myalerts
+        if alert_mode.source_on("runs") and await myalerts.on("runs"):
             await notify(data["positions"], int(time.time()))
     except Exception as e:
         log.warning(f"candle runs alerts failed: {e}")

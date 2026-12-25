@@ -1,47 +1,79 @@
 import React, { useState } from "react";
+import { Check } from "lucide-react";
 import { toast } from "sonner";
 import { useFetch } from "@/hooks/useFetch";
 import { api, errText } from "@/lib/api";
-import { Card, Chip, PageHead, Note, Stat } from "@/components/desk/ui";
-import { Btn } from "@/components/desk/forms";
-import { ist } from "@/lib/fmt";
+import { useDesk } from "@/context/DeskContext";
+import { Card, PageHead, Empty, Note } from "@/components/desk/ui";
+import { Btn, Input } from "@/components/desk/forms";
+import { Answer, Dial, GOOD, Sure, WATCH } from "@/components/desk/SysViz";
+import { ADMIN_ONLY, NAV_GROUPS } from "@/components/desk/Layout";
+import { ago, ist } from "@/lib/fmt";
+
+// User Management (owner, 25 Dec 2026): "who can come in, who waits for me, and what do they see?"
+const MODES = [["approval", "I approve each one", "A new account waits until you say yes. Recommended."], ["closed", "Closed", "Nobody can ask for an account."], ["open", "Open", "Anyone who signs up is in at once."]];
+const STATE = { active: ["can sign in", "bg-teal-400"], pending: ["waits for you", "bg-amber-400"], disabled: ["blocked", "bg-red-400"] };
+
+function Door({ mode, reload }) {
+  const [busy, setBusy] = useState(false);
+  const set = async (v) => {
+    setBusy(true);
+    try { const { data } = await api.get("/settings"); await api.put("/settings", { version: data.version, values: { registration_mode: v } }); toast.success(v === "closed" ? "New accounts are closed" : v === "open" ? "Anyone can sign up now" : "You approve each new account"); reload(); } catch (e) { toast.error(errText(e)); } finally { setBusy(false); }
+  };
+  return (
+    <Card title="Who may make an account?" testid="settings-registration-mode"><div className="space-y-1.5" role="radiogroup" aria-label="Who may make an account">{MODES.map(([k, name, what]) => (
+      <button key={k} type="button" role="radio" aria-checked={mode === k} disabled={busy || mode === k} data-testid={`registration-${k}`} onClick={() => set(k)} className={`flex w-full items-start gap-3 rounded-sm border px-3 py-2 text-left transition-colors ${mode === k ? "border-amber-500/60 bg-amber-500/[0.07]" : "border-line hover:border-line2"}`}>
+        <span className={`mt-0.5 grid h-4 w-4 shrink-0 place-content-center rounded-full border ${mode === k ? "border-amber-400 bg-amber-400 text-slate-950" : "border-line2"}`}>{mode === k && <Check size={11} strokeWidth={3.5} />}</span>
+        <span><span className="block text-[13.5px] font-semibold text-slate-100">{name}</span><span className="block text-[12.5px] leading-snug text-slate-400">{what}</span></span></button>))}</div></Card>
+  );
+}
+
+function Person({ u, act }) {
+  const [say, dot] = STATE[u.status] || STATE.disabled, admin = u.role === "admin", quiet = u.status === "active" && !admin && u.last_seen && Date.now() - Date.parse(u.last_seen) > 30 * 86400e3;
+  return (
+    <li className="grid gap-x-5 gap-y-2.5 py-3 first:pt-0 last:pb-0 lg:grid-cols-[minmax(210px,1.2fr)_minmax(0,1.6fr)_190px] lg:items-center" data-testid={`user-row-${u.username || u.id}`}>
+      <div className="flex min-w-0 items-center gap-3"><span className="grid h-9 w-9 shrink-0 place-content-center rounded-full border border-line2 bg-raised text-[13px] font-bold text-slate-100">{(u.name || u.username || u.email).slice(0, 1).toUpperCase()}</span>
+        <div className="min-w-0"><div className="truncate text-[14px] font-semibold text-slate-50">{u.name || u.username}{admin && <span className="ml-2 text-[12px] font-normal text-amber-300">you, administrator</span>}</div><div className="truncate text-[12px] text-slate-500">{u.email}</div></div></div>
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-[12.5px] sm:grid-cols-4">
+        <div><dt className="text-[11px] text-slate-500">Account</dt><dd className="flex items-center gap-1.5 text-slate-200" data-testid={`user-status-${u.username || u.id}`}><i className={`h-2 w-2 rounded-full ${dot}`} />{say}</dd></div>
+        <div><dt className="text-[11px] text-slate-500">Last here</dt><dd className={quiet ? "text-amber-300" : "text-slate-200"} title={u.last_seen ? ist(u.last_seen) : undefined}>{u.last_seen ? ago(u.last_seen) : "never"}</dd></div>
+        <div><dt className="text-[11px] text-slate-500">Signed in, 30 days</dt><dd className="font-mono text-slate-200">{u.signins_30}</dd></div>
+        <div><dt className="text-[11px] text-slate-500">Email checked</dt><dd className="text-slate-200">{u.email_verified ? "yes" : "not yet"}</dd></div>
+      </dl>
+      <div className="flex flex-wrap items-center gap-2 lg:justify-end">{!admin && <>
+        {u.status === "active" && u.devices.length > 0 && <Sure tone="ghost" testid={`user-signout-${u.username || u.id}`} label="Sign out" ask="End this person's sign-ins? They can sign in again." yes="Yes, sign out" onYes={() => act(u, "signout")} />}
+        {u.status === "active" ? <Sure testid={`user-toggle-${u.username || u.id}`} label="Block" ask="Block this account? The person is signed out at once." yes="Yes, block" onYes={() => act(u, "disabled")} /> : <Btn tone="teal" data-testid={`user-toggle-${u.username || u.id}`} onClick={() => act(u, "active")}>{u.status === "pending" ? "Approve" : "Let back in"}</Btn>}
+        {u.status === "pending" && <Sure testid={`user-refuse-${u.username || u.id}`} label="Refuse" ask="Refuse this account?" yes="Yes, refuse" onYes={() => act(u, "disabled")} />}</>}</div>
+    </li>
+  );
+}
 
 export default function AdminUsers() {
   const [q, setQ] = useState("");
-  const { data, reload } = useFetch(`/admin/users${q ? `?q=${encodeURIComponent(q)}` : ""}`, 30000);
-  const toggle = async (u) => {
-    const status = u.status === "active" ? "disabled" : "active"; // pending -> active = approve
-    if (status === "disabled" && !window.confirm(`Deactivate ${u.username || u.email}? They will be signed out immediately.`)) return;
-    try { await api.put(`/admin/users/${u.id}/status`, { status }); toast.success(status === "active" ? (u.status === "pending" ? "Account approved" : "Account reactivated") : "Account deactivated"); reload(); } catch (x) { toast.error(errText(x)); }
+  const { ui } = useDesk();
+  const { data, error, reload } = useFetch(`/admin/users${q ? `?q=${encodeURIComponent(q)}` : ""}`, 30000);
+  const act = async (u, what) => {
+    try {
+      if (what === "signout") await api.post(`/admin/users/${u.id}/signout`); else await api.put(`/admin/users/${u.id}/status`, { status: what });
+      toast.success(what === "signout" ? "Signed out" : what === "active" ? (u.status === "pending" ? "Approved" : "Let back in") : "Blocked"); reload();
+    } catch (x) { toast.error(errText(x)); }
   };
-  const users = data?.users || [];
+  if (!data) return error ? <Note tone="red">The accounts could not be read: {String(error)}</Note> : <Empty>Reading the accounts…</Empty>;
+  const rank = { pending: 0, active: 1, disabled: 2 }, users = [...data.users].sort((a, b) => (a.role === "admin") - (b.role === "admin") || rank[a.status] - rank[b.status]), inn = users.filter((u) => u.status === "active").length;
+  const hid = new Set(ui?.hidden_global || []), see = NAV_GROUPS.flatMap(([, items]) => items).filter(([to]) => !ADMIN_ONLY.has(to) && !hid.has(to)).map(([to, label]) => (to === "/saturday-sl2x" ? "Saturday Pick" : label));
   return (
-    <div className="space-y-4">
-      <PageHead title="User Management" sub="Admin only — view registered accounts and control access" />
-      {data?.registration_mode && <Note>New sign-ups: <b>{data.registration_mode === "approval" ? "need your approval" : data.registration_mode === "open" ? "open (no approval)" : "closed"}</b>. Change this in Settings → New account registration.</Note>}
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
-        <Stat label="Registered" value={data?.total ?? "—"} testid="users-total" />
-        <Stat label="Active" value={users.filter((u) => u.status === "active").length} />
-        <Stat label="Waiting approval" value={data?.pending ?? users.filter((u) => u.status === "pending").length} testid="users-pending" />
-        <Stat label="Deactivated" value={users.filter((u) => u.status === "disabled").length} />
-        <Stat label="Verified email" value={users.filter((u) => u.email_verified).length} />
+    <div className="space-y-4" data-testid="users-page">
+      <PageHead title="User Management" sub="Who can come in, who waits for you, and what they see." />
+      <div className="grid items-start gap-4 lg:grid-cols-2">
+        <Answer testid="users-answer" dial={<Dial value={data.pending || inn} label={data.pending ? "waiting" : "can sign in"} share={data.pending ? 0.35 : inn / Math.max(1, data.total)} color={data.pending ? WATCH : GOOD} />} head={data.pending ? `${data.pending} ${data.pending === 1 ? "person waits" : "people wait"} for you` : "Nobody waits for you"} sub={data.pending ? "Approve or refuse in the list below." : `${data.total} accounts in all. You are the only administrator, and signing up never gives that right.`}>
+          <div className="text-[12.5px] text-slate-400"><b className="font-semibold text-slate-200">What a user sees</b><div className="mt-2 flex flex-wrap gap-1.5">{see.map((x) => <span key={x} className="rounded-sm border border-line bg-panel2 px-2 py-0.5 text-[12px] text-slate-300">{x}</span>)}</div>
+            <p className="mt-2.5 leading-snug">Never the strategy rules, the largest drop, your bots, your money or these System pages.</p></div>
+        </Answer>
+        <Door mode={data.registration_mode} reload={reload} />
       </div>
-      <Card title="Accounts" testid="users-table" right={<input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, username, email" data-testid="users-search" className="rounded border border-line bg-panel2 px-2.5 py-1.5 text-xs" />}>
-        <div className="overflow-x-auto scroll-thin"><table className="desk-table">
-          <thead><tr><th>Name</th><th>Username</th><th>Email</th><th>Role</th><th>Verified</th><th>Status</th><th>Joined</th><th>Last login</th><th></th></tr></thead>
-          <tbody>{users.map((u) => (
-            <tr key={u.id} data-testid={`user-row-${u.username || u.id}`}>
-              <td>{u.name}</td><td className="font-mono">{u.username}</td><td className="font-mono text-xs">{u.email}</td>
-              <td><Chip status={u.role === "admin" ? "REVIEW" : "PASS"} label={u.role.toUpperCase()} /></td>
-              <td><Chip status={u.email_verified ? "PASS" : "WAIT"} label={u.email_verified ? "VERIFIED" : "PENDING"} /></td>
-              <td><Chip status={u.status === "active" ? "PASS" : u.status === "pending" ? "WAIT" : "BLOCKED"} label={u.status.toUpperCase()} testid={`user-status-${u.username || u.id}`} /></td>
-              <td className="font-mono text-[11px]">{ist(u.created_at)}</td><td className="font-mono text-[11px]">{ist(u.last_login)}</td>
-              <td>{u.role !== "admin" && <Btn tone={u.status === "active" ? "red" : "teal"} data-testid={`user-toggle-${u.username || u.id}`} onClick={() => toggle(u)}>{u.status === "active" ? "Deactivate" : u.status === "pending" ? "Approve" : "Reactivate"}</Btn>}</td>
-            </tr>
-          ))}</tbody>
-        </table></div>
-      </Card>
-      <Note>{data?.note || "Passwords are stored as one-way bcrypt hashes and can never be viewed."}</Note>
+      <Card title="Accounts" testid="users-table" right={<Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a name or email" data-testid="users-search" className="!w-44" />}>
+        {users.length ? <ul className="divide-y divide-line/60">{users.map((u) => <Person key={u.id} u={u} act={act} />)}</ul> : <Empty>No account has "{q}" in it.</Empty>}</Card>
+      <p className="text-[12px] text-slate-500">Passwords are stored scrambled. Nobody can read them, not even you.</p>
     </div>
   );
 }

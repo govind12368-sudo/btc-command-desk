@@ -35,7 +35,7 @@ def load_server():
 
 
 ADMIN_ONLY = [
-    ("GET", "/api/settings"), ("GET", "/api/audit"), ("GET", "/api/system-audit"), ("GET", "/api/recovery"), ("GET", "/api/upgrades"), ("GET", "/api/upgrades/abc/prepared"),
+    ("GET", "/api/settings"), ("GET", "/api/audit"), ("GET", "/api/system-audit"), ("GET", "/api/alerts/sources"), ("PUT", "/api/alerts/sources"), ("GET", "/api/auth/sessions"), ("POST", "/api/auth/sessions/end-others"), ("POST", "/api/admin/users/abc/signout"), ("GET", "/api/recovery"), ("GET", "/api/upgrades"), ("GET", "/api/upgrades/abc/prepared"),
     ("GET", "/api/alerts"), ("GET", "/api/summary"), ("GET", "/api/delta-sync"), ("GET", "/api/fills"),
     ("GET", "/api/export/fills"), ("GET", "/api/export/signals"), ("GET", "/api/export/validation"),
     ("GET", "/api/reference/sheets"), ("GET", "/api/reference/sheet?name=x"), ("PUT", "/api/auth/profile"),

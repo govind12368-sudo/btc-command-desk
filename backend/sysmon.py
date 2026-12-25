@@ -16,6 +16,7 @@ from core import db, iso, now_utc
 log = logging.getLogger("sysmon")
 EVERY_SEC = 300
 KEEP_DAYS = 8
+STARTED = iso(now_utc())                                         # when this process started: the last update or restart of the site
 MB = 1024 * 1024
 
 
@@ -46,6 +47,12 @@ def cpu_times():
     v = [int(x) for x in line[0].split()[1:]]
     v += [0] * (8 - len(v))
     return v[3] + v[4], v[7], sum(v[:8])
+
+
+def swap_moves():
+    """Bytes moved to and from the swap file since the server started. A full swap that does not move costs nothing; one that moves all the time does."""
+    v = dict(l.split() for l in (_read("/proc/vmstat") or "").splitlines() if l.startswith(("pswpin ", "pswpout ")))
+    return (int(v["pswpin"]) + int(v["pswpout"])) * 4096 if len(v) == 2 else None
 
 
 def cg_cpu_usec():
@@ -132,11 +139,11 @@ async def collections(top=15):
 
 async def sample(window=1.0):
     """One measurement: CPU over `window` seconds (server, backend, MongoDB), memory, disk, load, event-loop delay."""
-    c1, g1, m1 = cpu_times(), cg_cpu_usec(), await mongo_stats()
+    c1, g1, m1, w1 = cpu_times(), cg_cpu_usec(), await mongo_stats(), swap_moves()
     t1 = time.perf_counter()
     await asyncio.sleep(window)
     t2 = time.perf_counter()
-    c2, g2, m2 = cpu_times(), cg_cpu_usec(), await mongo_stats()
+    c2, g2, m2, w2 = cpu_times(), cg_cpu_usec(), await mongo_stats(), swap_moves()
     dt, ncpu = t2 - t1, os.cpu_count() or 1
     host_cpu = steal = None
     if c1 and c2 and c2[2] > c1[2]:
@@ -154,6 +161,7 @@ async def sample(window=1.0):
         "at": iso(now_utc()), "cpus": ncpu, "host_cpu": host_cpu, "steal": steal, "load": [round(x, 2) for x in os.getloadavg()],
         "mem_total": total, "mem_available": avail, "mem_used": (total - avail) if total and avail else None,
         "swap_total": mi.get("SwapTotal"), "swap_used": (mi.get("SwapTotal", 0) - mi.get("SwapFree", 0)) if "SwapTotal" in mi else None,
+        "swap_io": round(max(0, w2 - w1) / dt) if w1 is not None and w2 is not None else None,
         "disk_total": du.used + du.free, "disk_used": du.used, "disk_free": du.free,      # like df: reserved blocks left out
         "uptime_sec": int(float((_read("/proc/uptime") or "0").split()[0])),
         "backend": {"cpu": be_cpu, "rss": me.get("rss"), "cgroup_mem": cg["current"], "anon": cg["anon"], "page_cache": cg["file"], "limit": cg["limit"],
@@ -166,7 +174,7 @@ async def sample(window=1.0):
 
 def _slim(s):
     return {"at": s["at"], "host_cpu": s["host_cpu"], "steal": s["steal"], "load1": s["load"][0], "mem_used": s["mem_used"], "mem_total": s["mem_total"],
-            "swap_used": s["swap_used"], "disk_used": s["disk_used"], "disk_total": s["disk_total"], "be_cpu": s["backend"]["cpu"],
+            "swap_used": s["swap_used"], "swap_io": s["swap_io"], "disk_used": s["disk_used"], "disk_total": s["disk_total"], "be_cpu": s["backend"]["cpu"],
             "be_mem": s["backend"]["rss"] or s["backend"]["anon"], "mg_cpu": s["mongo"]["cpu"], "mg_mem": s["mongo"]["resident"],
             "mg_disk": (s["mongo"]["storage_size"] or 0) + (s["mongo"]["index_size"] or 0), "lag": s["backend"]["loop_delay_ms"]}
 
@@ -197,10 +205,15 @@ async def report():
     since = now_utc() - timedelta(days=7)
     hist = [{k: v for k, v in r.items() if k not in ("_id", "at_dt")} async for r in db.server_stats.find({"at_dt": {"$gte": since}}).sort("at_dt", 1)]
     day = [r for r in hist if r["at"] >= iso(now_utc() - timedelta(days=1))]
-    keys = ("host_cpu", "steal", "load1", "mem_used", "swap_used", "be_cpu", "be_mem", "mg_cpu", "mg_mem", "lag")
+    keys = ("host_cpu", "steal", "load1", "mem_used", "swap_used", "swap_io", "be_cpu", "be_mem", "mg_cpu", "mg_mem", "lag")
     return {"now": now, "os": os_name(), "collections": await collections(), "history": hist,
             "summary": {"24h": {k: _peak(day, k) for k in keys}, "7d": {k: _peak(hist, k) for k in keys}},
-            "disk_growth_per_day": _growth(hist)}
+            "disk_growth_per_day": _growth(hist), "started_at": STARTED, "backup": await _backup()}
+
+
+async def _backup():
+    import sysaudit
+    return await sysaudit.backup_check()
 
 
 def _growth(hist):

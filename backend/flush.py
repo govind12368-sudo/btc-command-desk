@@ -225,7 +225,9 @@ async def compute():
                          "trends": "15m, 1h, 4h all Down", "market": "BTC down more than 5% over 30 days", "notional": NOTIONAL, "fees": FEES, "entry": "post-only limit at the signal entry (maker)"}}
     STATE.update(computed_at=data["computed_at"], error=None, data=data)
     try:
-        await notify(out, now)
+        import myalerts
+        if await myalerts.on("flush"):                # the owner's switch in Settings, Alerts
+            await notify(out, now)
     except Exception as e:
         log.warning(f"flush alerts failed: {e}")
     return STATE

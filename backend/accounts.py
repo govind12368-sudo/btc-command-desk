@@ -239,6 +239,11 @@ async def register(body: RegisterIn, request: Request, response: Response):
         sent = False
     await SEC.log_event("register", request, email, detail=f"mode={mode}")
     if mode == "approval":
+        try:                                       # tell the owner that someone waits; a message that fails never stops the sign-up
+            import myalerts
+            await myalerts.new_account(name, username)
+        except Exception as e:
+            log.warning(f"new account alert failed: {e}")
         return {"ok": True, "pending": True, "verification_email_sent": sent,
                 "message": "Account created. An administrator must approve it before you can sign in."}
     await start_session(response, doc, True, request)
@@ -389,6 +394,56 @@ async def logout(request: Request, response: Response):
     return {"ok": True}
 
 
+# ---------------- where an account is signed in (owner's Account Settings and User Management, 25 Dec 2026) ----------------
+def device_name(ua):
+    """'Chrome on Windows' from a browser's own description. Pure."""
+    s = ua or ""
+    os_ = next((n for k, n in (("iPhone", "iPhone"), ("iPad", "iPad"), ("Android", "Android"), ("Windows", "Windows"), ("Mac OS X", "Mac"), ("CrOS", "Chromebook"), ("Linux", "Linux")) if k in s), None)
+    br = next((n for k, n in (("Claude", "Claude app"), ("Electron", "desktop app"), ("Edg", "Edge"), ("OPR/", "Opera"), ("SamsungBrowser", "Samsung Internet"), ("Firefox", "Firefox"), ("FxiOS", "Firefox"), ("CriOS", "Chrome"), ("Chrome", "Chrome"),
+                              ("Safari", "Safari")) if k in s), None)
+    return f"{br} on {os_}" if br and os_ else br or os_ or "Unknown device"
+
+
+def group_sessions(rows, current=None):
+    """Open sessions, one line per device and network address: a device that signed in ten times is one device. Newest first. Pure."""
+    out = {}
+    for s in rows:
+        k = (device_name(s.get("user_agent")), s.get("ip"))
+        g = out.setdefault(k, {"device": k[0], "ip": k[1], "last": s["created_at"], "sessions": 0, "current": False})
+        g["last"], g["sessions"], g["current"] = max(g["last"], s["created_at"]), g["sessions"] + 1, g["current"] or (current is not None and s["_id"] == current)
+    return sorted(sorted(out.values(), key=lambda g: g["last"], reverse=True), key=lambda g: not g["current"])
+
+
+async def open_sessions(uid):
+    return [s async for s in db.sessions.find({"user_id": str(uid), "revoked": False, "expires_at": {"$gt": now_utc()}}).sort("created_at", -1).limit(500)]
+
+
+def session_id(request):
+    try:
+        return jwt.decode(request.cookies.get("refresh_token") or "", os.environ["JWT_SECRET"], algorithms=[JWT_ALG], options={"verify_exp": False}).get("jti")
+    except jwt.InvalidTokenError:
+        return None
+
+
+@router.get("/auth/sessions")
+async def my_sessions(request: Request, me=Depends(admin_user)):
+    u = await db.users.find_one({"_id": ObjectId(me["id"])}) or {}
+    return {"devices": group_sessions(await open_sessions(me["id"]), session_id(request)), "password_changed_at": u.get("password_changed_at"), "totp_enabled": bool(u.get("totp_enabled")),
+            "recovery_codes_left": len(u.get("recovery_hashes") or []), "email_verified": bool(u.get("email_verified"))}
+
+
+@router.post("/auth/sessions/end-others")
+async def end_others(request: Request, response: Response, me=Depends(admin_user)):
+    """Sign out every other device now: all sessions end, the tokens of the old ones stop working at once, and this device gets a new session."""
+    await rate_limit(f"end-others:{me['id']}", 10, 15)
+    await db.users.update_one({"_id": ObjectId(me["id"])}, {"$inc": {"pv": 1}})
+    u = await db.users.find_one({"_id": ObjectId(me["id"])})
+    await revoke_all_sessions(u["_id"], "ended_by_owner")
+    await start_session(response, u, request.cookies.get("remember") != "0", request)
+    await SEC.log_event("sessions_ended", request, u["email"], detail="all other devices")
+    return {"ok": True, "message": "All other devices were signed out.", "token": make_token(str(u["_id"]), u["email"], "access", ACCESS_MIN, u.get("pv", 0))}
+
+
 @router.get("/auth/me")
 async def me(u=Depends(current_user)):
     return u
@@ -412,6 +467,10 @@ async def list_users(q: Optional[str] = None, a=Depends(admin_user)):
         rx = re.escape(q.strip().lower())[:60]
         f = {"$or": [{"email": {"$regex": rx}}, {"username": {"$regex": rx}}, {"name": {"$regex": rx, "$options": "i"}}]}
     rows = [public_user(x) async for x in db.users.find(f, {"password_hash": 0}).sort("created_at", -1).limit(500)]
+    ins = {r["_id"]: r["n"] async for r in db.security_events.aggregate([{"$match": {"kind": "login_ok", "at": {"$gte": iso(now_utc() - timedelta(days=30))}}}, {"$group": {"_id": "$user", "n": {"$sum": 1}}}])}
+    for r in rows:                                 # when the person was last here (a session is renewed about every 30 minutes of use) and where they are signed in
+        last = await db.sessions.find_one({"user_id": r["id"]}, {"created_at": 1}, sort=[("created_at", -1)])
+        r.update(last_seen=max([x for x in (r["last_login"], (last or {}).get("created_at")) if x], default=None), signins_30=ins.get(r["email"], 0), devices=group_sessions(await open_sessions(r["id"])))
     return {"users": rows, "total": await db.users.count_documents({}), "pending": await db.users.count_documents({"status": "pending"}),
             "registration_mode": await registration_mode(),
             "note": "Passwords are stored as one-way bcrypt hashes and can never be viewed. Admin rights are never granted by registration."}
@@ -445,6 +504,23 @@ async def set_status(uid: str, body: StatusIn, a=Depends(admin_user)):
     kind = "user_approved" if t.get("status") == "pending" and body.status == "active" else f"user_{body.status}"
     await SEC.log_event(kind, None, a["email"], detail=f"target={t['email']}")
     return public_user(await db.users.find_one({"_id": _id}))
+
+
+@router.post("/admin/users/{uid}/signout")
+async def sign_out_user(uid: str, a=Depends(admin_user)):
+    """End every session of a user. The account stays active: the person can sign in again with the password."""
+    try:
+        t = await db.users.find_one({"_id": ObjectId(uid)})
+    except Exception:
+        t = None
+    if not t:
+        raise HTTPException(404, "User not found")
+    if t.get("role") == "admin":
+        raise HTTPException(400, "Use Account Settings to sign out your own devices.")
+    await db.users.update_one({"_id": t["_id"]}, {"$inc": {"pv": 1}})
+    await revoke_all_sessions(t["_id"], "ended_by_admin")
+    await SEC.log_event("user_signed_out", None, a["email"], detail=f"target={t['email']}")
+    return {"ok": True}
 
 
 # ---------------- admin two-factor authentication (TOTP) ----------------
