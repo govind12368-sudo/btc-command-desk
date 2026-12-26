@@ -56,6 +56,7 @@ import nightrange
 import solo
 import optbot
 import solocalc
+import closing
 import lotcalc
 import research
 import results
@@ -1183,6 +1184,29 @@ async def solo_settings(body: dict, request: Request, u=Depends(admin_user)):
     return await solo.dashboard()
 
 
+@api.get("/closing")
+async def closing_get(u=Depends(admin_user)):
+    """Closing Bell: today's signal for the owner's own Delta automation, and the practice record (admin only, no keys, no orders). Owner, 26 Dec 2026."""
+    return await closing.dashboard()
+
+
+@api.get("/closing/backtest")
+async def closing_backtest(u=Depends(admin_user)):
+    """The Closing Bell backtest at the size saved on its page: as signalled at 17:01, and the exact Excel rule."""
+    c = await closing.settings()
+    return await asyncio.to_thread(closing.backtest, c["capital"], c["leverage"])
+
+
+@api.post("/closing/settings")
+async def closing_settings(body: dict, request: Request, u=Depends(admin_user)):
+    try:
+        await closing.save_settings(body, u["email"])
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    await SEC.log_event("closing_settings", request, u["email"], detail=", ".join(sorted(body))[:200])
+    return await closing.dashboard()
+
+
 @api.post("/solo/calc")
 async def solo_calc(body: dict, u=Depends(admin_user)):
     """Lot Calculator, One Trade Plan tab: lots, credit and the largest loss of one of its four trades. Pure maths; nothing here places an order."""
@@ -1345,7 +1369,7 @@ async def research_get(u=Depends(viewer.page("/research"))):
     """Research & Edge: data loaded, how many strategy versions were tested, what was kept and its results (no strategy rules)."""
     hidden = None
     if not viewer.is_admin(u):         # users only see results of pages open to them (and a total of those only)
-        hidden = set(await viewer.hidden_for_users()) | {"/straddle-bot", "/real-account", "/solo-plan", "/option-bot"}      # admin-only pages
+        hidden = set(await viewer.hidden_for_users()) | {"/straddle-bot", "/real-account", "/solo-plan", "/option-bot", "/closing-bell"}      # admin-only pages
     return await research.overview(hidden, admin=viewer.is_admin(u))
 
 
@@ -2130,7 +2154,7 @@ async def startup():
     except Exception:
         logging.getLogger("alerts").exception("could not load alert channel settings")
     for coro in (workbook_archive.ensure_loaded(), recovery.scheduler_loop(), engine.compute_loop(), engine.slow_loop(), recovery.recovery_loop(), delta_loop(),
-                 daily_summary.scheduler_loop(), maintenance_loop(), plan_a.loop(), regime.loop(), flush.loop(), runs.loop(), elite.loop(), sysmon.loop(), optpicks.loop(), satpaper.loop(), mtplan.loop(), nightrange.loop(), solo.loop(), optbot.loop(), stream.pulse_loop(), broker_keys.loop(), fundmgr.loop(), myalerts.loop(), straddle.watchdog(), autotrade.loop(), daytype.loop(), scanner.loop(lambda: engine.STATE)):
+                 daily_summary.scheduler_loop(), maintenance_loop(), plan_a.loop(), regime.loop(), flush.loop(), runs.loop(), elite.loop(), sysmon.loop(), optpicks.loop(), satpaper.loop(), mtplan.loop(), nightrange.loop(), solo.loop(), closing.loop(), optbot.loop(), stream.pulse_loop(), broker_keys.loop(), fundmgr.loop(), myalerts.loop(), straddle.watchdog(), autotrade.loop(), daytype.loop(), scanner.loop(lambda: engine.STATE)):
         # regime.loop() stays: it writes the per-signal features (regime_feat) that Flush Short v3 needs for every new scalp signal.
         # observer.loop() no longer runs (owner, 14 Dec 2026): its page is retired; the route computes on demand.
         # intel.start() no longer runs (owner, 14 Dec 2026, server load): Market Intelligence is retired; ~19 workers and 2 websockets off.

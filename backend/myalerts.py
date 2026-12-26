@@ -21,6 +21,7 @@ SOURCES = (                                        # key, name, what is sent, on
     ("solo", "One Trade Plan", "a trade opens or closes", True),
     ("optpicks", "Option Picks", "a trade opens or settles", True),
     ("fly", "Saturday Fly", "a trade opens or closes", True),
+    ("closing", "Closing Bell", "the signal at 5:01 PM, and the result", True),
     ("flush", "Flush Short", "a trade opens or closes", True),
     ("site", "Something stops working", "a price source or a bot has not worked for 10 minutes, the disk is nearly full, or no backup was made", True),
     ("accounts", "New account", "someone signs up and waits for your approval", True),
@@ -29,7 +30,7 @@ SOURCES = (                                        # key, name, what is sent, on
 )
 KEYS = tuple(s[0] for s in SOURCES)
 MINE = ("solo", "optpicks", "fly")
-PAGE = {"solo": "/solo-plan", "optpicks": "/option-picks", "fly": "/saturday-sl2x?tab=paper", "site": "/data-health", "accounts": "/users"}
+PAGE = {"solo": "/solo-plan", "optpicks": "/option-picks", "fly": "/saturday-sl2x?tab=paper", "closing": "/closing-bell", "site": "/data-health", "accounts": "/users"}
 NAME = {k: n for k, n, _, _ in SOURCES}
 OPEN_WINDOW, CLOSE_WINDOW = 1800, 3600             # seconds after the event in which it may still be sent
 BAD_FOR, AGAIN = 600, 6 * 3600                     # a problem must last this long; the same one is sent again after six hours at the earliest

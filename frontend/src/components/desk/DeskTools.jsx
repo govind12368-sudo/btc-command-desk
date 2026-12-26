@@ -132,7 +132,7 @@ export function useCommandKey() {
 const WORDS = {
   "/": "home start overview today", "/strategy-board": "timetable next trade clock schedule", "/market": "price order book trades",
   "/news": "events calendar headlines", "/research": "tested ideas edge", "/option-picks": "options paper", "/saturday-sl2x": "saturday friday weekly options paper",
-  "/solo-plan": "plan options paper", "/strategy-results": "backtest win ratio drawdown table", "/lot-calculator": "lots size contracts margin calculator",
+  "/solo-plan": "plan options paper", "/closing-bell": "signal options automation delta today", "/strategy-results": "backtest win ratio drawdown table", "/lot-calculator": "lots size contracts margin calculator",
   "/fund-manager": "fund capital allocation paper", "/auto-trade": "bot automation orders testnet", "/journal": "trades history log", "/data-health": "feeds status loops health",
   "/server": "cpu memory disk load", "/settings": "alerts email telegram sound", "/audit": "security two-factor 2fa checks", "/account": "password profile", "/users": "accounts people",
   "/real-account": "real fills tested", "/straddle-bot": "bot paper", "/option-bot": "bot automation orders testnet practice plan saturday fly", "/elite-4-edge": "futures paper", "/flush-short": "futures short paper",

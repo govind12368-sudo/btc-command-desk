@@ -11,7 +11,7 @@ from bson import ObjectId
 from core import db, iso, now_utc
 
 PAGES = ["/", "/strategy-board", "/market", "/scalping", "/swing", "/pillars", "/intel", "/news", "/plan-a", "/flush-short", "/candle-runs",
-         "/elite-4-edge", "/option-picks", "/saturday-sl2x", "/market-plan", "/night-range", "/solo-plan", "/option-bot", "/combined", "/combined-10k", "/strategy-results", "/lot-calculator", "/research", "/real-account", "/straddle-bot", "/observer", "/fund-manager", "/auto-trade", "/journal", "/regime", "/validation", "/data-health", "/server", "/settings", "/audit",
+         "/elite-4-edge", "/option-picks", "/saturday-sl2x", "/market-plan", "/night-range", "/solo-plan", "/closing-bell", "/option-bot", "/combined", "/combined-10k", "/strategy-results", "/lot-calculator", "/research", "/real-account", "/straddle-bot", "/observer", "/fund-manager", "/auto-trade", "/journal", "/regime", "/validation", "/data-health", "/server", "/settings", "/audit",
          "/upgrades", "/account", "/users"]
 LOCKED = {"/"}
 # Off the menu for everyone (owner, 28 Nov 2026): pages on the scalp signals and the Plan A / Day-type switch. Users cannot open
