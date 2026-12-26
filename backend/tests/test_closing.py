@@ -140,3 +140,48 @@ def test_it_cannot_place_an_order():
     assert not re.search(r"import (delta_broker|broker_keys|autotrade|straddle|optbot|real_account)", src) and "api_key" not in src and ".post(" not in src
     import optpicks as op
     assert op.PUT_MIN == 18.0 and op.STRATS["SSTR"]["entry"] == (17, 6)          # Option Picks is untouched
+
+
+# ---------------------------------------------------------------- Lot Calculator tab
+BOX = {"capital": 8000, "leverage": 25, "price": 48800, "strike": 48800, "put": 50, "call": 55, "put_mark": 52, "call_mark": 57, "put_wing": 1, "call_wing": 1, "put_wing_strike": 48000, "call_wing_strike": 49600}
+
+
+def test_the_calculator_agrees_with_the_signal():
+    for put, call, share, price in ((50, 55, 0.95, 48800.0), (70, 74, 0.95, 48812.0), (12, 30, 0.9, 48790.0), (7, 60, 0.95, 48800.0), (60, 60, 0.8, 48800.0)):
+        c = chain(put, call, share); s = cb.look(c, price, {"capital": 8000.0, "leverage": 25.0})
+        r = cb.calc({**BOX, "price": price, "put": put, "call": call, "put_mark": s["put"]["mark"], "call_mark": s["call"]["mark"]}, D)
+        assert (r["decision"]["action"], r["decision"]["step"], r["signal_lots"]) == (s["action"], s["step"], s["lots"]) and (r["ok"] == (s["action"] == "TRADE"))
+        if r["ok"]:
+            assert r["delta_leverage"] == s["delta_leverage"]
+
+
+def test_the_calculator_agrees_with_the_practice_result():
+    r = cb.calc({**BOX, "lots": 1900}, D)
+    sold = {"put": {"k": 48800, "bid": 50}, "call": {"k": 48800, "bid": 55}}; wings = {"put": {"k": 48000, "ask": 1}, "call": {"k": 49600, "ask": 1}}
+    at = {p["btc"]: p["pnl"] for p in r["curve"]}
+    for s in (48000, 48800, 49600):
+        assert abs(at[s] - cb.result(sold, wings, 48800, s, D)["net"] * 1.9) < 0.02
+    assert round(r["best"]) == 187 and -1360 < r["worst"] < -1330 and -240 < r["stop_loss"] < -215 and r["worst"] == min(p["pnl"] for p in r["curve"])
+    lo, hi = r["breakeven"]; assert 48700 < lo < 48710 and 48890 < hi < 48900
+    assert abs(r["capital_used"] - (2 * 1.9 * 48800 / r["delta_leverage"] + 1.9 * 2 + r["fees_in"])) < 0.02 and r["own"] and r["signal_lots"] == 2049
+
+
+def test_the_calculator_says_what_is_wrong():
+    assert cb.calc({})["missing"][0] == "the capital" and not cb.calc({})["ok"]
+    assert cb.calc({**BOX, "put": None})["missing"] == ["the put bid"] and cb.calc({**BOX, "price": "x"})["missing"] == ["the BTC price"]
+    assert cb.calc({**BOX, "put_wing_strike": 49000})["warnings"][0]["level"] == "red"
+    skip = cb.calc({**BOX, "put": 5}, D); assert skip["decision"]["action"] == "SKIP" and not skip["ok"] and cb.calc({**BOX, "put": 5, "lots": 200}, D)["ok"]
+    assert [(x["lots"], x["delta_leverage"], x["from"]) for x in cb.calc(BOX, D)["sizes"]] == [(1024, 25, 0.0), (2049, 30, 63.4), (3073, 50, 122.0)]
+    far = cb.calc({**BOX, "put": 365, "call": 445, "put_mark": 367, "call_mark": 447, "put_wing": 160, "call_wing": 156}, D); assert far["stop_loss"] >= far["worst"]
+    tight = cb.calc({**BOX, "lots": 2049, "delta_leverage": 25}, D); assert "does not fit" in tight["warnings"][0]["text"]
+    assert not cb.calc({**BOX, "lots": 0}, D)["ok"]
+
+
+def test_the_calculator_shows_tomorrow_after_the_settlement(bot):
+    async def go():
+        cb._CALC.clear()
+        a = await cb.calc_live(ts(12, 0)); assert a["ok"] and a["expiry"] == "2026-12-28" and a["early"] and (a["put"], a["strike"], a["otm_put"]) == (50, 48800, 4)
+        cb._CALC.clear(); assert not (await cb.calc_live(ts(16, 50)))["early"]
+        cb._CALC.clear(); assert (await cb.calc_live(ts(17, 30)))["expiry"] == "2026-12-29"
+        cb._CALC.clear(); bot["chain"] = None; assert not (await cb.calc_live(ts(12, 0)))["ok"]; cb._CALC.clear()
+    run(go())

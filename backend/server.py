@@ -1197,6 +1197,23 @@ async def closing_backtest(u=Depends(admin_user)):
     return await asyncio.to_thread(closing.backtest, c["capital"], c["leverage"])
 
 
+@api.get("/closing/calc/live")
+async def closing_calc_live(u=Depends(admin_user)):
+    """Lot Calculator, Closing Bell tab: BTC and the four options from Delta's public API (no keys, read-only)."""
+    try:
+        return await closing.calc_live()
+    except Exception as e:
+        logging.getLogger("closing").warning("calculator live fetch: %s", e)
+        c = await closing.settings()
+        return {"ok": False, "settings": {k: c[k] for k in ("capital", "leverage")}, "note": "Delta did not answer just now. Type the prices in, or try again."}
+
+
+@api.post("/closing/calc")
+async def closing_calc(body: dict, u=Depends(admin_user)):
+    """Lot Calculator, Closing Bell tab: trade or skip, lots, margin and results. Pure maths; nothing here places an order."""
+    return closing.calc(body or {})
+
+
 @api.post("/closing/settings")
 async def closing_settings(body: dict, request: Request, u=Depends(admin_user)):
     try:

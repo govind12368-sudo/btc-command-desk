@@ -9,6 +9,7 @@ import { PremiumSign } from "@/components/desk/PremiumSign";
 import { Link, useSearchParams } from "react-router-dom";
 import { isRetired } from "@/lib/retired";
 import { ONE } from "@/lib/names";
+import ClosingCalc from "@/components/desk/ClosingCalc";
 
 // Lot Calculator (admin only), rebuilt 4 Dec 2026 from the owner's workbook sheet "Lot calculator".
 // The owner changes capital, capital to keep free, leverage and the premium of each leg; BTC price, strikes and premiums are filled
@@ -742,11 +743,11 @@ export default function LotCalculator() {
   const { data: meta } = useFetch("/lot-calculator");
   const saved = useRef(load()).current;
   const [params] = useSearchParams();
-  const asked = ["picks", "saturday", ...(PLAN_ON ? ["mtplan"] : []), "solo"].includes(params.get("s")) ? params.get("s") : null, askedSlot = ["up", "range", "down"].includes(params.get("slot")) ? params.get("slot") : null;   // a link from the Strategy Board
+  const asked = ["picks", "saturday", ...(PLAN_ON ? ["mtplan"] : []), "solo", "closing"].includes(params.get("s")) ? params.get("s") : null, askedSlot = ["up", "range", "down"].includes(params.get("slot")) ? params.get("slot") : null;   // a link from the Strategy Board
   const askedTrade = SOLO_TRADES.some(([k]) => k === params.get("trade")) ? params.get("trade") : null;
-  const [strategy, setStrategy] = useState(asked || (saved.strategy === "saturday" || (PLAN_ON && saved.strategy === "mtplan") || saved.strategy === "solo" ? saved.strategy : "picks"));
+  const [strategy, setStrategy] = useState(asked || (saved.strategy === "saturday" || (PLAN_ON && saved.strategy === "mtplan") || saved.strategy === "solo" || saved.strategy === "closing" ? saved.strategy : "picks"));
   const [open, setOpen] = useState(null);                 // the owner's open trade, while one is on (temporary)
-  const calcKey = strategy === "open" ? "saturday" : strategy;
+  const calcKey = strategy === "open" ? "saturday" : strategy === "closing" ? "picks" : strategy;      // Closing Bell keeps its own form (ClosingCalc)
   const [forms, setForms] = useState(() => ({ picks: { ...BLANK, table: TABLE, ...saved.picks }, saturday: { ...BLANK, size_mode: "auto", ...saved.saturday }, mtplan: { ...BLANK, leverage: "10", keep_free: "0", slot: "up", wing: true, wing_pct: "rule", ...saved.mtplan, ...(saved.mtplan?.wing_rule_v1 ? {} : { wing: true, wing_pct: "rule" }), wing_rule_v1: true, ...(asked === "mtplan" && askedSlot ? { slot: askedSlot } : {}) },
     solo: { ...BLANK, keep_free: "0", trade: "day_up", ...saved.solo, levs: { ...SOLO_LEV, ...saved.solo?.levs10 }, ...(askedTrade ? { trade: askedTrade } : {}) } }));
   const [live, setLive] = useState(true);
@@ -764,9 +765,9 @@ export default function LotCalculator() {
   // remember only the owner's own choices; prices always come fresh
   useEffect(() => {
     const own = (x) => ({ capital: x.capital, keep_free: x.keep_free, leverage: x.leverage });
-    save({ strategy: calcKey, picks: { ...own(forms.picks), table: forms.picks.table }, saturday: { ...own(forms.saturday), size_mode: forms.saturday.size_mode }, mtplan: { ...own(forms.mtplan), slot: forms.mtplan.slot, wing: forms.mtplan.wing, wing_pct: forms.mtplan.wing_pct, wing_rule_v1: true },
+    save({ strategy: strategy === "closing" ? "closing" : calcKey, picks: { ...own(forms.picks), table: forms.picks.table }, saturday: { ...own(forms.saturday), size_mode: forms.saturday.size_mode }, mtplan: { ...own(forms.mtplan), slot: forms.mtplan.slot, wing: forms.mtplan.wing, wing_pct: forms.mtplan.wing_pct, wing_rule_v1: true },
       solo: { capital: forms.solo.capital, keep_free: forms.solo.keep_free, trade: forms.solo.trade, levs10: forms.solo.levs } });
-  }, [calcKey, forms]);
+  }, [strategy, calcKey, forms]);
 
   // the open trade: asked once on arrival (it opens on that tab), then refreshed while that tab is in front
   const openFirst = useRef(true);
@@ -801,7 +802,7 @@ export default function LotCalculator() {
     if (id === liveSeq.current) setBusy(false);
   };
   useEffect(() => {
-    if (!live || strategy === "open" || strategy === "mtplan" || strategy === "solo") return undefined;
+    if (!live || strategy === "open" || strategy === "mtplan" || strategy === "solo" || strategy === "closing") return undefined;
     fetchLive(strategy);
     const t = setInterval(() => { if (document.visibilityState === "visible") fetchLive(strategy); }, POLL_MS);
     return () => { clearInterval(t); liveSeq.current += 1; };
@@ -815,7 +816,7 @@ export default function LotCalculator() {
   // the arithmetic is the server's (one tested implementation); typing is debounced
   const calcSeq = useRef(0);
   useEffect(() => {
-    if (strategy === "open" || strategy === "mtplan" || strategy === "solo") return undefined;
+    if (strategy === "open" || strategy === "mtplan" || strategy === "solo" || strategy === "closing") return undefined;
     const id = ++calcSeq.current;
     const body = { strategy, capital: num(f.capital), keep_free: keep, leverage: num(f.leverage), price: num(f.price), put: num(f.put), call: num(f.call), put_wing: num(f.put_wing), call_wing: num(f.call_wing), ...sizeBody,
       ...(nearLive ? { strike: q.strike, put_wing_strike: q.put_wing_strike, call_wing_strike: q.call_wing_strike } : {}), ...(live && q?.ok ? { put_bid: q.put_bid, call_bid: q.call_bid } : {}) };
@@ -834,11 +835,12 @@ export default function LotCalculator() {
   return (
     <div className="space-y-3" data-testid="lot-calculator">
       <PageHead title="Lot Calculator" sub="Lots, capital, SL and target for one trade, by Delta's margin rule. It only calculates: no order is placed."
-        right={<Seg testid="calc-strategy" value={strategy} onChange={setStrategy} options={[...(open?.active ? [["open", "My open trade"]] : []), ["picks", "Option Picks"], ["saturday", "Saturday Fly"], ...(PLAN_ON ? [["mtplan", "Market Plan"]] : []), ["solo", ONE]]} />} />
+        right={<Seg testid="calc-strategy" value={strategy} onChange={setStrategy} options={[...(open?.active ? [["open", "My open trade"]] : []), ["picks", "Option Picks"], ["saturday", "Saturday Fly"], ...(PLAN_ON ? [["mtplan", "Market Plan"]] : []), ["solo", ONE], ["closing", "Closing Bell"]]} />} />
       {strategy === "open" && open?.active && <OpenTrade t={open} onSaved={setOpen} />}
       {PLAN_ON && strategy === "mtplan" && <MtPlanCalc v={forms.mtplan} setV={(fn) => setForms((s) => ({ ...s, mtplan: fn(s.mtplan) }))} levs={levs} />}
       {strategy === "solo" && <SoloCalc v={forms.solo} setV={(fn) => setForms((s) => ({ ...s, solo: fn(s.solo) }))} asked={askedTrade} />}
-      <div className={`grid gap-3 xl:grid-cols-[330px_minmax(0,1fr)] ${strategy === "open" || strategy === "mtplan" || strategy === "solo" ? "hidden" : ""}`}>
+      {strategy === "closing" && <ClosingCalc Chart={Payoff} WhatIf={WhatIf} />}
+      <div className={`grid gap-3 xl:grid-cols-[330px_minmax(0,1fr)] ${strategy === "open" || strategy === "mtplan" || strategy === "solo" || strategy === "closing" ? "hidden" : ""}`}>
         {/* ---------------- left: the few numbers the owner changes */}
         <div className="space-y-3">
           <Card title="Your numbers" testid="calc-inputs">

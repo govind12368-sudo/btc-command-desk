@@ -126,6 +126,107 @@ def result(sold, wings, price, settle, day):
     return {"gross": round(gross, 4), "fees": round(fees, 4), "net": round(gross - fees, 4)}
 
 
+# ================================================================ Lot Calculator tab (pure; nothing here places an order)
+SL_PCT = 0.99                                         # the safety stop typed on Delta: both sold options together cost 1.99 times what they were sold for
+CALC_NEED = (("capital", "the capital"), ("leverage", "the leverage"), ("price", "the BTC price"), ("strike", "the strike"), ("put", "the put bid"), ("call", "the call bid"), ("put_mark", "the put mark price"),
+             ("call_mark", "the call mark price"), ("put_wing", "the price of the bought put"), ("call_wing", "the price of the bought call"), ("put_wing_strike", "the strike of the bought put"),
+             ("call_wing_strike", "the strike of the bought call"))
+
+
+def calc(inp, day=None):
+    """TRADE or SKIP, the lots, the margin and every result, from the numbers in the boxes. The decision and the lots come from decide() and lots_for(), the signal's own code."""
+    import optpicks as op
+
+    def num(k):
+        try:
+            x = float(inp.get(k))
+        except (TypeError, ValueError):
+            return None
+        return x if math.isfinite(x) and x >= 0 else None
+    v = {k: num(k) for k, _ in CALC_NEED}
+    missing = [t for k, t in CALC_NEED if v[k] is None or (k not in ("put", "call", "put_wing", "call_wing") and v[k] <= 0)]
+    out = {"ok": False, "missing": missing, "warnings": [], "capital": v["capital"], "price": v["price"], "strike": v["strike"]}
+    if missing:
+        return out
+    if not v["put_wing_strike"] < v["strike"] < v["call_wing_strike"]:
+        out["warnings"].append({"level": "red", "text": "The bought put must be below the sold strike and the bought call above it"})
+        return out
+    price, k, kp, kc, cap = v["price"], v["strike"], v["put_wing_strike"], v["call_wing_strike"], v["capital"]
+    d = decide(v["put"], v["call"], v["put_mark"], v["call_mark"], price)
+    signal_lots = lots_for(cap, v["leverage"], d["step"], price)
+    own = num("lots")
+    lots = min(MAX_LOTS, int(own)) if own is not None else signal_lots
+    lev = num("delta_leverage") or delta_leverage(cap, lots, price) or 25
+    out.update(decision=d, signal_lots=signal_lots, normal_lots=lots_for(cap, v["leverage"], 1.0, price), lots=lots,
+               sizes=[{"step": s, "lots": lots_for(cap, v["leverage"], s, price), "delta_leverage": delta_leverage(cap, lots_for(cap, v["leverage"], s, price), price), "from": round(a * price, 1)} for s, a in ((0.5, 0.0), (1.0, POOR), (1.5, RICH))], own=own is not None, delta_leverage=lev, limits={"poor": POOR, "rich": RICH})
+    if lots <= 0:
+        return out
+    day = day or datetime.now(IST).date()
+    q, prem, paid = lots / 1000, v["put"] + v["call"], v["put_wing"] + v["call_wing"]
+    fee = lambda px, at: op.fee(px, 1, at, {}, day)
+    fee_in = sum(fee(v[x], price) for x in ("put", "call", "put_wing", "call_wing"))
+
+    def pnl(s):
+        """Held to 17:30 with BTC settling at s, after all fees."""
+        pay = (max(k - s, 0.0), max(s - k, 0.0), max(kp - s, 0.0), max(s - kc, 0.0))
+        return (prem - paid - pay[0] - pay[1] + pay[2] + pay[3] - fee_in - sum(fee(x, s) for x in pay)) * q
+    hw = prem * (1 + SL_PCT) * 1.02                                               # bought back 2% above the stop, one option carrying nearly all of it
+    stop = (prem - hw - paid - fee_in - fee(hw, price)) * q
+    margin = 2 * q * price / lev
+    used = margin + (paid + fee_in) * q
+    span = max(0.02, 1.25 * max(k - kp, kc - k) / price)
+    xs = sorted({round(price * (1 - span + 2 * span * i / 120), 1) for i in range(121)} | {k, kp, kc})
+    what = lambda s, x: "The protection stops the loss" if s <= kp or s >= kc else "Profit" if x > 0 else "Loss"
+    curve = [{"btc": s, "pnl": round(pnl(s), 2), "pct": round(pnl(s) / cap, 5), "move": round(s / k - 1, 6), "what": what(s, pnl(s)), "sl": False} for s in xs]
+
+    def edge(side):
+        """Where the result is zero, found on the straight part between the strike and the protection."""
+        a, b = k, kp if side < 0 else kc
+        if pnl(a) <= 0 or pnl(b) >= 0:
+            return None
+        for _ in range(50):
+            m = (a + b) / 2
+            a, b = (m, b) if pnl(m) > 0 else (a, m)
+        return round(a, 1)
+    best, worst = pnl(k), min(p["pnl"] for p in curve)
+    stop = max(stop, worst)                                                       # the protection can already be reached before the stop
+    sc = [("best", f"BTC settles at {k:,.0f}", "The most you can win", best)]
+    sc += [(f"m{m}", f"BTC moves ${m}", "Up or down from the strike, the worse side", min(pnl(k - m), pnl(k + m))) for m in (100, 200, 300)]
+    sc += [("stop", "The 99% stop is hit", "Both sold options bought back at about twice the premium", stop), ("worst", "A big jump and the stop fails", "The protection stops the loss here", worst)]
+    out.update(ok=True, btc=round(q, 3), premium=round(prem * q, 2), protection=round(paid * q, 2), fees_in=round(fee_in * q, 2), margin=round(margin, 2), capital_used=round(used, 2), capital_left=round(cap - used, 2),
+               best=round(best, 2), worst=round(worst, 2), stop_loss=round(stop, 2), breakeven=[x for x in (edge(-1), edge(1)) if x is not None], curve=curve,
+               now={"btc": price, "pnl": round(pnl(price), 2), "pct": round(pnl(price) / cap, 5), "move": round(price / k - 1, 6), "what": what(price, pnl(price)), "sl": False},
+               scenarios=[{"key": a, "label": b, "note": c, "pnl": round(x, 2), "pct": round(x / cap, 5)} for a, b, c, x in sc])
+    if used > cap:
+        out["warnings"].append({"level": "red", "text": f"The margin does not fit: about ${used:,.0f} is needed and the capital is ${cap:,.0f}. Use at least {delta_leverage(cap, lots, price)}x on Delta, or fewer lots."})
+    if lev >= 40:
+        out["warnings"].append({"level": "amber", "text": f"{lev:g}x on Delta brings the liquidation price closer. Keep the 99% stop."})
+    if -worst > 0.25 * cap:
+        out["warnings"].append({"level": "amber", "text": f"If BTC jumps and the stop fails, this size loses {-worst / cap:.0%} of the capital."})
+    return out
+
+
+_CALC = {}
+
+
+async def calc_live(now_ts=None):
+    """BTC, the four options and their prices from Delta's public API for the boxes of the calculator. After 17:30 it shows tomorrow's options."""
+    now_ts = now_ts or time.time()
+    if _CALC and now_ts - _CALC["at"] < 4:
+        return _CALC["v"]
+    cfg, d = await settings(), datetime.fromtimestamp(now_ts, IST).date()
+    if now_ts >= times(d)["settle"]:
+        d += timedelta(days=1)
+    v, T = await _look(d, cfg), times(d)
+    base = {"settings": {"capital": cfg["capital"], "leverage": cfg["leverage"]}, "expiry": d.isoformat(), "signal_ts": T["signal"], "now": now_ts, "fetched_ist": _hm(now_ts)}
+    if not v or any(v[x][y] is None for x, y in (("put", "bid"), ("call", "bid"), ("put", "mark"), ("call", "mark"), ("put_wing", "ask"), ("call_wing", "ask"))):
+        return {**base, "ok": False, "price": v and v["price"], "note": "Delta shows no full set of prices for these options just now. Type the prices in, or try again."}
+    out = {**base, "ok": True, "price": v["price"], "strike": v["put"]["k"], "put": v["put"]["bid"], "call": v["call"]["bid"], "put_mark": v["put"]["mark"], "call_mark": v["call"]["mark"], "put_wing": v["put_wing"]["ask"],
+           "call_wing": v["call_wing"]["ask"], "put_wing_strike": v["put_wing"]["k"], "call_wing_strike": v["call_wing"]["k"], "otm_put": v["otm_put"], "otm_call": v["otm_call"], "early": now_ts < T["signal"] - 900}
+    _CALC.update(at=now_ts, v=out)
+    return out
+
+
 # ================================================================ backtest
 _BT = {}
 
