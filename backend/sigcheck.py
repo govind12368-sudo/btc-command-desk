@@ -8,7 +8,9 @@ and, as information, the premium as a part of BTC's price.
 
 It is taken 2 minutes before the entry and again at the entry; both are kept (collection signal_checks) and shown beside the prices now.
 IT CHANGES NO RULE AND STOPS NO TRADE: every strategy goes on following its own rule. The limits come from the study of the 17:03 sale (research2/deep4), where the first two
-are Closing Bell's own rule. For Option Picks at 17:06 the same study found that a day that fails is weaker, not losing (MEANS). For the others the limits are not tested.
+are Closing Bell's own rule. For Option Picks at 17:06 with its 2x stop, at real traded prices (754 trades),
+days that passed made $5,219 and days with a fail lost $1,506 (2024-25 -$1,703, 2026 +$197). The first text of 29 Dec said "weaker, not losing": that came from Delta's mark prices, which real
+buyers do not pay. For the other strategies the limits are not tested.
 Never tell the owner to skip because of this check, except where it is the strategy's own rule (Closing Bell).
 
 Every strategy on the Strategy Board is included by itself (board.LINK); a strategy that is not on the board is added in OTHERS. tests/test_sigcheck.py fails when an option strategy
@@ -31,7 +33,7 @@ KEY = {"Option Picks": "picks", "One Trade Plan": "solo", "Saturday Fly": "fly",
 OTHERS = ("Closing Bell",)                            # option strategies that are not on the Strategy Board
 MEANS = {
     "closing": "The first two checks are this strategy's own rule: if one fails, it skips the day. The third is extra information.",
-    "picks": "Option Picks follows its own rule, not this check. In the backtest (Apr 2024 to Dec 2026, $4,000 at 25x) days that passed everything won 75% and made $27 a trade; days with a fail won 68% and made $15. So a fail means a weaker day, not a losing one. That test sold near Delta's price, so days when buyers pay little were a bit worse in reality.",
+    "picks": "Option Picks follows its own rule, not this check. At the prices buyers really paid (Apr 2024 to Dec 2026, $4,000 at 25x), days that passed everything won 64% and made $15 a trade. Days with a fail won 49% and lost $4 a trade, so in total they made no profit. Take a fail here as a warning.",
 }
 MEANS_ELSE = "This strategy follows its own rule, not this check. These limits were tested for the 5:03 PM sale only, so read them here as information about the price you get."
 HEARTBEAT = {"computed_at": None, "error": None}

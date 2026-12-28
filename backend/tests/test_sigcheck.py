@@ -150,7 +150,7 @@ def test_a_whole_signal(monkeypatch):
 
 
 def test_the_sentence_never_says_skip_for_other_strategies():
-    assert "weaker day, not a losing one" in sc.MEANS["picks"] and "SKIP" not in sc.MEANS_ELSE
+    assert "really paid" in sc.MEANS["picks"] and "warning" in sc.MEANS["picks"] and "SKIP" not in sc.MEANS["picks"] + sc.MEANS_ELSE
     c = sc.check(legs(50, 50, 200), 48000)
     assert not c["ok"] and sc.own("picks", c)["action"] == "TRADE" and sc.own("solo", c)["action"] == "TRADE"
     low = sc.check([{"type": "P", "k": 1.0, "bid": 17.0, "mark": 17.9}, {"type": "C", "k": 1.0, "bid": 17.0, "mark": 17.9}], 48000)
