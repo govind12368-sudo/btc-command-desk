@@ -353,14 +353,20 @@ def close(doc, settle, d):
     return out
 
 
+def _balance(sig):
+    """The third easy question of the signal check, as information: how close BTC is to the strike (29 Dec 2026). Not part of this rule."""
+    a, b = (sig.get("put") or {}).get("bid") or 0.0, (sig.get("call") or {}).get("bid") or 0.0
+    return [("Cheaper option", f"{min(a, b) / (a + b):.0%} of both ({'good, 15% or more' if min(a, b) / (a + b) >= 0.15 else 'low, under 15%: BTC is not near the strike'})")] if a + b else []
+
+
 def message(sig):
     """The signal in words, for the email and the phone."""
     if sig["action"] == "SKIP":
-        return f"{NAME}: SKIP today", [("Do now", "Delete both automations for today, before 5:02 PM"), ("Why", sig["why"])]
+        return f"{NAME}: SKIP today", [("Do now", "Delete both automations for today, before 5:02 PM"), ("Why", sig["why"])] + _balance(sig)
     w = SIZE_WORD[sig["step"]]
     return f"{NAME}: TRADE, {w.lower()}, {sig['lots']:,} lots", [
         ("Lots in both automations", f"{sig['lots']:,}"), ("Leverage on Delta", f"{sig['delta_leverage']}x"), ("5:02 PM", f"Buy strangle: call OTM {sig['otm_call']}, put OTM {sig['otm_put']}"),
-        ("5:03 PM", "Sell straddle: ATM"), ("Why this size", sig["why"])]
+        ("5:03 PM", "Sell straddle: ATM"), ("Why this size", sig["why"])] + _balance(sig)
 
 
 async def _tell(key, subject, lines):

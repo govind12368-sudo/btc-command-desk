@@ -22,6 +22,7 @@ SOURCES = (                                        # key, name, what is sent, on
     ("optpicks", "Option Picks", "a trade opens or settles", True),
     ("fly", "Saturday Fly", "a trade opens or closes", True),
     ("closing", "Closing Bell", "the signal at 5:01 PM, and the result", True),
+    ("sigcheck", "Signal check", "the price checks 2 minutes before an option trade opens", True),
     ("flush", "Flush Short", "a trade opens or closes", True),
     ("site", "Something stops working", "a price source or a bot has not worked for 10 minutes, the disk is nearly full, or no backup was made", True),
     ("accounts", "New account", "someone signs up and waits for your approval", True),

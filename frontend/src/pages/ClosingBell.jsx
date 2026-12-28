@@ -5,6 +5,7 @@ import { api, errText } from "@/lib/api";
 import { Card, Empty, Note, PageHead, RuleCard } from "@/components/desk/ui";
 import { Field, Input, Btn } from "@/components/desk/forms";
 import { Growth, MonthMap } from "@/components/desk/PageViz";
+import SignalCheck from "@/components/desk/SignalCheck";
 import { dmy, n, signedUsd } from "@/lib/fmt";
 
 // Closing Bell (owner, 26 Dec 2026): the signal for the owner's own automation on Delta. Admin only; the server holds no keys and places no order (backend/closing.py).
@@ -195,6 +196,7 @@ export default function ClosingBell() {
       <PageHead title="Closing Bell" sub="Today's signal for your automation on Delta. The site only shows it: no order is placed." />
       {!d.settings.enabled && <Note tone="amber">The signal is off. Switch it on under Your size.</Note>}
       <Signal d={d} now={now} />
+      <SignalCheck s="closing" />
       <OnDelta d={d} />
       <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_340px]"><Journal d={d} /><Settings s={d.settings} onSaved={() => Promise.all([reload(), reloadB()])} /></div>
       {b && <Backtest b={b} />}

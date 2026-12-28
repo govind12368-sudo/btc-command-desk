@@ -20,6 +20,7 @@ ENGINES = [  # module, label, cycle in seconds, key holding the last run
     ("satpaper", "Saturday Fly (paper bot)", 60, "computed_at"),
     ("solo", "One Trade Plan (paper bot)", 30, "computed_at"),
     ("closing", "Closing Bell (signal)", 60, "computed_at"),
+    ("sigcheck", "Signal check (option strategies)", 60, "computed_at"),
     ("optbot", "Option Bot (One Trade Plan and Saturday Fly orders)", 30, "computed_at"),
     # "Strategy Observer" left this list on 23 Dec 2026: its loop has not run since 14 Dec (page retired), so it showed WAITING for ever and the page
     # could never read "all healthy". The Market Plan and Night Strangle bots are stopped (retired 23 Dec) and are not listed either.
@@ -36,6 +37,7 @@ INFO = {
     "optpicks": ("strategies", "Option Picks", "opens, stops and settles its practice trades", OWN),
     "satpaper": ("strategies", "Saturday Fly", "opens and closes its practice trades", OWN),
     "closing": ("strategies", "Closing Bell", "gives the 5:01 PM signal and keeps its practice record", "No signal and no email today: decide yourself on Delta, or skip the day."),
+    "sigcheck": ("strategies", "Signal check", "the price checks 2 minutes before every option trade and at the entry", "The checks are missing for that signal. The strategies go on by their own rules."),
     "flush": ("strategies", "Flush Short", "takes the signals its rule allows", OWN),
     "optbot": ("strategies", "Option Bot", "sends the demo orders of the One Trade Plan and the Saturday Fly", "No demo order is sent, and that trade does not count for the practice."),
     "straddle_op": ("strategies", "Option Picks order bot", "its own practice copy of Option Picks", "Its own practice copy stops. The Option Picks page goes on."),

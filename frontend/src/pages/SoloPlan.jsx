@@ -8,6 +8,7 @@ import { n, signedUsd } from "@/lib/fmt";
 import { LineChart, VIZ } from "@/components/desk/charts";
 import { Growth, MonthMap, Ruler } from "@/components/desk/PageViz";
 import TradeNow from "@/components/desk/TradeNow";
+import SignalCheck from "@/components/desk/SignalCheck";
 import { qtyFor, sizeRows } from "@/lib/sizing";
 import { SoloDecision } from "@/components/desk/SoloDecision";
 import { PlanRule } from "@/components/desk/RuleEasy";
@@ -451,6 +452,7 @@ export default function SoloPlan() {
       {!st.enabled && <Note tone="amber">Paper trading is paused: no check is traded until you start it again (tab C).</Note>}
       <PlanRule trades={d.trades} size={st} next={next} openKind={openKind} />
       <Zones d={d} now={m} />
+      <SignalCheck s="solo" />
       <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
         <TradeNow s="solo" />
         {months.length > 0 && <div className="min-w-0 space-y-3"><MonthMap title="Every month since 2024" sub={`backtest at your size, $${n(size.cap, 0)}, after costs`} months={months} testid="solo-months" />

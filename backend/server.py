@@ -57,6 +57,7 @@ import solo
 import optbot
 import solocalc
 import closing
+import sigcheck
 import lotcalc
 import research
 import results
@@ -1190,6 +1191,16 @@ async def closing_get(u=Depends(admin_user)):
     return await closing.dashboard()
 
 
+@api.get("/signal-check")
+async def signal_check(s: str = "all", u=Depends(admin_user)):
+    """The three easy price checks of every option strategy's signal: now, 2 minutes before the entry and at the entry. Information only; it stops no trade."""
+    if s == "all":
+        return await sigcheck.every()
+    if s not in {sigcheck.key_of(n) for n in sigcheck.names()}:
+        raise HTTPException(404, "No such option strategy")
+    return await sigcheck.card(s)
+
+
 @api.get("/closing/backtest")
 async def closing_backtest(u=Depends(admin_user)):
     """The Closing Bell backtest at the size saved on its page: as signalled at 17:01, and the exact Excel rule."""
@@ -2171,7 +2182,7 @@ async def startup():
     except Exception:
         logging.getLogger("alerts").exception("could not load alert channel settings")
     for coro in (workbook_archive.ensure_loaded(), recovery.scheduler_loop(), engine.compute_loop(), engine.slow_loop(), recovery.recovery_loop(), delta_loop(),
-                 daily_summary.scheduler_loop(), maintenance_loop(), plan_a.loop(), regime.loop(), flush.loop(), runs.loop(), elite.loop(), sysmon.loop(), optpicks.loop(), satpaper.loop(), mtplan.loop(), nightrange.loop(), solo.loop(), closing.loop(), optbot.loop(), stream.pulse_loop(), broker_keys.loop(), fundmgr.loop(), myalerts.loop(), straddle.watchdog(), autotrade.loop(), daytype.loop(), scanner.loop(lambda: engine.STATE)):
+                 daily_summary.scheduler_loop(), maintenance_loop(), plan_a.loop(), regime.loop(), flush.loop(), runs.loop(), elite.loop(), sysmon.loop(), optpicks.loop(), satpaper.loop(), mtplan.loop(), nightrange.loop(), solo.loop(), closing.loop(), sigcheck.loop(), optbot.loop(), stream.pulse_loop(), broker_keys.loop(), fundmgr.loop(), myalerts.loop(), straddle.watchdog(), autotrade.loop(), daytype.loop(), scanner.loop(lambda: engine.STATE)):
         # regime.loop() stays: it writes the per-signal features (regime_feat) that Flush Short v3 needs for every new scalp signal.
         # observer.loop() no longer runs (owner, 14 Dec 2026): its page is retired; the route computes on demand.
         # intel.start() no longer runs (owner, 14 Dec 2026, server load): Market Intelligence is retired; ~19 workers and 2 websockets off.

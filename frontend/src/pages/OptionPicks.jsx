@@ -9,6 +9,7 @@ import { n, signedUsd } from "@/lib/fmt";
 import { StopPrices } from "@/components/desk/StopPrices";
 import { Growth, MonthMap, TradeBars } from "@/components/desk/PageViz";
 import TradeNow from "@/components/desk/TradeNow";
+import SignalCheck from "@/components/desk/SignalCheck";
 import { useViewSize, ViewSizeBar } from "@/components/desk/ViewSize";
 
 // Owner, 14 Dec 2026: the bar at the top shows the whole page (backtest, paper journal, comparison) at any capital and leverage per
@@ -296,6 +297,7 @@ export default function OptionPicks() {
       <PageHead title="Option Picks" sub={sub} />
       {!viewer && <Note>This page is paper only: no orders are sent and no alerts. The same rules run as the <Link to="/straddle-bot?bot=op" className="text-amber-300 underline">Option Picks bot</Link> (paper by default; real orders only after its Live checklist and only when you switch them on).</Note>}
       {d.error && <Note tone="red">{viewer ? "The latest update is delayed. It retries automatically." : `Last update failed: ${d.error}`}</Note>}
+      {!viewer && <SignalCheck s="picks" />}
       {!viewer ? (
         <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
           <TradeNow s="picks" />
