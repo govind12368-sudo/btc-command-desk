@@ -20,7 +20,7 @@ import solo
 log = logging.getLogger("solocalc")
 IST, LOT = lc.IST, lc.LOT
 TRADES = ("night", "down", "day_up", "day_range")
-SPEC = {"day_up": {"legs": (("put", "P", 0.0),), "wing": True}, "day_range": {"legs": (("put", "P", -0.005),), "wing": True},
+SPEC = {"day_up": {"legs": (("put", "P", -0.005),), "wing": True}, "day_range": {"legs": (("put", "P", -0.005),), "wing": True},
         "night": {"legs": (("put", "P", -0.04), ("call", "C", 0.04)), "wing": False}, "down": {"legs": (("put", "P", -0.04), ("call", "C", 0.04)), "wing": False}}
 ENTRY = {"night": (23, 30), "down": (23, 30), "day_up": (9, 30), "day_range": (12, 30)}
 

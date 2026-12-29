@@ -1,5 +1,6 @@
 """Closing Bell (owner, 26 Dec 2026): the signal for the owner's own automation. Pinned here: the rule's limits, the clock, the size, the backtest file against the figures of
-the Excel, that a signal can never change after it is given, and that the module cannot place an order."""
+the Excel, that a signal can never change after it is given, and that the module cannot place an order.
+Since 29 Dec 2026 (owner) it is the signal of one trade, Option Picks at 17:03 "secure with profit": three checks, the same size every day, a second look before the sale."""
 import asyncio
 import os
 import re
@@ -36,9 +37,11 @@ def test_the_clock():
 
 def test_the_rule_limits():
     f = lambda p, c, s=0.95, price=50000: cb.decide(p, c, p / s, c / s, price)
-    assert f(9.9, 80)["action"] == "SKIP" and f(10, 80)["action"] == "TRADE"
+    assert f(9.9, 80)["action"] == "SKIP" and f(10, 50)["action"] == "TRADE"
     assert f(50, 50, 0.849)["action"] == "SKIP" and f(50, 50, 0.85)["action"] == "TRADE"
-    assert [f(p, p)["step"] for p in (32.4, 32.5, 62.4, 62.5)] == [0.5, 1.0, 1.0, 1.5]      # 0.13% and 0.25% of 50,000
+    assert [f(15, c)["action"] for c in (85, 85.1)] == ["TRADE", "SKIP"] and f(85.1, 15)["action"] == "SKIP"          # the cheaper option: 15% of both, on either side
+    assert f(15, 85.1)["why"] == "BTC is not close enough to the strike" and len(f(50, 50)["checks"]) == 3
+    assert {f(p, p)["step"] for p in (12, 32.4, 62.5, 300)} == {1.0}                          # the same size at every premium (half and 1.5 times size ended on 29 Dec 2026)
     assert cb.decide(None, 50, 50, 50, 50000)["action"] == "SKIP" and cb.decide(50, 50, None, None, 50000)["action"] == "SKIP"
 
 
@@ -46,42 +49,50 @@ def test_lots_and_leverage_for_8000():
     v = cb.look(chain(), 48800.0, {"capital": 8000.0, "leverage": 25.0})
     assert (v["action"], v["step"], v["lots"], v["normal_lots"], v["put"]["k"], v["otm_put"], v["otm_call"], v["put_wing"]["k"], v["call_wing"]["k"]) == ("TRADE", 1.0, 2049, 2049, 48800, 4, 4, 48000, 49600)
     rich = cb.look(chain(70, 70), 48800.0, {"capital": 8000.0, "leverage": 25.0})
-    assert rich["step"] == 1.5 and rich["lots"] == 3073 and rich["delta_leverage"] == 50
+    assert rich["step"] == 1.0 and rich["lots"] == 2049 and rich["delta_leverage"] == 30
     for x in (v, rich):                                                          # the margin of both sold options fits in 90% of the capital
         assert 2 * x["lots"] / 1000 * 48800 / x["delta_leverage"] <= 7200
     assert cb.look(chain(5, 80), 48800.0, {"capital": 8000.0, "leverage": 25.0})["lots"] == 0
 
 
 def test_the_backtest_is_the_excel():
+    """The Excel "Option Picks One Trade Plan and Saturday Fly together" (rule), and the order of work a person can follow on Delta (signal), both from the same real prices."""
     b = cb.backtest(4000.0, 25.0)
     r, s = b["rule"]["stats"], b["signal"]["stats"]
-    assert (r["trades"], r["wins"]) == (607, 430) and round(r["net"]) == 14038 and round(r["max_dd"]) == 388 and round(r["worst"]) == -322 and round(r["compounded"]) == 84078
-    assert s["trades"] == 654 and round(s["net"]) == 12469 and round(s["max_dd"]) == 579
-    assert [round(y["net"]) for y in b["rule"]["years"]] == [3314, 6528, 4195]
+    assert (r["trades"], r["wins"]) == (494, 367) and round(r["net"]) == 12007 and round(r["max_dd"]) == 329 and round(r["worst"]) == -215 and round(r["compounded_end"]) == 69680
+    assert (s["trades"], s["protection_only"], s["days"]) == (395, 161, 556) and round(s["net"]) == 10265 and s["max_dd"] == 267.5 and round(s["protection_cost"]) == -165
+    assert [round(y["net"]) for y in b["rule"]["years"]] == [3060, 5300, 3647]
     for k in ("rule", "signal"):                                                 # every stored net can be worked out again from the row's own facts
         for x in cb.history()[k]:
             pay = max(x["kp"] - x["settle"], 0) + max(x["settle"] - x["kc"], 0) - max(x["wp"] - x["settle"], 0) - max(x["settle"] - x["wc"], 0)
-            assert abs(x["put"] + x["call"] - pay - x["wing_cost"] - x["fees"] - x["net"]) < 0.03, x["day"]
+            if not x["sold"]:                                                    # only the protection was bought
+                pay, sale = -max(x["wp"] - x["settle"], 0) - max(x["settle"] - x["wc"], 0), 0
+            else:
+                sale = x["put"] + x["call"]
+            assert abs(sale - pay - x["wing_cost"] - x["fees"] - x["net"]) < 0.03, x["day"]
     for x in cb.history()["rule"]:
-        assert x["step"] == cb.size_step(x["put"] + x["call"], x["price"]) and x["put"] >= 10
+        assert x["sold"] and x["put"] >= 10 and min(x["put"], x["call"]) / (x["put"] + x["call"]) >= 0.15 - 1e-9
 
 
 @pytest.fixture()
 def bot(monkeypatch):
     db = AsyncMongoMockClient()["t"]
+    import optpicks
     monkeypatch.setattr(cb, "db", db)
+    monkeypatch.setattr(optpicks, "db", db)
+    monkeypatch.setattr(optpicks, "compute", lambda: asyncio.sleep(0))
+    run(db.opt_settings.insert_one({"_id": "sizing", "put_capital": 4000.0, "call_capital": 4000.0, "put_leverage": 25.0, "call_leverage": 25.0, "compound": 0.0}))      # one size: Option Picks' own, $8,000 at 25x
     cb.LIVE.clear()
     box = {"chain": chain(), "told": []}
 
     async def look(d, cfg):
-        return cb.look(box["chain"], 48800.0, cfg) if box["chain"] else None
+        return cb.look(box["chain"], 48800.0, cfg, await cb.busy(d, 0)) if box["chain"] else None
 
     async def tell(key, subject, lines):
         box["told"].append((key, subject))
 
     async def products(d, states="expired"):
         return {"x": {"settle": box.get("settle")}}
-    import optpicks
     monkeypatch.setattr(cb, "_look", look); monkeypatch.setattr(cb, "_tell", tell); monkeypatch.setattr(optpicks, "products", products)
     box["db"] = db
     return box
@@ -93,18 +104,52 @@ def test_a_day_from_signal_to_settlement(bot):
         assert await bot["db"][cb.COLL].count_documents({}) == 0 and (await cb.dashboard(ts(16, 45)))["live"]["action"] == "TRADE"      # a preview is not a signal
         await cb.step(ts(17, 1))
         d = await cb.dashboard(ts(17, 1, 5)); assert d["today"]["signal"]["lots"] == 2049 and d["phase"] == "signal"
-        bot["chain"] = chain(9, 60)                                               # prices fall apart after the signal: the signal stays, the Excel rule skips
+        bot["chain"] = chain(40, 60)                                              # prices move after the signal: the signal stays, and the second look still says trade
         await cb.step(ts(17, 1, 30)); await cb.step(ts(17, 2)); await cb.step(ts(17, 3))
         doc = await bot["db"][cb.COLL].find_one({"_id": D.isoformat()})
-        assert doc["signal"]["action"] == "TRADE" and doc["rule"]["action"] == "SKIP" and doc["status"] == "open" and doc["sold"]["put"]["bid"] == 9
+        assert doc["signal"]["action"] == "TRADE" and doc["rule"]["action"] == "TRADE" and doc["status"] == "open" and doc["sold"]["put"]["bid"] == 40
         await cb.step(ts(17, 31, 5)); assert "settle" not in await bot["db"][cb.COLL].find_one({"_id": D.isoformat()})                  # no price yet: ask again
         bot["settle"] = 48900.0
         await cb.step(ts(17, 32)); await asyncio.sleep(0)
         j = (await cb.dashboard(ts(17, 33)))["journal"][0]
-        assert j["status"] == "closed" and j["rule_net"] == 0
-        fees = (0.035 * 9 + 0.0001 * 48800 * 0 + 0.035 * 60 + 2 * 0.035 * 2.1 + min(0.0001 * 48900, 0.035 * 100)) * 1.18
-        assert abs(j["net"] - (9 + 60 - 100 - 2 * 2.1 - fees) * 2.049) < 0.02
+        assert j["status"] == "closed" and j["rule_net"] == j["net"]
+        fees = (0.035 * 40 + 0.035 * 60 + 2 * 0.035 * 2.1 + min(0.0001 * 48900, 0.035 * 100)) * 1.18
+        assert abs(j["net"] - (40 + 60 - 100 - 2 * 2.1 - fees) * 2.049) < 0.02
         assert [k for k, _ in bot["told"]] == [f"closing-{D}-signal", f"closing-{D}-closed"]
+    run(go())
+
+
+def test_the_second_look_stops_the_sale(bot):
+    """17:03: a check fails after the protection was bought. Nothing is sold; the protection alone is the result, and the owner is told not to sell."""
+    async def go():
+        await cb.step(ts(17, 1)); await cb.step(ts(17, 2))
+        bot["chain"] = chain(9, 60)
+        await cb.step(ts(17, 3)); await asyncio.sleep(0)
+        doc = await bot["db"][cb.COLL].find_one({"_id": D.isoformat()})
+        assert doc["status"] == "kept" and "sold" not in doc and doc["why2"] == "The put is too cheap" and doc["rule"]["action"] == "SKIP"
+        assert [s for _, s in bot["told"]][-1] == "Closing Bell: do NOT sell now"
+        bot["settle"] = 48900.0
+        await cb.step(ts(17, 32)); await asyncio.sleep(0)
+        j = (await cb.dashboard(ts(17, 33)))["journal"][0]
+        q, ask = 2.049, 2.0 * 1.05
+        assert j["status"] == "protection only" and abs(j["net"] + (2 * ask + 2 * 0.035 * ask * 1.18) * q) < 0.02 and j["rule_net"] == 0
+    run(go())
+
+
+def test_no_trade_while_the_money_is_used(bot):
+    """One account: the Saturday Fly and a Down Strangle close at 17:04, after the protection has to be bought."""
+    async def go():
+        T = cb.times(D)
+        await bot["db"].satpaper_trades.insert_one({"_id": D.isoformat(), "status": "open", "close": T["settle"] - 1560})
+        assert "Saturday Fly" in await cb.busy(D, 0)
+        await cb.step(ts(17, 1)); doc = await bot["db"][cb.COLL].find_one({"_id": D.isoformat()})
+        assert doc["status"] == "skipped" and "17:04" in doc["signal"]["why"]
+        await bot["db"].satpaper_trades.update_one({"_id": D.isoformat()}, {"$set": {"status": "closed"}})
+        assert await cb.busy(D, 0) is None
+        await bot["db"].solo_trades.insert_one({"_id": "a", "expiry": D.isoformat(), "status": "open", "name": "Down Strangle", "close_at": T["settle"] - 1560})
+        assert "Down Strangle" in await cb.busy(D, 0)
+        await bot["db"].solo_trades.update_one({"_id": "a"}, {"$set": {"close_at": T["settle"] - 2700}})          # a trade that ends at 16:45 does not block
+        assert await cb.busy(D, 0) is None
     run(go())
 
 
@@ -131,6 +176,8 @@ def test_nothing_before_the_first_day_and_settings(bot):
             with pytest.raises(ValueError):
                 await cb.save_settings(bad, "t")
         await cb.save_settings({"capital": 5000, "enabled": False}, "t")
+        import optpicks
+        assert optpicks.one_size(await optpicks.get_sizing()) == {"capital": 5000.0, "leverage": 25.0}                  # one size for the trade: the same two numbers as Option Picks
         await cb.step(ts(17, 1)); assert (await cb.settings())["capital"] == 5000 and await bot["db"][cb.COLL].count_documents({}) == 0
     run(go())
 
@@ -139,7 +186,7 @@ def test_it_cannot_place_an_order():
     src = open(os.path.join(os.path.dirname(os.path.abspath(cb.__file__)), "closing.py")).read()
     assert not re.search(r"import (delta_broker|broker_keys|autotrade|straddle|optbot|real_account)", src) and "api_key" not in src and ".post(" not in src
     import optpicks as op
-    assert op.PUT_MIN == 18.0 and op.STRATS["SSTR"]["entry"] == (17, 6)          # Option Picks is untouched
+    assert op.PUT_MIN == cb.PUT_MIN and op.WING == cb.WING and op.live_entry_t("SSTR", D) == cb.times(D)["sell"]          # one rule in both
 
 
 # ---------------------------------------------------------------- Lot Calculator tab
@@ -171,7 +218,7 @@ def test_the_calculator_says_what_is_wrong():
     assert cb.calc({**BOX, "put": None})["missing"] == ["the put bid"] and cb.calc({**BOX, "price": "x"})["missing"] == ["the BTC price"]
     assert cb.calc({**BOX, "put_wing_strike": 49000})["warnings"][0]["level"] == "red"
     skip = cb.calc({**BOX, "put": 5}, D); assert skip["decision"]["action"] == "SKIP" and not skip["ok"] and cb.calc({**BOX, "put": 5, "lots": 200}, D)["ok"]
-    assert [(x["lots"], x["delta_leverage"], x["from"]) for x in cb.calc(BOX, D)["sizes"]] == [(1024, 25, 0.0), (2049, 30, 63.4), (3073, 50, 122.0)]
+    assert (cb.calc(BOX, D)["normal_lots"], cb.calc(BOX, D)["delta_leverage"]) == (2049, 30)
     far = cb.calc({**BOX, "put": 365, "call": 445, "put_mark": 367, "call_mark": 447, "put_wing": 160, "call_wing": 156}, D); assert far["stop_loss"] >= far["worst"]
     tight = cb.calc({**BOX, "lots": 2049, "delta_leverage": 25}, D); assert "does not fit" in tight["warnings"][0]["text"]
     assert not cb.calc({**BOX, "lots": 0}, D)["ok"]

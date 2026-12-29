@@ -20,10 +20,10 @@ def test_rows_cover_the_shared_window_in_time_order_without_overlap():
 def test_per_btc_figures_agree_with_the_strategies_own_pages():
     import json
     import os
-    import satfly
     o = c3.overview()
     sat = {r["day"]: r for r in o["rows"] if r["s"] == "Saturday Fly"}
-    for t in satfly.history()["trades"]:
+    here = os.path.dirname(c3.__file__)
+    for t in json.load(open(os.path.join(here, "satfly_history_half.json")))["trades"]:                 # the retired page keeps the files as they were before 29 Dec 2026
         if t["day"] in sat:
             assert abs(sat[t["day"]]["net_btc"] - (t["gross_btc"] - t["fees_btc"])) < 1e-3
     mt = json.load(open(os.path.join(os.path.dirname(c3.__file__), "mtplan_history.json")))

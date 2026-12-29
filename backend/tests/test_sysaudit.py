@@ -31,26 +31,27 @@ def sa(monkeypatch):
 
 def test_every_part_of_the_site_uses_the_same_rule(sa):
     c = sa.rule_checks()
-    assert len(c) == 5 and all(x["status"] == "OK" for x in c), c
+    assert len(c) == 6 and all(x["status"] == "OK" for x in c), c
     t = sa.timetable(date(2026, 12, 26))
-    assert [sa._hm(t[k]) for k in ("solo_day", "solo", "fly", "entry", "fill", "settle")] == ["16:45", "17:04", "17:04", "17:06", "17:07", "17:30"]
+    assert [sa._hm(t[k]) for k in ("solo_day", "solo", "fly", "entry", "fill", "settle")] == ["16:45", "17:04", "17:04", "17:02", "17:03", "17:30"]
 
 
-@pytest.mark.parametrize("mod,name,value,check", [("lotcalc", "PUT_MIN", 16.0, "Option Picks skip level"), ("board", "PICKS_AT", (17, 10), "Option Picks entry time"),
-                                                  ("mtplan", "LATE", 1260, "Closing time before Option Picks"), ("satpaper", "LATE", 1260, "Closing time before Option Picks")])
+@pytest.mark.parametrize("mod,name,value,check", [("sigcheck", "PUT_MIN", 16.0, "Option Picks price checks"), ("closing", "BALANCE_MIN", 0.2, "Option Picks price checks"), ("optpicks", "WING", 0.02, "Option Picks price checks"),
+                                                  ("board", "PICKS_AT", (17, 10), "Option Picks entry time"), ("closing", "SELL", 1440, "Option Picks entry time"), ("satpaper", "VOL_SHARE", 0.5, "Volatile week of the Saturday Fly"),
+                                                  ("mtplan", "LATE", 1260, "Last close of the two other strategies"), ("satpaper", "LATE", 1260, "Last close of the two other strategies")])
 def test_a_rule_changed_in_one_place_only_is_found(sa, monkeypatch, mod, name, value, check):
     monkeypatch.setattr(__import__(mod), name, value)
     c = {x["name"]: x["status"] for x in sa.rule_checks()}
     assert c[check] == "FAIL"
-    if name == "LATE":                                          # 17:09 is after the 17:07 fill
-        assert c["No two trades at the same time"] == "FAIL" and c["Backtests follow today's rules"] == "FAIL"
+    if name == "LATE":
+        assert c["Backtests follow today's rules"] == "FAIL"
 
 
 def test_the_newest_rule_change_is_the_rule_that_runs(sa):
     now = sa.rule_now()
     last = {k: next(x for d, s, x in sa.RULES if s == k) for k in ("solo", "optpicks", "fly")}
-    assert "17:06" in last["optpicks"] and "$18" in last["optpicks"] and "17:06" in now["optpicks"] and "$18" in now["optpicks"]
-    assert "17:04" in last["solo"] and "17:04" in now["solo"] and "17:04" in last["fly"] and "17:04" in now["fly"]
+    assert "17:03" in last["optpicks"] and "three price checks" in last["optpicks"] and "17:03" in now["optpicks"] and "three price checks" in now["optpicks"] and "no stop" in now["optpicks"]
+    assert "0.5% below" in last["solo"] and "17:04" in now["solo"] and "No trade" in last["fly"] and "volatile week" in now["fly"] and "17:04" in now["fly"]
     assert [d for d, _, _ in sa.RULES] == sorted((d for d, _, _ in sa.RULES), reverse=True)
 
 
@@ -107,7 +108,7 @@ def test_the_whole_report_reads_only(sa):
     assert {s["key"] for s in r["strategies"]} == set(sa.KEYS) and r["money"]["real"] == [] and r["two_factor"] is False
     assert r["summary"]["total"] >= r["summary"]["ok"] > 0
     bt = {s["key"]: s["backtest"] for s in r["strategies"]}
-    assert bt["optpicks"]["trades"] == 806 and round(bt["optpicks"]["net"]) == 18335 and round(bt["fly"]["net"]) == 16559 and round(bt["solo"]["net"]) == 15738 and bt["solo"]["size"] == "$4,000 at 10x / 10x / 10x"
+    assert bt["optpicks"]["trades"] == 494 and round(bt["optpicks"]["net"]) == 12007 and round(bt["fly"]["net"]) == 7805 and round(bt["solo"]["net"]) == 11755 and bt["solo"]["size"] == "$4,000 at 10x / 10x / 10x"
     e = r["afternoon"]["events"]
     assert [x["ts"] for x in e] == sorted(x["ts"] for x in e) and r["afternoon"]["from"] < e[0]["ts"] < e[-1]["ts"] < r["afternoon"]["to"]
     txt = repr(r).lower()
@@ -145,4 +146,4 @@ def test_the_easy_rule_of_the_fly_matches_the_code():
     fly = dict(re.findall(r'(\w+): "([^"]*)"', re.search(r"const FLY = \{(.*?)\};", src.read_text()).group(1)))
     et, st = sp.times(date(2026, 12, 26))
     at = lambda ts: datetime.fromtimestamp(ts, IST).strftime("%A %H:%M")
-    assert fly == {"open": at(et), "close": at(st - sp.LATE), "wing": "5%", "vol": f"{sp.VOL_LINE:.1%}", "lev": f"{sp.DEFAULTS['leverage']:g}x"} and satfly.LEVERAGE == sp.DEFAULTS["leverage"]
+    assert fly == {"open": at(et), "close": at(st - sp.LATE), "wing": "5%", "vol": f"{sp.VOL_LINE:.1%}"} and satfly.LEVERAGE == sp.DEFAULTS["leverage"]

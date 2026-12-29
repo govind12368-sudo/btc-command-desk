@@ -41,7 +41,7 @@ COLL, EVENTS, STATE = "optbot_trades", "optbot_events", "optbot_state"
 ACTIVE = ("ENTERING", "OPEN", "CLOSING", "SETTLING")
 DEFAULTS = {"check": True, "max_lots": 2000, "slip_pct": 5.0, "practice_capital": 130.0}      # practice_capital: owner, 23 Dec 2026
 # Real money. capital: what the plan is sized on; keep_free: money of the account the bot never counts as its own (the owner's own late-afternoon straddle);
-# loss_pct: of the capital, open loss included: the trade is closed and the mode turns itself off. The worst trade of the backtest lost 19.0% at 10x.
+# loss_pct: of the capital, open loss included: the trade is closed and the mode turns itself off. The worst trade of the backtest lost 19.3% at 10x.
 LIVE_DEFAULTS = {"capital": 500.0, "max_lots": 100, "keep_free": 8300.0, "loss_pct": 20.0}
 LIVE_BOUNDS = {"capital": (100, 10000), "max_lots": (1, 1000), "keep_free": (0, 1000000), "loss_pct": (5, 50)}
 PRACTICE = {"solo": 10, "fly": 3}               # perfect practice trades in a row before a strategy may use real money (the Fly trades once a week)
@@ -175,18 +175,20 @@ def plan_of(strat, d):
                 for j, w in enumerate(d.get("wings") or [])]
         legs += [{"sym": x[0], "side": "SELL", "type": x[2], "k": x[1], "lots": q, "rule": f[i] if i < len(f) else None, "taker": x[3] if len(x) > 3 else None, "cap": x[4] if len(x) > 4 else None}
                  for i, x in enumerate(d["legs"])]
-        name, lev, hold, close = d.get("name"), (d.get("settings") or {}).get("leverage"), bool(d.get("hold")), d.get("close_at")
+        name, hold, close = d.get("name"), bool(d.get("hold")), d.get("close_at")
         te = mp.entry_ts(date.fromisoformat(d["expiry"]), d["slot"])
     else:
         q, f = int(d.get("lots") or 0), r.get("fills") or []
         legs = [{"sym": x[1], "side": "SELL" if x[0] < 0 else "BUY", "type": x[3], "k": x[2], "lots": q, "rule": f[i] if i < len(f) else None, "taker": x[4] if len(x) > 4 else None,
                  "cap": x[5] if len(x) > 5 else None} for i, x in enumerate(d["legs"])]
         legs.sort(key=lambda x: x["side"] != "BUY")
-        name, lev, hold, close = "Saturday Fly", (d.get("settings") or {}).get("leverage"), not d.get("close"), d.get("close")
+        name, hold, close = "Saturday Fly", not d.get("close"), d.get("close")
         te = sp.times(date.fromisoformat(d["expiry"]))[0]
     legs = [x for x in legs if x["lots"] > 0]
     if not any(x["side"] == "SELL" for x in legs):
         return None
+    # the leverage typed on Delta is one step above the size's own, so the margin of the sold options leaves room for the protection and the fees (owner, 29 Dec 2026). The lots do not change.
+    lev = sp.type_leverage((d.get("settings") or {}).get("leverage") or 1)
     return {"strat": strat, "paper_id": d["_id"], "name": name, "kind": d.get("kind") or strat, "expiry": d["expiry"], "entry_ts": te, "lev": float(lev or 1), "hold": hold, "close_ts": close, "spot": d.get("spot"), "legs": legs,
             "paper_capital": (d.get("settings") or {}).get("capital")}
 
@@ -198,7 +200,7 @@ def pick(kind, spot, strikes):
     if kind in ("night", "down"):
         return [("SELL", "P", near("P", spot * 0.96)), ("SELL", "C", near("C", spot * 1.04))]
     if kind in ("day_up", "day_range"):
-        k = near("P", spot * (1.0 if kind == "day_up" else 0.995))
+        k = near("P", spot * 0.995)
         low = {"P": [x for x in strikes.get("P") or [] if k is not None and x < k - 0.004 * spot]}
         w = min(low["P"], key=lambda x: (abs(x - (k - 0.03 * spot)), x)) if low["P"] else None
         return [("SELL", "P", k), ("BUY", "P", w)]
@@ -826,7 +828,7 @@ async def follow(t, now_ts, cfg):
         if t.get("close_ts") and ends and ends < t["close_ts"]:         # the rule's last buy-back was moved earlier while the trade is open (25 Dec 2026: 17:09 -> 17:04): the bot follows it
             t["close_ts"] = ends
             await save(t)
-        if t.get("close_ts") and now_ts >= t["close_ts"]:               # 17:04 is a time, not a price: the bot does not wait for the paper bot, so the money is free at 17:06
+        if t.get("close_ts") and now_ts >= t["close_ts"]:               # 17:04 is a time, not a price: the bot does not wait for the paper bot, as the rule says
             return await leave(t, b, mp.LATE_EXIT, exit_ts=t["close_ts"])
         if not t["hold"] and not t.get("close_ts") and now_ts > tc + 240:                         # the paper bot should have closed it at 16:45: do not wait for it
             return await leave(t, b, "Close 16:45 (safety: the paper bot was late)", exit_ts=tc)
@@ -957,7 +959,7 @@ async def rehearse(mode, by, strat="solo", lots=None):
     n = lots or (1 if mode == TESTNET else max(1, int(cap * lev / max(1, sum(1 for s, _, _ in want if s == "SELL")) / spot / CV)))
     rule = lambda s, ty, k: (lambda m: None if m is None else (sp.slip_buy(m) if s == "BUY" else sp.slip_sell(m)))(chain[sym[(ty, k)]].get("mark"))
     legs = [{"sym": sym[(ty, k)], "side": s, "type": ty, "k": k, "lots": n, "rule": rule(s, ty, k)} for s, ty, k in sorted(want, key=lambda x: x[0] != "BUY")]
-    plan = {"strat": strat, "paper_id": f"drill-{int(time.time())}", "name": f"{name} rehearsal", "kind": kind, "expiry": day.isoformat(), "entry_ts": time.time(), "lev": float(lev), "hold": False, "spot": spot, "legs": legs}
+    plan = {"strat": strat, "paper_id": f"drill-{int(time.time())}", "name": f"{name} rehearsal", "kind": kind, "expiry": day.isoformat(), "entry_ts": time.time(), "lev": float(sp.type_leverage(lev)), "hold": False, "spot": spot, "legs": legs}
     cfg0 = await settings()
     await event(f"Rehearsal started by {by}: {name}, {MODE_NAME[mode].lower()}, {n} lots", "info", False, mode)
     t0 = time.monotonic()

@@ -705,13 +705,13 @@ function PremiumLevels({ pr, skip, putMin, early, table, setTable, reset }) {
   );
 }
 
-/** Saturday Fly: half the lots in a volatile week. "By the rule" uses the same reading as the paper bot. */
-function VolSize({ vol, mode, share, setMode }) {
+/** Saturday Fly: no trade in a volatile week. The same reading as the practice bot. */
+function VolSize({ vol }) {
+  const skip = vol?.share === 0;
   return (
-    <Card title="Size this week" sub="half in a volatile week" testid="calc-vol">
-      <Seg testid="calc-vol-mode" value={mode} onChange={setMode} options={[["auto", "By the rule"], ["full", "Full"], ["half", "Half"]]} />
-      <p className="mt-2 text-[12px] leading-snug text-slate-300">{vol?.rv30 != null ? <>BTC's 30-day volatility is <b className={vol.share < 1 ? "text-amber-300" : "text-teal-300"}>{pct(vol.rv30)}</b>, {vol.share < 1 ? "above" : "under"} the {pct(vol.line)} line: the rule says <b>{vol.share < 1 ? "half" : "full"} size</b>.</> : "Reading BTC's 30-day volatility. Until it is there the calculator uses half size, as the bot would."}</p>
-      {mode !== "auto" && vol?.share != null && share !== vol.share && <p className="mt-1.5 text-[11.5px] text-amber-200">You chose {share < 1 ? "half" : "full"} size by hand; the rule says {vol.share < 1 ? "half" : "full"}.</p>}
+    <Card title="This week" sub="no trade in a volatile week" testid="calc-vol">
+      {vol?.rv30 != null ? <><p className={`font-mono text-[28px] font-bold leading-none ${skip ? "text-red-300" : "text-teal-300"}`}>{skip ? "SKIP" : "TRADE"}</p><p className="mt-2 text-[12.5px] leading-snug text-slate-300">BTC's 30-day volatility is <b>{pct(vol.rv30)}</b>, {skip ? "above" : "not above"} {pct(vol.line)}.{skip ? " The lots below are only for information." : ""}</p></>
+        : <p className="text-[12.5px] text-slate-300">Reading BTC's 30-day volatility.</p>}
     </Card>
   );
 }
@@ -743,11 +743,11 @@ export default function LotCalculator() {
   const { data: meta } = useFetch("/lot-calculator");
   const saved = useRef(load()).current;
   const [params] = useSearchParams();
-  const asked = ["picks", "saturday", ...(PLAN_ON ? ["mtplan"] : []), "solo", "closing"].includes(params.get("s")) ? params.get("s") : null, askedSlot = ["up", "range", "down"].includes(params.get("slot")) ? params.get("slot") : null;   // a link from the Strategy Board
+  const asked = ["picks", "saturday", ...(PLAN_ON ? ["mtplan"] : []), "solo", "closing"].includes(params.get("s")) ? (params.get("s") === "closing" ? "picks" : params.get("s")) : null, askedSlot = ["up", "range", "down"].includes(params.get("slot")) ? params.get("slot") : null;   // a link from the Strategy Board
   const askedTrade = SOLO_TRADES.some(([k]) => k === params.get("trade")) ? params.get("trade") : null;
-  const [strategy, setStrategy] = useState(asked || (saved.strategy === "saturday" || (PLAN_ON && saved.strategy === "mtplan") || saved.strategy === "solo" || saved.strategy === "closing" ? saved.strategy : "picks"));
+  const [strategy, setStrategy] = useState(asked || (saved.strategy === "saturday" || (PLAN_ON && saved.strategy === "mtplan") || saved.strategy === "solo" ? saved.strategy : "picks"));
   const [open, setOpen] = useState(null);                 // the owner's open trade, while one is on (temporary)
-  const calcKey = strategy === "open" ? "saturday" : strategy === "closing" ? "picks" : strategy;      // Closing Bell keeps its own form (ClosingCalc)
+  const calcKey = strategy === "open" ? "saturday" : strategy;      // Option Picks has its own form (ClosingCalc): the 17:03 trade, the same as Closing Bell
   const [forms, setForms] = useState(() => ({ picks: { ...BLANK, table: TABLE, ...saved.picks }, saturday: { ...BLANK, size_mode: "auto", ...saved.saturday }, mtplan: { ...BLANK, leverage: "10", keep_free: "0", slot: "up", wing: true, wing_pct: "rule", ...saved.mtplan, ...(saved.mtplan?.wing_rule_v1 ? {} : { wing: true, wing_pct: "rule" }), wing_rule_v1: true, ...(asked === "mtplan" && askedSlot ? { slot: askedSlot } : {}) },
     solo: { ...BLANK, keep_free: "0", trade: "day_up", ...saved.solo, levs: { ...SOLO_LEV, ...saved.solo?.levs10 }, ...(askedTrade ? { trade: askedTrade } : {}) } }));
   const [live, setLive] = useState(true);
@@ -765,7 +765,7 @@ export default function LotCalculator() {
   // remember only the owner's own choices; prices always come fresh
   useEffect(() => {
     const own = (x) => ({ capital: x.capital, keep_free: x.keep_free, leverage: x.leverage });
-    save({ strategy: strategy === "closing" ? "closing" : calcKey, picks: { ...own(forms.picks), table: forms.picks.table }, saturday: { ...own(forms.saturday), size_mode: forms.saturday.size_mode }, mtplan: { ...own(forms.mtplan), slot: forms.mtplan.slot, wing: forms.mtplan.wing, wing_pct: forms.mtplan.wing_pct, wing_rule_v1: true },
+    save({ strategy: calcKey, picks: { ...own(forms.picks), table: forms.picks.table }, saturday: { ...own(forms.saturday), size_mode: forms.saturday.size_mode }, mtplan: { ...own(forms.mtplan), slot: forms.mtplan.slot, wing: forms.mtplan.wing, wing_pct: forms.mtplan.wing_pct, wing_rule_v1: true },
       solo: { capital: forms.solo.capital, keep_free: forms.solo.keep_free, trade: forms.solo.trade, levs10: forms.solo.levs } });
   }, [strategy, calcKey, forms]);
 
@@ -808,10 +808,9 @@ export default function LotCalculator() {
     return () => { clearInterval(t); liveSeq.current += 1; };
   }, [live, strategy]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // the size rules: Option Picks by its premium level (the owner's table), Saturday half in a volatile week (the bot's own reading)
+  // Saturday Fly: no trade in a volatile week (the practice bot's own reading)
   const vol = quote.saturday?.vol;
-  const satShare = f.size_mode === "half" ? 0.5 : f.size_mode === "full" ? 1 : vol?.share ?? 0.5;       // not read yet: the careful side, as the bot
-  const sizeBody = calcKey === "picks" ? { size_table: Object.fromEntries(Object.entries(f.table || TABLE).map(([k, v]) => [k, num(v) ?? 100])) } : calcKey === "saturday" ? { size_share: satShare } : {};
+  const sizeBody = calcKey === "picks" ? { size_table: Object.fromEntries(Object.entries(f.table || TABLE).map(([k, v]) => [k, num(v) ?? 100])) } : {};
   const sizeKey = JSON.stringify(sizeBody);
   // the arithmetic is the server's (one tested implementation); typing is debounced
   const calcSeq = useRef(0);
@@ -835,12 +834,12 @@ export default function LotCalculator() {
   return (
     <div className="space-y-3" data-testid="lot-calculator">
       <PageHead title="Lot Calculator" sub="Lots, capital, SL and target for one trade, by Delta's margin rule. It only calculates: no order is placed."
-        right={<Seg testid="calc-strategy" value={strategy} onChange={setStrategy} options={[...(open?.active ? [["open", "My open trade"]] : []), ["picks", "Option Picks"], ["saturday", "Saturday Fly"], ...(PLAN_ON ? [["mtplan", "Market Plan"]] : []), ["solo", ONE], ["closing", "Closing Bell"]]} />} />
+        right={<Seg testid="calc-strategy" value={strategy} onChange={setStrategy} options={[...(open?.active ? [["open", "My open trade"]] : []), ["picks", "Option Picks"], ["saturday", "Saturday Fly"], ...(PLAN_ON ? [["mtplan", "Market Plan"]] : []), ["solo", ONE]]} />} />
       {strategy === "open" && open?.active && <OpenTrade t={open} onSaved={setOpen} />}
       {PLAN_ON && strategy === "mtplan" && <MtPlanCalc v={forms.mtplan} setV={(fn) => setForms((s) => ({ ...s, mtplan: fn(s.mtplan) }))} levs={levs} />}
       {strategy === "solo" && <SoloCalc v={forms.solo} setV={(fn) => setForms((s) => ({ ...s, solo: fn(s.solo) }))} asked={askedTrade} />}
-      {strategy === "closing" && <ClosingCalc Chart={Payoff} WhatIf={WhatIf} />}
-      <div className={`grid gap-3 xl:grid-cols-[330px_minmax(0,1fr)] ${strategy === "open" || strategy === "mtplan" || strategy === "solo" || strategy === "closing" ? "hidden" : ""}`}>
+      {strategy === "picks" && <ClosingCalc Chart={Payoff} WhatIf={WhatIf} />}
+      <div className={`grid gap-3 xl:grid-cols-[330px_minmax(0,1fr)] ${strategy === "open" || strategy === "mtplan" || strategy === "solo" || strategy === "picks" ? "hidden" : ""}`}>
         {/* ---------------- left: the few numbers the owner changes */}
         <div className="space-y-3">
           <Card title="Your numbers" testid="calc-inputs">
@@ -874,7 +873,7 @@ export default function LotCalculator() {
           </Card>
           {calcKey === "picks" && <PremiumLevels pr={res?.strategy === "picks" ? res.premium : null} skip={res?.strategy === "picks" && res.skip} putMin={res?.put_min} early={live && q?.ok && q.hours_to_entry > 0.25} table={f.table || TABLE}
             setTable={(k, v) => setForms((s) => ({ ...s, picks: { ...s.picks, table: { ...(s.picks.table || TABLE), [k]: v } } }))} reset={() => setForms((s) => ({ ...s, picks: { ...s.picks, table: TABLE } }))} />}
-          {calcKey === "saturday" && <VolSize vol={vol} mode={f.size_mode || "auto"} share={satShare} setMode={(m) => setForms((s) => ({ ...s, saturday: { ...s.saturday, size_mode: m } }))} />}
+          {calcKey === "saturday" && <VolSize vol={vol} />}
         </div>
         {/* ---------------- right: the answer */}
         <div className="min-w-0 space-y-3">

@@ -41,7 +41,7 @@ export default function SignalCheck({ s, className = "" }) {
     <Card title={`Signal check: ${d.name}`} className={className} testid="signal-check"
       sub={p.ts ? `Entry ${hm(p.ts)} on ${dmy(day(p.ts))}. Checked at ${hm(at)} and again at ${hm(p.ts)}` : undefined}
       right={p.ts && !p.over ? <span className="whitespace-nowrap text-[13px] text-slate-300">{now < at ? "Check in" : "Entry in"} <b className="font-mono text-amber-300" data-testid="sc-count">{left((now < at ? at : p.ts) - now)}</b></span> : null}>
-      {!p.ts ? <p className="text-[13.5px] text-slate-300">No trade is planned at today's market type{d.idle_ts ? `. The next time it looks is ${hm(d.idle_ts)} on ${dmy(day(d.idle_ts))}` : ""}.</p>
+      {!p.ts ? <p className="text-[13.5px] text-slate-300">No trade is planned now, so there are no prices to check{d.idle_ts ? `. The next time it looks is ${hm(d.idle_ts)} on ${dmy(day(d.idle_ts))}` : ""}.</p>
         : !c ? <p className="text-[13.5px] text-slate-300">Delta shows no prices for these options just now. The check comes by itself at {hm(at)}.</p> : <>
           <div className={`flex flex-wrap items-center justify-between gap-x-6 gap-y-2 rounded-md border-2 px-4 py-3 ${!final ? "border-amber-400/50 bg-amber-500/[0.05]" : c.ok ? "border-teal-400/70 bg-teal-500/[0.08]" : own?.action === "SKIP" ? "border-red-400/70 bg-red-500/[0.08]" : "border-amber-400/70 bg-amber-500/[0.08]"}`}>
             <div><p className="text-[12.5px] text-slate-400">{p.word}{!final && ", not final yet"}</p>

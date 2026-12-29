@@ -13,11 +13,11 @@ Every week it runs the backtested rule on Delta's live data, with the same code 
            rule they opened with (a stop at 2x the credit on every completed 5-minute MARK candle; stored on the trade as "stop").
   expiry   every leg settles at Delta's settlement price of Saturday 17:30 IST.
   fees     Delta's fee of each product (rate x BTC index, capped at a share of the premium) + 18% GST, on entry and on exit or settlement.
-  volatile (owner, 22 Dec 2026: the best tested version) half the lots when BTC's 30-day realised volatility at the entry is above 55.2% (VOL_LINE), full
-           size otherwise. Measured on Delta's BTCUSD hourly closes: the standard deviation of the last 720 hourly returns, per year. When it
-           cannot be read within an hour of the entry the bot takes half size. Trades opened before keep their full size.
-  size     lots by Delta's margin rule (lotcalc: capital, capital kept free, leverage; both sold legs need margin, wings are paid in full),
-           fixed when the trade opens; changed settings apply from the next Friday.
+  volatile (owner, 29 Dec 2026, "more secure") NO TRADE when BTC's 30-day realised volatility at the entry is above 55.2% (VOL_LINE); half the lots from
+           22 to 28 Dec 2026. Measured on Delta's BTCUSD hourly closes: the standard deviation of the last 720 hourly returns, per year. When it
+           cannot be read within an hour of the entry there is no trade either. Trades opened before keep their full size.
+  size     capital x leverage / 2 / BTC index for each option (satfly.size: the leverage counts both sold options), whole lots, fixed when the trade opens;
+           a changed size applies from the next Friday. The capital and the leverage are those of the page (one size for everything on it).
 
 Beside that "rule" result it records a "market" view: the live best bid / ask at the moment the bot sees the entry (sold at the bid,
 bought at the ask) and again when the stop fires (sold legs bought back at the ask, wings sold at the bid). This is the honest test the
@@ -41,14 +41,15 @@ IST = timezone(timedelta(hours=5, minutes=30))
 GST = 0.18
 STOP = None                     # no stop: hold to settlement (owner, 18 Dec 2026). Trades opened before carry stop=2.0 (LEGACY_STOP).
 LEGACY_STOP = 2.0
-LATE = 1560                     # closed at 17:04 IST, 26 minutes before the expiry, so the money is free for Option Picks at 17:06 (owner, 25 Dec 2026). Trades opened before 24 Dec 2026 settled at 17:30.
+LATE = 1560                     # closed at 17:04 IST, 26 minutes before the expiry, as the rule says (owner, 25 Dec 2026); Option Picks is skipped on such a Saturday. Trades opened before 24 Dec 2026 settled at 17:30.
 CLOSED = "Close 17:04"
 WING = 0.05
-VOL_LINE, VOL_SHARE = 0.552, 0.5  # half size when the 30-day realised volatility is above the line (owner, 22 Dec 2026)
+VOL_LINE, VOL_SHARE = 0.552, 0.0  # no trade when the 30-day realised volatility is above the line (owner, 29 Dec 2026; half size since 22 Dec)
 STEP = 300                      # 5-minute candles, as the backtest
 TICK = 60                       # the loop's pace inside the trading window
 COLL, EVENTS, STATE = "satpaper_trades", "satpaper_events", "satpaper_state"
-DEFAULTS = {"enabled": True, "capital": 1000.0, "leverage": 10.0, "keep_free_pct": 10.0}
+DEFAULTS = {"enabled": True, "capital": 4000.0, "leverage": 10.0, "keep_free_pct": 0.0}
+SIZE_V = 2                      # 29 Dec 2026: the page and the practice bot share one size; a size saved before that day (its own $1,000, 10% kept free) is not used any more
 FIRST_EXPIRY = date(2026, 12, 5)
 NAME = "Saturday Fly · paper"
 
@@ -154,16 +155,19 @@ def _money(r, lots, spot, entry_fee=None):
     return r
 
 
-def size(settings, spot, legs, fills):
-    """Lots by Delta's margin rule, the Lot Calculator's own code."""
-    import lotcalc
-    prem = dict(zip(("put", "call", "put_wing", "call_wing"), fills))
-    o = lotcalc.calc({"strategy": "saturday", "capital": settings["capital"], "keep_free": settings["capital"] * settings["keep_free_pct"] / 100, "leverage": settings["leverage"], "price": spot,
-                      "strike": legs[0][2], "put_wing_strike": legs[2][2], "call_wing_strike": legs[3][2], **prem})
-    return o.get("lots") or 0, o
+def size(settings, spot, legs=None, fills=None):
+    """Lots of each option: the backtest's own rule (satfly.size), so the page, the practice trade and the signal always say the same number."""
+    import satfly
+    lots = int(round(satfly.size(settings["capital"], settings["leverage"], spot) / 0.001)) if spot else 0
+    return lots, {"lots": lots, "capital_used": round(2 * lots * 0.001 * spot / type_leverage(settings["leverage"]), 2) if spot else 0.0}
 
 
-# ---------------------------------------------------------------- the size rule: half in a volatile week
+def type_leverage(total):
+    """The leverage to type on Delta: the next step at which the margin of the sold options takes at most 90% of the capital, so the protection and the fees can still be paid."""
+    return next((x for x in (5, 10, 12, 15, 20, 25, 30, 40, 50, 75, 100, 150, 200) if total / x <= 0.9 + 1e-9), 200)
+
+
+# ---------------------------------------------------------------- the volatile week: no trade
 def realised_vol(closes):
     """Yearly volatility from hourly closes in time order (the backtest's measure: population standard deviation of the log returns x sqrt(8760))."""
     xs = [c for c in closes if c and c > 0]
@@ -173,7 +177,7 @@ def realised_vol(closes):
 
 
 def share_of(rv):
-    """The share of the usual lots: half above the line, and half when the volatility could not be read (the careful side)."""
+    """1 = trade, 0 = no trade this week: above the line, or when the volatility could not be read (the careful side)."""
     return VOL_SHARE if rv is None or rv > VOL_LINE else 1.0
 
 
@@ -226,6 +230,8 @@ async def _products(sat, settled):
 
 async def settings():
     s = await db[STATE].find_one({"_id": "settings"}) or {}
+    if s.get("size_v") != SIZE_V:
+        s = {"enabled": s.get("enabled", True)}
     return {k: s.get(k, v) for k, v in DEFAULTS.items()}
 
 
@@ -244,8 +250,11 @@ async def save_settings(patch, who):
             clean[k] = x
     if not clean:
         raise ValueError("Nothing to change")
+    if set(clean) - {"enabled"}:
+        cur = await settings()
+        clean = {**{k: cur[k] for k in ("capital", "leverage", "keep_free_pct")}, **clean, "size_v": SIZE_V}
     await db[STATE].update_one({"_id": "settings"}, {"$set": clean}, upsert=True)
-    await event(f"Settings changed by {who}: " + ", ".join(f"{k} = {v:g}" if not isinstance(v, bool) else f"{k} = {'on' if v else 'off'}" for k, v in clean.items()), "info")
+    await event(f"Settings changed by {who}: " + ", ".join(f"{k} = {v:g}" if not isinstance(v, bool) else f"{k} = {'on' if v else 'off'}" for k, v in clean.items() if k in ("enabled", "capital", "leverage")), "info")
 
 
 async def event(text, level="info", sat=None):
@@ -303,6 +312,12 @@ async def step(now=None):
             return doc                                                  # ask again on the next pass; the prices stay those of 21:30
         doc.update(spot=spot, entry_ts=et, legs=[[side, sym, prods[sym]["k"], prods[sym]["type"], prods[sym].get("taker"), prods[sym].get("cap")] for side, sym in legs],
                    seen_live=now.timestamp() < et + 3 * STEP, created=iso(now_utc()), settings=cfg, stop=STOP, close=st - LATE, rv30=rv, share=share_of(rv))         # the rule the trade opens with stays with it
+        if not doc["share"]:                                            # the volatile week (owner, 29 Dec 2026): no trade, and the reason is kept
+            why = f"volatile week: BTC's 30-day volatility is {rv:.1%}, above {VOL_LINE:.1%}" if rv is not None else "BTC's 30-day volatility could not be read"
+            doc.update(status="skipped", why=why, legs_not_traded=doc.pop("legs"), lots=0)
+            await db[COLL].replace_one({"_id": key}, doc, upsert=True)
+            await event(f"{key}: no trade, {why}", "info", sat)
+            return doc
     legs = [(l[0], l[1]) for l in doc["legs"]]
     prods = {l[1]: {"k": l[2], "type": l[3], "taker": l[4], "cap": l[5]} for l in doc["legs"]}
     series = {}
@@ -330,7 +345,7 @@ async def step(now=None):
             except Exception as e:
                 doc["market_entry"] = None
                 log.warning("market quotes at entry: %s", e)
-        how = "" if "share" not in doc else (f" ({'half' if share < 1 else 'full'} size: 30-day volatility " + (f"{doc['rv30']:.1%}" if doc.get("rv30") is not None else "could not be read") + f", line {VOL_LINE:.1%})")
+        how = "" if "share" not in doc else (f" (30-day volatility " + (f"{doc['rv30']:.1%}" if doc.get("rv30") is not None else "could not be read") + f", line {VOL_LINE:.1%})")
         await event(f"{key}: paper trade opened, {lots} lots per leg{how}. Sold {prods[legs[0][1]]['k']:,.0f} put and call, bought {prods[legs[2][1]]['k']:,.0f} put and "
                     f"{prods[legs[3][1]]['k']:,.0f} call. Credit ${r['credit'] * lots * 0.001:,.2f}" + ("" if doc.get("seen_live") else " (rebuilt from Delta's history: the bot was not running at 21:30)"), "info", sat)
     r = run(sat, et, st, doc["spot"], legs, prods, series, now.timestamp(), settle, doc.get("lots"), stop=stop, close=close, late=late)
@@ -483,9 +498,8 @@ async def dashboard():
             "journal": list(reversed(journal)), "events": events,
             "rules": ["Target: none. Stop: none. The trade is closed by the clock, at Saturday 17:04 IST, and the wings limit the loss.", "Every Friday 21:30 IST (prices of the 5-minute candle, known at 21:35): sell the put and the call at the strike nearest Delta's BTC index; buy the put nearest 5% below and the call nearest 5% above. Only strikes listed at 21:30.",
                       "Paper fills: sold legs at the mark less 1% (at least $0.10), bought legs at the mark plus 1%, as in the backtest.",
-                      "CLOSED AT 17:04 (owner, 25 Dec 2026): no stop and no target; at Saturday 17:04 IST the two sold options are bought back and the two wings sold, so the money is free for Option Picks at 17:06. The wings cap the loss at about (5% of BTC - the credit) per BTC. Trades opened before keep the rule they opened with (held to the 17:30 settlement; before 18 Dec the 2x stop). Delta's fees with 18% GST on entry and exit.",
-                      "Lots by Delta's margin rule from the capital, capital kept free and leverage, fixed when the trade opens.",
-                      f"HALF SIZE IN VOLATILE WEEKS (owner, 22 Dec 2026): when BTC's 30-day realised volatility at the entry is above {VOL_LINE:.1%} (Delta's BTCUSD hourly closes, per year), half the lots; at {VOL_LINE:.1%} or below, full size. "
-                      "In the backtest 34 of 155 weeks were half size: it lowered the largest drop by almost half for about the same profit.",
+                      "CLOSED AT 17:04 (owner, 25 Dec 2026): no stop and no target; at Saturday 17:04 IST the two sold options are bought back and the two wings sold. Option Picks (17:03) is skipped that Saturday. The wings cap the loss at about (5% of BTC - the credit) per BTC. Trades opened before keep the rule they opened with (held to the 17:30 settlement; before 18 Dec the 2x stop). Delta's fees with 18% GST on entry and exit.",
+                      "Lots = capital × leverage ÷ 2 ÷ BTC price × 1,000 on each option, fixed when the trade opens. The leverage counts the put and the call together.",
+                      f"NO TRADE IN VOLATILE WEEKS (owner, 29 Dec 2026): when BTC's 30-day realised volatility at the entry is above {VOL_LINE:.1%} (Delta's BTCUSD hourly closes, per year). In the backtest 31 of 143 weeks were skipped.",
                       "Market view: the live best bid and ask when the bot saw the entry, to check whether the rule's prices could be traded.",
                       "Paper only: no keys, no orders."]}

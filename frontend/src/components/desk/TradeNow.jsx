@@ -11,7 +11,7 @@ import { n, signedUsd } from "@/lib/fmt";
 const SPAN = { picks: 86400, solo: 86400, fly: 7 * 86400 };
 // Target, stop and close of each trade, always shown with it (owner, 25 Dec 2026: "the target is not showing"). tests/test_sysaudit.py compares them with the rules.
 const PLAN = {
-  picks: ["none", "each leg at 2x its sell price", "settles at 17:30"], fly: ["none", "none, the wings limit the loss", "Saturday 17:04"],
+  picks: ["none", "none, the bought put and call limit the loss", "settles at 17:30"], fly: ["none", "none, the wings limit the loss", "Saturday 17:04"],
   night: ["50% of the premium", "none, the wings limit the loss", "16:45"], down: ["80% of the premium", "none, the wings limit the loss", "17:04"], day: ["none", "none, the wing limits the loss", "16:45"],
 };
 const planOf = (s, title = "") => PLAN[s !== "solo" ? s : /Night Strangle/.test(title) ? "night" : /Down Strangle/.test(title) ? "down" : /Day Put/.test(title) ? "day" : ""];
@@ -32,7 +32,7 @@ export default function TradeNow({ s, className = "" }) {
   return (
     <Card title={open ? "Open trade" : "Next trade"} sub={open ? "paper, live prices" : "at prices now, paper size"} className={className} testid="trade-now">
       {!open && !next ? (
-        <p className="text-[13px] text-slate-400">No entry applies at today's market type.{idle ? ` The next check is ${idle.time} ${idle.day}.` : ""}</p>
+        <p className="text-[13px] text-slate-400">No trade fits the rule now.{idle ? ` The next check is ${idle.time} ${idle.day}.` : ""}</p>
       ) : <>
         <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
           {end && <Countdown ts={end} now={now} span={open ? Math.max(3600, open.end - open.in) : SPAN[s]} color={me.color} size={124} label={open ? "Ends" : "Entry"} sub={open ? (open.end_word === "buy back" ? "to buy-back" : "to settlement") : `to ${next.time} ${next.day}`} />}
@@ -45,7 +45,7 @@ export default function TradeNow({ s, className = "" }) {
         {plan && <dl className="mt-3 grid gap-x-4 gap-y-1.5 rounded-sm border border-line bg-panel2/50 px-3 py-2 text-[12.5px] sm:grid-cols-3" data-testid="trade-plan">{[["Target", plan[0], "text-teal-300"], ["Stop", plan[1], "text-red-300"], ["Closes at the latest", plan[2], "text-amber-300"]].map(([k, v, c]) => <div key={k}><dt className={`text-[11.5px] ${c}`}>{k}</dt><dd className="font-semibold leading-snug text-slate-100">{v}</dd></div>)}</dl>}
         <TargetOrders sold={sold} take={open ? open.take : next?.figures?.take} close={plan?.[2]} open={!!open} />
         {g ? <div className="mt-3"><Payoff g={g} btc={btc} H={170} lines={[...new Set(sold.map((l) => l.k))].map((k) => ({ x: k, label: `sold ${n(k / 1000, 1)}k`, color: me.color }))} /></div> : <p className="mt-3 text-[12.5px] text-slate-500">The profit graph appears when Delta shows prices for these options.</p>}
-        {g && <dl className="mt-2 grid grid-cols-2 gap-x-2 gap-y-2 border-t border-line pt-2 sm:grid-cols-3"><Fig label="Premium" value={money(credit)} /><Fig label="Most it can make" value={money(g.best)} cls="text-teal-300" /><Fig label="If BTC jumps 10%" value={far == null ? "—" : signedUsd(far, 0)} cls={tone(far)} sub={s === "picks" ? "the worse side, if the 2x stops did not fill" : "the worse side"} /></dl>}
+        {g && <dl className="mt-2 grid grid-cols-2 gap-x-2 gap-y-2 border-t border-line pt-2 sm:grid-cols-3"><Fig label="Premium" value={money(credit)} /><Fig label="Most it can make" value={money(g.best)} cls="text-teal-300" /><Fig label="If BTC jumps 10%" value={far == null ? "—" : signedUsd(far, 0)} cls={tone(far)} sub="the worse side" /></dl>}
         {be.length > 0 && <p className="mt-2 text-[12.5px] text-slate-300">{be.length > 1 ? <>No loss if BTC ends between <b className="font-mono text-slate-50">{n(be[0], 0)}</b> and <b className="font-mono text-slate-50">{n(be[be.length - 1], 0)}</b>.</> : <>Break-even at <b className="font-mono text-slate-50">{n(be[0], 0)}</b>.</>}{btc ? <> BTC is at <span className="font-mono">{n(btc, 0)}</span>.</> : null}</p>}
         <p className="mt-1 text-[11px] text-slate-500">Move along the graph to see the result at any BTC price. Held to expiry, before fees{open ? "" : "; prices change until the entry"}.</p>
       </>}

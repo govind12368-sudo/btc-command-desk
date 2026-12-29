@@ -7,11 +7,8 @@ The same three easy questions for EVERY option strategy of the site, now and in 
 and, as information, the premium as a part of BTC's price.
 
 It is taken 2 minutes before the entry and again at the entry; both are kept (collection signal_checks) and shown beside the prices now.
-IT CHANGES NO RULE AND STOPS NO TRADE: every strategy goes on following its own rule. The limits come from the study of the 17:03 sale (research2/deep4), where the first two
-are Closing Bell's own rule. For Option Picks at 17:06 with its 2x stop, at real traded prices (754 trades),
-days that passed made $5,219 and days with a fail lost $1,506 (2024-25 -$1,703, 2026 +$197). The first text of 29 Dec said "weaker, not losing": that came from Delta's mark prices, which real
-buyers do not pay. For the other strategies the limits are not tested.
-Never tell the owner to skip because of this check, except where it is the strategy's own rule (Closing Bell).
+IT CHANGES NO RULE AND STOPS NO TRADE: every strategy goes on following its own rule. Since 29 Dec 2026 all three are the rule of Option Picks and Closing Bell themselves (closing.decide), from the study of the
+17:03 sale (research2/deep4). For the other strategies the limits are not tested, so the check is information there and never a reason to skip.
 
 Every strategy on the Strategy Board is included by itself (board.LINK); a strategy that is not on the board is added in OTHERS. tests/test_sigcheck.py fails when an option strategy
 has no check, or when its page does not show the card. Admin only: it shows strikes and clock times. Reads Delta's public API; no keys, no orders.
@@ -31,10 +28,8 @@ PUT_MIN, SHARE_MIN, BALANCE_MIN = 10.0, 0.85, 0.15
 NEAR, IDLE = 600, 600                                 # within NEAR seconds of an entry the board is read all the time, else every IDLE seconds
 KEY = {"Option Picks": "picks", "One Trade Plan": "solo", "Saturday Fly": "fly", "Closing Bell": "closing"}
 OTHERS = ("Closing Bell",)                            # option strategies that are not on the Strategy Board
-MEANS = {
-    "closing": "The first two checks are this strategy's own rule: if one fails, it skips the day. The third is extra information.",
-    "picks": "Option Picks follows its own rule, not this check. At the prices buyers really paid (Apr 2024 to Dec 2026, $4,000 at 25x), days that passed everything won 64% and made $15 a trade. Days with a fail won 49% and lost $4 a trade, so in total they made no profit. Take a fail here as a warning.",
-}
+_OWN = "These three checks are the rule itself: if one fails, skip the day. It is also skipped when the Saturday Fly or a Down Strangle still uses the money."
+MEANS = {"closing": _OWN, "picks": _OWN}
 MEANS_ELSE = "This strategy follows its own rule, not this check. These limits were tested for the 5:03 PM sale only, so read them here as information about the price you get."
 HEARTBEAT = {"computed_at": None, "error": None}
 _NEXT = {}                                            # key -> the next entry as last read
@@ -135,7 +130,7 @@ async def read(now_ts):
     for name in board.LINK:
         mine = [x for x in b.get("coming") or [] if x["name"] == name]
         x = next((x for x in mine if x["state"] == "run"), None)
-        out[key_of(name)] = ({"key": key_of(name), "name": name, "to": board.LINK[name], "ts": x["ts"], "expiry": x["expiry"], "title": x.get("trade") or x["title"], "enabled": True,
+        out[key_of(name)] = ({"key": key_of(name), "name": name, "to": board.LINK[name], "ts": x["ts"], "expiry": x["expiry"], "title": x.get("trade") or x["title"], "enabled": True, "atm": name == board.PICKS,
                               "lines": [l for l in (x.get("figures") or {}).get("lines") or [] if l.get("strike")]} if x
                              else {"key": key_of(name), "name": name, "to": board.LINK[name], "ts": None, "idle_ts": mine[0]["ts"] if mine else None, "enabled": True})
     out["closing"] = await _closing_row(now_ts)
@@ -150,7 +145,8 @@ async def look(x):
     """The check of one coming entry at the prices now, and what the strategy's own rule says."""
     if not x.get("ts"):
         return None, None
-    if x.get("atm"):                                  # Closing Bell: its own look at the order book, so the strikes are the signal's
+    v = None
+    if x.get("atm"):                                  # Option Picks and Closing Bell: the signal's own look at the order book, so the strikes and the decision are the signal's
         import closing as cb
         v = await cb._look(date.fromisoformat(x["expiry"]), await cb.settings())
         price = v and v["price"]
@@ -160,21 +156,18 @@ async def look(x):
         price = next((v["spot"] for v in ch.values() if v.get("spot")), None)
         sold = sold_of(x.get("lines"), ch)
     c = check(sold, price)
-    return c, own(x["key"], c)
+    return c, own(x["key"], c, v)
 
 
-def own(key, c):
-    """What the strategy's own rule does at these prices. Only the two price rules that exist; the strategies' own code decides, not this text."""
+def own(key, c, v=None):
+    """What the strategy's own rule does at these prices. v: Closing Bell's look, whose decision is the rule of Option Picks and Closing Bell."""
     if not c:
         return None
-    if key == "closing":
-        bad = next((i for i in c["items"] if i["key"] in ("put", "share") and not i["ok"]), None)
-        return {"action": "SKIP" if bad else "TRADE", "why": "The put is too cheap" if bad and bad["key"] == "put" else "Buyers pay too little" if bad else "Both checks of its rule pass"}
-    if key == "picks":
-        import optpicks as op
-        put = next((l["mark"] for l in c["legs"] if l["type"] == "P"), None)
-        skip = put is not None and put < op.PUT_MIN
-        return {"action": "SKIP" if skip else "TRADE", "why": f"Delta's price of the put is under ${op.PUT_MIN:.0f}" if skip else f"Delta's price of the put is ${op.PUT_MIN:.0f} or more"}
+    if key in ("closing", "picks"):
+        import closing as cb
+        l = {x["type"]: x for x in c["legs"]}
+        d = v or cb.decide(l["P"]["bid"], l["C"]["bid"], l["P"]["mark"], l["C"]["mark"], c["price"])
+        return {"action": d["action"], "why": d["why"]}
     return {"action": "TRADE", "why": "Its market type and time fit"}
 
 
@@ -182,7 +175,7 @@ def own(key, c):
 def message(x, c, o):
     val = lambda i: f"${i['value']:,.2f}" if i["unit"] == "usd" else f"{i['value']:.0%}"
     need = lambda i: f"${i['need']:,.0f}" if i["unit"] == "usd" else f"{i['need']:.0%}"
-    return (f"{x['name']} in 2 minutes: {c['passed']} of {c['total']} checks pass",
+    return (f"{x['name']}: {o['action']} in 2 minutes",
             [("Trade", x["title"]), ("Entry", datetime.fromtimestamp(x["ts"], IST).strftime("%H:%M IST"))] + [(i["label"], f"{val(i)} ({'pass' if i['ok'] else 'fail'}, needs {need(i)})") for i in c["items"]]
             + [("Its own rule says", f"{o['action']}. {o['why']}")])
 
@@ -190,14 +183,33 @@ def message(x, c, o):
 async def _tell(x, c, o):
     try:
         import myalerts
-        if x["key"] != "closing" and await myalerts.on("sigcheck"):       # Closing Bell sends its own message at the same minute
+        if x["key"] not in ("closing", "picks") and await myalerts.on("sigcheck"):       # Closing Bell sends the message of this trade at the same minute
             await myalerts.send(f"sigcheck-{x['key']}-{x['ts']}", "sigcheck", *message(x, c, o), x["to"])
     except Exception:
         log.exception("signal check alert")
 
 
+async def fly_skip(now_ts):
+    """Friday 21:28 in a volatile week: say SKIP, once. A week without a trade has no price check, so nothing else would say it."""
+    n = datetime.fromtimestamp(now_ts, IST)
+    if n.weekday() != 4 or not (n.hour, n.minute) in ((21, 28), (21, 29)):
+        return None
+    import satpaper as sp
+    v = await sp.vol_now()
+    if v.get("share") != 0 or not (await sp.settings())["enabled"]:
+        return None
+    import myalerts
+    if await myalerts.on("sigcheck"):
+        await myalerts.send(f"sigcheck-flyskip-{n:%Y-%m-%d}", "sigcheck", "Saturday Fly: SKIP this week", [("Why", f"BTC's 30-day volatility is {v['rv30']:.1%}, above {v['line']:.1%}"), ("Do now", "No trade tonight")], "/saturday-sl2x?tab=paper")
+    return v
+
+
 async def step(now_ts=None):
     now_ts = now_ts or time.time()
+    try:
+        await fly_skip(now_ts)
+    except Exception:
+        log.exception("fly skip message")
     near = any(v.get("ts") and v["ts"] - NEAR <= now_ts < v["ts"] + GRACE for v in _NEXT.values())
     if not _NEXT or near or now_ts - _READ["at"] >= IDLE:
         await read(now_ts)

@@ -24,6 +24,16 @@ const Row = ({ k, v, cls = "text-slate-400" }) => (
   <div className="grid grid-cols-[92px_minmax(0,1fr)] gap-x-2 py-1"><dt className={`text-[12px] ${cls}`}>{k}</dt><dd className="text-[13px] leading-snug text-slate-100">{v}</dd></div>
 );
 
+/** Option Picks and Closing Bell: the rule from the server (backend/optpicks.py rules_text, closing.py RULES), one line for each step, in letters you can read at a glance. */
+export function StepsRule({ items, testid }) {
+  return (
+    <Frame title="The rule" sub="India time" testid={testid}>
+      <dl className="divide-y divide-line/60">{(items || []).map((x) => (
+        <div key={x.label} className="grid gap-x-5 gap-y-0.5 py-2 sm:grid-cols-[150px_minmax(0,1fr)]"><dt className="text-[14.5px] font-semibold text-amber-300">{x.label}</dt><dd className="max-w-[92ch] text-[14.5px] leading-relaxed text-slate-100">{x.text}</dd></div>))}</dl>
+    </Frame>
+  );
+}
+
 /** One Trade Plan. trades: the four trades; size: the practice bot's own capital and leverages; next: {kind, sure}; openKind: the trade that is open. */
 export function PlanRule({ trades, size, next, openKind }) {
   const lev = (t) => size[t.lev] || 0;
@@ -62,23 +72,22 @@ export function PlanRule({ trades, size, next, openKind }) {
 }
 
 // Saturday Fly, in the order you do it. Checked against satpaper.py and satfly.py by tests/test_sysaudit.py.
-const FLY = { open: "Friday 21:30", close: "Saturday 17:04", wing: "5%", vol: "55.2%", lev: "10x" };
-export function FlyRule({ practice = false, half = null, rv = null }) {
+const FLY = { open: "Friday 21:30", close: "Saturday 17:04", wing: "5%", vol: "55.2%" };
+export function FlyRule({ lev = 10, rv = null }) {
+  const skip = rv != null && rv > 0.552;
   return (
     <Frame title="The rule" sub="one trade a week · India time" testid="fly-easy">
       <dl className="grid gap-x-8 divide-y divide-line/60 md:grid-cols-2 md:divide-y-0">
+        <Row k="Look first" v={<>BTC's 30-day volatility. Above {FLY.vol}: <b className="text-red-300">SKIP</b> the week{rv != null ? <>. Now {n(rv * 100, 1)}%: <b className={skip ? "text-red-300" : "text-teal-300"}>{skip ? "SKIP" : "TRADE"}</b></> : null}</>} />
         <Row k="Open" v={<b className="font-mono">{FLY.open}</b>} />
         <Row k="Close" v={<><b className="font-mono">{FLY.close}</b>, always, in profit or in loss</>} />
         <Row k="Sell" cls="text-amber-300" v="1 put and 1 call at BTC's price (the same strike), Saturday 17:30 expiry" />
         <Row k="Target" v="None" />
         <Row k="Buy to protect" cls="text-teal-300" v={`1 put ${FLY.wing} below and 1 call ${FLY.wing} above, on all the lots`} />
         <Row k="Stop" v="None. The two bought options limit the loss" />
-        <Row k="Size" v={<><b className="font-mono">{FLY.lev}</b>, and half of it in a wild week</>} />
-        <Row k="Wild week" v={<>BTC's 30-day volatility is above {FLY.vol}{rv != null ? <>. Now {n(rv * 100, 1)}%: <b className={half ? "text-amber-300" : "text-teal-300"}>{half ? "half size" : "full size"}</b></> : null}</>} />
+        <Row k="Size" v={<><b className="font-mono">{n(lev, lev % 1 ? 1 : 0)}x</b> ({n(lev / 2, lev % 2 ? 1 : 0)}x on the put, {n(lev / 2, lev % 2 ? 1 : 0)}x on the call)</>} />
       </dl>
-      <Always items={["It wins when BTC stays near the price at which you opened. It loses when BTC moves far, up or down.", practice
-        ? "Practice size: 10x counts both sold options together, with 10% of the capital kept free. The backtest puts 10x on each of the two, so practice results are a little under half of the backtest's."
-        : "Backtest size: 10x on each of the two sold options. The practice bot counts both together and keeps 10% free, so its results are a little under half of these."]} />
+      <Always items={["It wins when BTC stays near the price at which you opened. It loses when BTC moves far, up or down.", "Option Picks is skipped on a Saturday when the Fly is open: both need the same money at 17:02."]} />
     </Frame>
   );
 }

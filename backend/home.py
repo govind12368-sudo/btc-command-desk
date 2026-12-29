@@ -38,8 +38,8 @@ async def _option_picks(admin):
         return None
     key = op.ENABLED[0]
     bt = ((d.get("backtest") or {}).get(key) or {}).get("stats") or {}
-    card = {"key": "optpicks", "name": "Option Picks", "to": "/option-picks", "kind": "options", "when": "17:06 IST, expiry 17:30 · every day",
-            "backtest": {"trades": bt.get("trades"), "win_rate": bt.get("win_rate"), "net": bt.get("net"), "since": "2024-01-01", "size": d.get("size_label")}}
+    card = {"key": "optpicks", "name": "Option Picks", "to": "/option-picks", "kind": "options", "when": "17:03 IST, expiry 17:30 · every day",
+            "backtest": {"trades": bt.get("trades"), "win_rate": bt.get("win_rate"), "net": bt.get("net"), "since": "2024-04-01", "size": d.get("size_label")}}
     if admin:
         today = datetime.now(IST).date().isoformat()
         t = next((x for x in d.get("live") or [] if x.get("key") == key and x.get("day") == today), None)
@@ -51,7 +51,7 @@ async def _option_picks(admin):
 
 
 async def _saturday(admin, name):
-    card = {"key": "saturday", "name": name, "to": "/saturday-sl2x", "kind": "options", "when": "Friday 21:30 IST → Saturday 17:04" + (" · half size in volatile weeks" if admin else "")}
+    card = {"key": "saturday", "name": name, "to": "/saturday-sl2x", "kind": "options", "when": "Friday 21:30 IST → Saturday 17:04" + (" · no trade in volatile weeks" if admin else "")}
     import satfly
     o = await asyncio.to_thread(satfly.overview)
     st = (o or {}).get("stats") or {}
@@ -218,7 +218,7 @@ def _today_plan(cards, admin):
     if "optpicks" in by:
         o = by["optpicks"]
         # every day, Saturday too: the paper bot's only skip rule is the put's price (the card used to say "skipped on Saturday", which the bot never did)
-        rows.append({"time": "17:06 → 17:30", "what": "Option Picks · ATM straddle", "status": (o.get("today") or {}).get("status", "—"), "next": o.get("next_entry"), "to": "/option-picks"})
+        rows.append({"time": "17:03 → 17:30", "what": "Option Picks · put and call with protection", "status": (o.get("today") or {}).get("status", "—"), "next": o.get("next_entry"), "to": "/option-picks"})
     if "saturday" in by:
         s = by["saturday"]
         rows.append({"time": "Fri 21:30 → Sat 17:04", "what": f"{s['name']} · iron fly", "status": (s.get("today") or {}).get("status", "—") if admin else "—", "next": s.get("next_entry"), "to": "/saturday-sl2x"})

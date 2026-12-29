@@ -13,15 +13,16 @@ The four trades:
   Night Strangle   the Market Plan's 23:30 strangle on a Range night: sell the put 4% below and the call 4% above, insurance wing by the Plan's
                    rule, buy back at 50% of the credit, otherwise at 16:45. The Plan's own rule code (mtplan.py: choose, pick_wing, run).
   Down Strangle    the same strangle on a Down night, as the Market Plan trades it: 80% target (checked to 16:45), otherwise bought back at
-                   17:04, so its money is free for Option Picks at 17:06 (owner, 25 Dec 2026; 17:09 the day before, the 17:30 settlement until then).
-  Day Put: Up      sell the put nearest BTC's price, buy the put nearest 3% of BTC's price lower on ALL the lots, buy back at 16:45. Not sold
+                   17:04 (owner, 25 Dec 2026). Since 29 Dec 2026 Option Picks buys its protection at 17:02, so on a day a Down Strangle runs to 17:04
+                   Option Picks is skipped (closing.busy).
+  Day Put: Up      sell the put nearest 0.5% below BTC's price (owner, 29 Dec 2026, "more secure"; at BTC's price before that), buy the put nearest 3% of BTC's price lower on ALL the lots, buy back at 16:45. Not sold
                    when BTC is more than 2% below its price 24 hours earlier. No target, no stop: the wing is the limit.
   Day Put: Range   the same with the sold put nearest 0.5% below BTC's price.
 Sizes: BTC per sold leg = capital x that trade's leverage / sold legs / BTC price, rounded down to 0.001 BTC. Every trade is sized at 10x
 (owner, 25 Dec 2026; before that Day Put 5x, Night Strangle 15x, Down Strangle 12x, the sizes the study chose on 2024-25). The rules did not change with it.
 
-Backtest (solo_history.json): Delta Exchange India, 1 Feb 2024 - 21 Dec 2026, 1,012 trades. Strangle rows are Night Strangle's and the Market
-Plan's own replayed trades; Day Put rows are the exact re-run on 1-minute marks. tests/test_solo.py pins the figures quoted below to the file.
+Backtest (solo_history.json): Delta Exchange India at real traded prices, 1 Apr 2024 - 28 Dec 2026, 981 trades, the Excel "Option Picks One Trade Plan and
+Saturday Fly together". tests/test_solo.py pins the figures quoted below to the file. (Until 29 Dec 2026: mark prices, 1,012 trades, the Up put at BTC's price.)
 
 Paper only: no keys, no orders; reads Delta Exchange India's public API. Its trades are its own (collection solo_trades). The Market Plan's
 and Night Strangle's own paper bots were stopped and their pages taken off the menu on 23 Dec 2026 (owner); this plan still runs on the
@@ -55,7 +56,7 @@ TICK = 30
 
 # The two Day Put entries, added to the Plan's slot table so its rule code (entry time, strike choice, run) serves them. The Plan only walks
 # its own ORDER ("down", "up", "range"), so it never sees these two; its three slots are not touched (tests/test_solo.py).
-mp.SLOTS.setdefault("solo_up", {"h": 8, "legs": (("P", 0.0),), "take": None, "market": "Up", "weekdays": (0, 1, 2, 3, 4, 6), "label": "Day Put: Up", "entry": "09:30 IST"})
+mp.SLOTS.setdefault("solo_up", {"h": 8, "legs": (("P", -0.005),), "take": None, "market": "Up", "weekdays": (0, 1, 2, 3, 4, 6), "label": "Day Put: Up", "entry": "09:30 IST"})
 mp.SLOTS.setdefault("solo_range", {"h": 5, "legs": (("P", -0.005),), "take": None, "market": "Range", "weekdays": (0, 1, 2, 3, 4, 6), "label": "Day Put: Range", "entry": "12:30 IST"})
 
 LAST = "17:04"                                 # the Down Strangle's last buy-back (mtplan.LATE before the expiry): owner, 25 Dec 2026
@@ -77,11 +78,11 @@ KINDS = {
     "down": {"name": "Down Strangle", "check": "night", "market": "Down", "lev": "lev_down", "take": 0.8, "hold": False, "close": LAST, "nlegs": 2, "when": "23:30, Down market",
              "sell": "Sell the put nearest 4% below BTC and the call nearest 4% above, for the next day's 17:30 expiry. Half the money on each.",
              "wing": "Buy the insurance wing for each side: the nearest strike 1, 2, 3 or 5% further out that costs at most 10% of that side's premium. If none is that cheap, the nearest one on fewer lots, so it costs 10%.",
-             "exit": "Buy both sold options back when together they cost 20% of the credit (80% kept), checked every 15 minutes to 16:45. Not reached: buy both back at 17:04 and sell the wings, so the money is free before Option Picks at 17:06.",
+             "exit": "Buy both sold options back when together they cost 20% of the credit (80% kept), checked every 15 minutes to 16:45. Not reached: buy both back at 17:04 and sell the wings, so the trade is over before the 17:30 expiry. Option Picks (17:03) is skipped on such a day.",
              "stop": "No stop. The wing limits a crash.",
-             "steps": ["Buy the insurance wing right after selling", "Buy back when the sold side costs 20% of the credit (checked every 15 minutes to 16:45)", "Not reached: buy both back at 17:04 and sell the wings, before Option Picks at 17:06"]},
+             "steps": ["Buy the insurance wing right after selling", "Buy back when the sold side costs 20% of the credit (checked every 15 minutes to 16:45)", "Not reached: buy both back at 17:04 and sell the wings. Option Picks (17:03) is skipped on such a day"]},
     "day_up": {"name": "Day Put: Up", "check": "up", "market": "Up", "lev": "lev_day", "take": None, "hold": False, "close": "16:45", "nlegs": 1, "when": "09:30, Up market",
-               "sell": "Sell the put whose strike is nearest BTC's price, today's 17:30 expiry. Not sold when BTC is more than 2% below its price 24 hours earlier.",
+               "sell": "Sell the put whose strike is nearest 0.5% below BTC's price, today's 17:30 expiry. Not sold when BTC is more than 2% below its price 24 hours earlier.",
                "wing": "Buy the put nearest 3% lower on ALL the lots, at the same moment. The Day Put is never sold without it.",
                "exit": "Buy the sold put back at 16:45, whatever it costs, and sell the wing. No early target.",
                "stop": "No stop. The wing on every lot is the limit: the most it can lose is the gap between the two strikes less the credit.",
@@ -98,35 +99,34 @@ for _k, _v in KINDS.items():
 # the same rules in a few words, for the table on the page
 SHORT = {"night": {"sell": "Put 4% below BTC and call 4% above, next day's 17:30 expiry", "wing": "A cheap put and call further out: at most 10% of the premium"},
          "down": {"sell": "Put 4% below BTC and call 4% above, next day's 17:30 expiry", "wing": "A cheap put and call further out: at most 10% of the premium"},
-         "day_up": {"sell": "Put at BTC's price, today's 17:30 expiry. Skip it if BTC fell more than 2% in 24 hours", "wing": "Put 3% lower, on all the lots, at the same moment"},
+         "day_up": {"sell": "Put 0.5% below BTC, today's 17:30 expiry. Skip it if BTC fell more than 2% in 24 hours", "wing": "Put 3% lower, on all the lots, at the same moment"},
          "day_range": {"sell": "Put 0.5% below BTC, today's 17:30 expiry", "wing": "Put 3% lower, on all the lots, at the same moment"}}
-TITLE = {"night": "Sell the put 4% below and the call 4% above", "down": "Sell the put 4% below and the call 4% above", "day_up": "Sell the put at BTC's price, buy the put 3% lower",
+TITLE = {"night": "Sell the put 4% below and the call 4% above", "down": "Sell the put 4% below and the call 4% above", "day_up": "Sell the put 0.5% below BTC, buy the put 3% lower",
          "day_range": "Sell the put 0.5% below BTC, buy the put 3% lower"}
 
-# The backtest at the sizes the paper bot opens on ($4,000; 10x on every trade): tests/test_solo.py recomputes
-# every figure from solo_history.json with the site's own size rule. real_net: the same trades at Delta's recorded traded prices where a trade
-# was recorded in the first minutes (82% of the entries), else the backtest price.
-BACKTEST = {"period": "Delta India 1 Feb 2024 - 21 Dec 2026", "capital": 4000, "lev_day": 10, "lev_night": 10, "lev_down": 10, "trades": 1012, "wins": 863, "losses": 149, "win_rate": 0.853,
-            "net_fixed": 15737.72, "per_year": 1.349, "years": {"2024": 7094.45, "2025": 4475.02, "2026": 4168.25}, "max_dd": 934.03, "max_dd_pct": 0.234, "worst": -758.32,
-            "worst_day": "2024-12-26", "per_month": 449.65, "months": 35, "months_in_profit": 29, "end_compounded": 110020.77, "max_lots": MAX_LOTS, "skipped_seat": 22, "skipped_fall": 32,
-            "real_net": 15889.34, "real_share": 0.82,
-            "by_kind": {"day_up": {"trades": 283, "win": 0.721, "net": 8599.35, "worst": -715.99}, "day_range": {"trades": 294, "win": 0.820, "net": 2708.36, "worst": -758.32},
-                        "night": {"trades": 207, "win": 0.995, "net": 1339.37, "worst": -9.13}, "down": {"trades": 228, "win": 0.93, "net": 3090.64, "worst": -476.02}},
-            "note": "A backtest on Delta's recorded prices: it shows what the rules did, not what they will do. The 10x size was chosen by the owner on 25 Dec 2026 after all three years had been seen, "
-                    "so no year here is a clean unseen test."}
+# The backtest at $4,000 and 10x on every trade: tests/test_solo.py recomputes every figure from solo_history.json with the site's own size rule. The prices are
+# Delta's real traded prices (real_share = the entries at which every sold option had a real trade within 10 minutes; the rest at Delta's mark price, 3% worse).
+BACKTEST = {"period": "Delta India 1 Apr 2024 - 28 Dec 2026", "capital": 4000, "lev_day": 10, "lev_night": 10, "lev_down": 10, "trades": 981, "wins": 873, "losses": 108, "win_rate": 0.89,
+            "net_fixed": 11755.15, "per_year": 1.069, "years": {"2024": 4750.95, "2025": 3491.78, "2026": 3512.43}, "max_dd": 907.65, "max_dd_pct": 0.227, "worst": -771.72,
+            "worst_day": "2024-12-26", "per_month": 356.22, "months": 33, "months_in_profit": 30, "end_compounded": 61296.51, "max_lots": MAX_LOTS, "skipped_seat": 22, "skipped_fall": 27,
+            "real_net": 11755.15, "real_share": 0.81,
+            "by_kind": {"day_up": {"trades": 250, "win": 0.844, "net": 5556.46, "worst": -623.88}, "day_range": {"trades": 288, "win": 0.823, "net": 2269.92, "worst": -771.72},
+                        "night": {"trades": 207, "win": 0.986, "net": 1138.97, "worst": -10.92}, "down": {"trades": 236, "win": 0.936, "net": 2789.8, "worst": -495.17}},
+            "note": "A backtest: it shows what the rules did, not what they will do. The version was chosen by the owner on 29 Dec 2026 after all three years had been seen, "
+                    "so no year here is a clean unseen test. On 182 of the 443 strangle nights Delta listed no option further out for one side, so that side had no protection."}
 # Crash test: the average loss of the backtest's trades, as a share of the capital at 1x, if BTC ends this far from the entry price (the worse
-# side for a strangle), from each trade's own strikes and wings. Times the trade's leverage = the share of the capital lost. Negative = still a profit.
-STRESS = {"day_up": {0.03: 0.02573, 0.05: 0.02624, 0.08: 0.02624, 0.10: 0.02624}, "day_range": {0.03: 0.02308, 0.05: 0.02723, 0.08: 0.02723, 0.10: 0.02723},
-          "night": {0.03: -0.00037, 0.05: 0.00529, 0.08: 0.01892, 0.10: 0.02701}, "down": {0.03: -0.00081, 0.05: 0.00453, 0.08: 0.01787, 0.10: 0.02547}}
+# side for a strangle), from each trade's own strikes and wings, entry fees in. Times the trade's leverage = the share of the capital lost. Negative = still a profit.
+STRESS = {"day_up": {0.03: 0.02284, 0.05: 0.02723, 0.08: 0.02723, 0.10: 0.02723}, "day_range": {0.03: 0.02296, 0.05: 0.02709, 0.08: 0.02709, 0.10: 0.02709},
+          "night": {0.03: -0.00036, 0.05: 0.006, 0.08: 0.02014, 0.10: 0.0288}, "down": {0.03: -0.00079, 0.05: 0.00512, 0.08: 0.01905, 0.10: 0.02739}}
 RULES = [
     "One trade at a time. A trade that is open keeps the seat until it closes. A check that finds the seat taken makes no trade: nothing is delayed or queued.",
     "Market type, read at each check: BTC's change over the last 30 days. Above +5% is Up, below -5% is Down, in between is Range.",
     "23:30 check (every evening except Friday): Range market: Night Strangle. Down market: Down Strangle. Up market: no trade.",
     "09:30 check (every day except Saturday): Up market: Day Put: Up, unless BTC is more than 2% below its price 24 hours earlier. Range market: wait for 12:30. Down market: no trade.",
     "12:30 check (every day except Saturday): Range market: Day Put: Range. Up or Down market: no trade.",
-    "Size of each trade: 10x on all four (owner, 25 Dec 2026; the page shows it if the owner sets another). Lots = capital x leverage / sold legs / BTC price, rounded down to 0.001 BTC. Because only one trade is open, each trade can use the whole capital.",
+    "Size of each trade: 10x on all four (owner, 25 Dec 2026; the page shows it if the owner sets another). Lots = capital x leverage / sold legs / BTC price, rounded down to 0.001 BTC: a strangle has half on the put and half on the call. Because only one trade is open, each trade can use the whole capital.",
     "Target: Night Strangle 50% of the premium (buy back when both sold options together cost 50% of it), Down Strangle 80% (buy back when they cost 20% of it), checked every 15 minutes to 16:45. The two Day Puts have no target. "
-    "No stop on any trade and no adding or rolling. The wings are the limit. Every trade is closed before Option Picks enters at 17:06: a Down Strangle that missed its target is bought back at 17:04, the others at 16:45. Never a Saturday expiry: that one belongs to the Saturday Fly.",
+    "No stop on any trade and no adding or rolling. The wings are the limit. Every trade is closed on the expiry day: a Down Strangle that missed its target is bought back at 17:04 (Option Picks is skipped that day), the others at 16:45. Never a Saturday expiry: that one belongs to the Saturday Fly.",
 ]
 PLAYBOOK = [
     {"when": "23:25 IST, every evening except Friday", "do": "Open the Strategy Board. If it says Night Strangle or Down Strangle, prepare the two SELL orders and the wings it lists. If it says no trade, do nothing.",
@@ -137,7 +137,7 @@ PLAYBOOK = [
     {"when": "09:30 IST (Up) or 12:30 IST (Range)", "do": "Sell the put and buy the put about 3% lower on ALL the lots at the same moment.", "dont": "Sell the put first and wait for a better wing price: the Day Put is never open without its wing."},
     {"when": "During the day", "do": "Nothing. There is no target and no stop on the Day Put.", "dont": "Add a stop on the option price, add lots, or roll the put lower."},
     {"when": "16:45 IST", "do": "Buy back whatever is still sold and sell the wings. A Down Strangle is the one exception: it has until 17:04.", "dont": "Carry a Day Put or a Night Strangle past 16:45."},
-    {"when": "17:04 IST, only with a Down Strangle still open", "do": "Buy back both sold options and sell the wings (leave a wing worth under $0.50). The seat and the money are free for Option Picks at 17:06.", "dont": "Hold it to the 17:30 settlement."},
+    {"when": "17:04 IST, only with a Down Strangle still open", "do": "Buy back both sold options and sell the wings (leave a wing worth under $0.50). Option Picks (17:03) is skipped today: this trade still used its money.", "dont": "Hold it to the 17:30 settlement."},
 ]
 
 
@@ -148,8 +148,10 @@ async def settings():
 
 
 async def save_settings(patch, who):
-    clean = {}
-    for k, v in (patch or {}).items():
+    clean, patch = {}, dict(patch or {})
+    if patch.get("leverage") is not None:                       # one leverage for the whole page (owner, 29 Dec 2026): the same on all four trades
+        patch.update({k: patch["leverage"] for k in LEV_KEYS})
+    for k, v in patch.items():
         if k == "enabled":
             clean[k] = bool(v)
         elif k == "capital" or k in LEV_KEYS:
@@ -466,7 +468,7 @@ async def check_step(day, check, now_ts, docs, cfg):
         # owner, 25 Dec 2026 ("directly apply"): Option Picks now enters at 17:06, so a trade opened under the 17:09 close is closed at 17:04 as well.
         # Only the time of its last buy-back moves, and only before that time has come; its strikes, size and target stay.
         was_at, doc["close_at"] = _ist(doc["close_at"], "%H:%M"), late_ts(day)
-        await event(f"{doc['name']}: its last buy-back moves from {was_at} to {LAST}, before Option Picks enters at 17:06 (owner, 25 Dec 2026)", "info", day)
+        await event(f"{doc['name']}: its last buy-back moves from {was_at} to {LAST}, before Option Picks (owner, 25 Dec 2026)", "info", day)
     hold = bool(doc.get("hold"))
     series = await _marks([s for s, _, _ in legs] + [w["sym"] for w in wings], te - 2 * STEP, min(end_ts(doc), now_ts))
     settle, close, late = None, doc.get("close_at"), None

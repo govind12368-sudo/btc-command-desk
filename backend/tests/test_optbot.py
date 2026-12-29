@@ -261,7 +261,7 @@ def test_the_second_opinion_on_the_strikes():
     ks = [float(k) for k in range(44000, 50001, 200)]
     L = {"P": ks, "C": ks}
     assert ob.pick("down", 46846.0, L) == [("SELL", "P", 45000.0), ("SELL", "C", 48800.0)]
-    assert ob.pick("day_up", 46846.0, L) == [("SELL", "P", 46800.0), ("BUY", "P", 45400.0)]
+    assert ob.pick("day_up", 46846.0, L) == [("SELL", "P", 46600.0), ("BUY", "P", 45200.0)]
     assert ob.pick("day_range", 46846.0, L)[0] == ("SELL", "P", 46600.0)
     assert ob.pick("fly", 46846.0, L) == [("SELL", "P", 46800.0), ("SELL", "C", 46800.0), ("BUY", "P", 44600.0), ("BUY", "C", 49200.0)]
 

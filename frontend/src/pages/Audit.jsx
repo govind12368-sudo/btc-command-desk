@@ -52,21 +52,19 @@ function Todo({ rows, a }) {
 function Afternoon({ t }) {
   const [ref, w] = useWidth(700), [now, setNow] = useState(() => Date.now() / 1000);
   useEffect(() => { const id = setInterval(() => setNow(Date.now() / 1000), 15000); return () => clearInterval(id); }, []);
-  const ev = t.events, last = ev.filter((e) => e.key !== "optpicks").pop(), fill = ev.find((e) => e.text.includes("filled")), settle = ev[ev.length - 1], small = w < 620;
-  const X = (ts) => 8 + ((ts - t.from) / (t.to - t.from)) * (w - 16), Y0 = 34, H = small ? 86 : 78, soloEnd = ev.filter((e) => e.key === "solo").pop(), dayEnd = ev[0], fly = ev.find((e) => e.key === "fly");
+  const ev = t.events, last = ev.filter((e) => e.key !== "optpicks").pop(), fill = ev.find((e) => e.key === "optpicks"), settle = ev[ev.length - 1];
+  const X = (ts) => 8 + ((ts - t.from) / (t.to - t.from)) * (w - 16), Y0 = 34, H = ev.some((e) => e.key === "fly") ? 112 : 94, soloEnd = ev.filter((e) => e.key === "solo").pop(), dayEnd = ev[0], fly = ev.find((e) => e.key === "fly");
   const bar = (a, b, y, col, dash) => <rect x={X(a)} y={y} width={Math.max(2, X(b) - X(a))} height="13" rx="2" fill={col} fillOpacity={dash ? 0.45 : 1} />;
-  const gap = Math.round((fill.ts - last.ts) / 60);
   return (
-    <Card title="Does the money get free in time?" sub="today, 16:35 to 17:35 IST" testid="audit-afternoon" right={<span className="whitespace-nowrap text-[12px] text-slate-400">{gap} minutes free</span>}>
-      <div ref={ref}><svg width={w} height={H} className="block" role="img" aria-label={`The One Trade Plan${fly ? " and the Saturday Fly" : ""} close by ${hm(last.ts)}, Option Picks is filled at ${hm(fill.ts)} and settles at ${hm(settle.ts)}`}>
-        <rect x={X(last.ts)} y={Y0 - 6} width={Math.max(1, X(fill.ts) - X(last.ts))} height="44" fill="#2fcb84" fillOpacity="0.16" />
-        {bar(t.from, soloEnd.ts, Y0, COLOR.solo)}{fly && bar(t.from, fly.ts, Y0 + 18, COLOR.fly)}{bar(fill.ts, settle.ts, fly ? Y0 : Y0, COLOR.optpicks)}
+    <Card title="Who uses the money this afternoon?" sub="today, 16:35 to 17:35 IST" testid="audit-afternoon">
+      <div ref={ref}><svg width={w} height={H} className="block" role="img" aria-label={`The One Trade Plan${fly ? " and the Saturday Fly" : ""} close by ${hm(last.ts)}, Option Picks sells at ${hm(fill.ts)} and settles at ${hm(settle.ts)}`}>
+        {bar(t.from, soloEnd.ts, Y0, COLOR.solo)}{fly && bar(t.from, fly.ts, Y0 + 18, COLOR.fly)}{bar(fill.ts, settle.ts, fly ? Y0 + 36 : Y0 + 18, COLOR.optpicks)}
         <line x1={X(dayEnd.ts)} x2={X(dayEnd.ts)} y1={Y0} y2={Y0 + 13} stroke="#0b0e12" strokeWidth="2" />
-        {[[dayEnd.ts, "middle"], [last.ts, "end"], [fill.ts, "start"], [settle.ts, "middle"]].map(([ts, a]) => <text key={ts} x={X(ts) + (a === "end" ? -2 : a === "start" ? 2 : 0)} y="20" textAnchor={a} fontSize="12.5" fontWeight="600" fill="#e8ebef" fontFamily="JetBrains Mono, monospace">{hm(ts)}</text>)}
+        {[[dayEnd.ts, "middle"], [fill.ts, "end"], [last.ts, "start"], [settle.ts, "middle"]].map(([ts, a]) => <text key={ts} x={X(ts) + (a === "end" ? -2 : a === "start" ? 2 : 0)} y="20" textAnchor={a} fontSize="12.5" fontWeight="600" fill="#e8ebef" fontFamily="JetBrains Mono, monospace">{hm(ts)}</text>)}
         <text x={X(t.from) + 6} y={H - 8} fontSize="12" fill="#9aa4b0">One Trade Plan{fly ? " · Saturday Fly" : ""}</text><text x={X(fill.ts) + 2} y={H - 8} fontSize="12" fill="#9aa4b0">Option Picks</text>
         {now > t.from && now < t.to && <><line x1={X(now)} x2={X(now)} y1="26" y2={H - 22} stroke="#e8ebef" strokeDasharray="3 3" /><circle cx={X(now)} cy="26" r="3" fill="#e8ebef" /></>}
       </svg></div>
-      <p className="mt-1 text-[12.5px] leading-snug text-slate-400">Day trades close at {hm(dayEnd.ts)}. A Down Strangle{fly ? " and the Saturday Fly are" : " is"} closed by {hm(last.ts)}. The green gap is the time in which the shared $9,000 is free.</p>
+      <p className="mt-1 text-[12.5px] leading-snug text-slate-400">Day trades close at {hm(dayEnd.ts)}. A Down Strangle{fly ? " and the Saturday Fly are" : " is"} closed by {hm(last.ts)}. Option Picks needs the money at 17:02, so it is skipped on a day when one of them is still open.</p>
     </Card>
   );
 }

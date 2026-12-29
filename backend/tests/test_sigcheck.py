@@ -38,10 +38,10 @@ def test_the_three_example_days():
 
 
 def test_the_limits_are_closing_bells_own():
-    assert (sc.PUT_MIN, sc.SHARE_MIN) == (cb.PUT_MIN, cb.SHARE_MIN)
+    assert (sc.PUT_MIN, sc.SHARE_MIN, sc.BALANCE_MIN) == (cb.PUT_MIN, cb.SHARE_MIN, cb.BALANCE_MIN)
     for put, call, marks in ((10, 80, 100), (9.9, 80, 90), (45, 45, 105.8), (45, 45, 105.9), (50, 7, 60)):
         c = sc.check(legs(put, call, marks), 50000)
-        mine = [i["ok"] for i in c["items"] if i["key"] in ("put", "share")]
+        mine = [i["ok"] for i in c["items"]]
         l = c["legs"]
         assert mine == [x["ok"] for x in cb.decide(l[0]["bid"], l[1]["bid"], l[0]["mark"], l[1]["mark"], 50000)["checks"]]
 
@@ -112,6 +112,15 @@ def _world(monkeypatch, T, share=0.95):
     async def tell(x, c, o):
         sent.append(sc.message(x, c, o))
     monkeypatch.setattr(board, "board", fake_board)
+    async def look(day, cfg):                                 # Option Picks and Closing Bell: the signal's own look at the order book
+        c = await chain(day)
+        o = lambda x: {"k": x["k"], "bid": x["bid"], "ask": x["mark"], "mark": x["mark"]}
+        return {**cb.decide(c["a"]["bid"], c["b"]["bid"], c["a"]["mark"], c["b"]["mark"], 48010.0), "price": 48010.0, "put": o(c["a"]), "call": o(c["b"])}
+
+    async def cfg():
+        return {"enabled": True, "capital": 4000.0, "leverage": 25.0}
+    monkeypatch.setitem(sys.modules, "closing", cb)
+    monkeypatch.setattr(cb, "_look", look); monkeypatch.setattr(cb, "settings", cfg)
     monkeypatch.setattr(sc, "_chain", chain)
     monkeypatch.setattr(sc, "_closing_row", closing_row)
     monkeypatch.setattr(sc, "_tell", tell)
@@ -136,12 +145,12 @@ def test_a_whole_signal(monkeypatch):
         assert len(docs) == 1 and docs[0]["key"] == "picks" and docs[0]["ts"] == T
         assert docs[0]["before"]["ok"] and not docs[0]["entry"]["ok"]                                       # both looks are kept as they were
         await asyncio.sleep(0)
-        assert len(sent) == 1 and sent[0][0] == "Option Picks in 2 minutes: 3 of 3 checks pass"
+        assert len(sent) == 1 and sent[0][0] == "Option Picks: TRADE in 2 minutes"
         assert ("Buyers pay", "95% (pass, needs 85% or more)".replace(" or more", "")) in sent[0][1]
         box["now"] = T + 100
         c = await sc.card("picks", T + 100)
         assert c["recent"]["ts"] == T and c["entry_ts"] == T + 86400 and len(c["history"]) == 1
-        assert "own rule, not this check" in c["means"]
+        assert "the rule itself" in c["means"]
         s = await sc.card("solo", T + 100)
         assert s["entry_ts"] is None and s["idle_ts"] == T + 900 and s["live"] is None
         with pytest.raises(KeyError):
@@ -149,9 +158,39 @@ def test_a_whole_signal(monkeypatch):
     run(go())
 
 
-def test_the_sentence_never_says_skip_for_other_strategies():
-    assert "really paid" in sc.MEANS["picks"] and "warning" in sc.MEANS["picks"] and "SKIP" not in sc.MEANS["picks"] + sc.MEANS_ELSE
+def test_the_checks_are_a_rule_only_where_they_are_the_rule():
+    """Option Picks and Closing Bell skip when a check fails: it is their rule. For every other strategy the check is information, and nothing says skip."""
+    assert "rule itself" in sc.MEANS["picks"] and sc.MEANS["picks"] == sc.MEANS["closing"] and "SKIP" not in sc.MEANS_ELSE and "own rule, not this check" in sc.MEANS_ELSE
     c = sc.check(legs(50, 50, 200), 48000)
-    assert not c["ok"] and sc.own("picks", c)["action"] == "TRADE" and sc.own("solo", c)["action"] == "TRADE"
-    low = sc.check([{"type": "P", "k": 1.0, "bid": 17.0, "mark": 17.9}, {"type": "C", "k": 1.0, "bid": 17.0, "mark": 17.9}], 48000)
-    assert low["ok"] and sc.own("picks", low)["action"] == "SKIP"                                            # its own rule: the put under $18
+    assert not c["ok"] and sc.own("solo", c)["action"] == "TRADE" and sc.own("fly", c)["action"] == "TRADE"
+    for k in ("picks", "closing"):
+        assert sc.own(k, c) == {"action": "SKIP", "why": "Buyers pay too little for these options"}
+        assert sc.own(k, sc.check(legs(50, 50, 105), 48000))["action"] == "TRADE"
+        assert sc.own(k, c, {"action": "SKIP", "why": "The Saturday Fly still uses the money until 17:04"})["why"].startswith("The Saturday Fly")      # the signal's own words win
+
+
+def test_a_volatile_friday_says_skip_once(monkeypatch):
+    import types
+    sent = []
+
+    async def vol():
+        return box
+
+    async def cfg():
+        return {"enabled": True}
+
+    async def on(k):
+        return True
+
+    async def send(key, kind, subject, lines, link):
+        sent.append((key, subject))
+    box = {"rv30": 0.61, "line": 0.552, "share": 0.0}
+    monkeypatch.setitem(sys.modules, "satpaper", types.SimpleNamespace(vol_now=vol, settings=cfg))
+    monkeypatch.setitem(sys.modules, "myalerts", types.SimpleNamespace(on=on, send=send))
+    ts = lambda d, h, m: __import__("datetime").datetime(2027, 1, d, h, m, tzinfo=sc.IST).timestamp()
+    for t in (ts(1, 21, 27), ts(1, 21, 30), ts(2, 21, 28)):                                                  # another minute, another day: nothing
+        assert run(sc.fly_skip(t)) is None
+    run(sc.fly_skip(ts(1, 21, 28)))
+    assert sent == [("sigcheck-flyskip-2027-01-01", "Saturday Fly: SKIP this week")]
+    box["share"] = 1.0
+    assert run(sc.fly_skip(ts(1, 21, 28))) is None and len(sent) == 1

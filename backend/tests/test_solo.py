@@ -112,7 +112,7 @@ def test_up_market_day_put_at_0930_holds_the_seat_all_day():
     r, _ = rows(0.08)
     n, u, g = r[:3]
     assert (n["state"], n["reason"]) == ("no", "market") and n["why"].startswith("Up market: no night trade")
-    assert (u["state"], u["pick"], u["title"]) == ("run", "day_up", "Day Put: Up: Sell the put at BTC's price, buy the put 3% lower") and u["cond"] == "BTC above $43,750"
+    assert (u["state"], u["pick"], u["title"]) == ("run", "day_up", "Day Put: Up: Sell the put 0.5% below BTC, buy the put 3% lower") and u["cond"] == "BTC above $43,750"
     assert (g["state"], g["reason"]) == ("no", "market")                                           # Up at 12:30: nothing to sell
     r2, _ = rows(per_check={"night": 0.08, "up": 0.08, "range": 0.01})                              # the market reads Range again at 12:30: the Day Put: Up has no target, so the seat is surely taken
     assert (r2[2]["state"], r2[2]["reason"]) == ("no", "seat") and "Day Put: Up sold at 09:30, until 16:45" in r2[2]["why"]
@@ -163,7 +163,7 @@ def test_the_card_matches_the_backtest_file():
     T, B = h["trades"], solo.BACKTEST
     lev = {"day_up": B["lev_day"], "day_range": B["lev_day"], "night": B["lev_night"], "down": B["lev_down"]}
     nets, bal, dd = book(T, B["capital"], lev)
-    assert len(T) == B["trades"] == 1012 and sum(p > 0 for p in nets) == B["wins"] and sum(p <= 0 for p in nets) == B["losses"]
+    assert len(T) == B["trades"] == 981 and sum(p > 0 for p in nets) == B["wins"] and sum(p <= 0 for p in nets) == B["losses"]
     assert round(bal - B["capital"], 2) == B["net_fixed"] and round(dd, 2) == B["max_dd"] and round(min(nets), 2) == B["worst"] and T[nets.index(min(nets))]["day"] == B["worst_day"]
     assert round(B["wins"] / B["trades"], 3) == B["win_rate"] and round(dd / B["capital"], 3) == B["max_dd_pct"]
     assert {y: round(sum(p for r, p in zip(T, nets) if r["day"][:4] == y), 2) for y in ("2024", "2025", "2026")} == B["years"]
@@ -190,7 +190,7 @@ def test_the_backtest_rows_follow_the_rules():
         assert d.weekday() != 5 and r["exit_ts"] <= mp.expiry_ts(d)
         if r["kind"] in ("day_up", "day_range"):
             assert len(r["legs"]) == 1 and r["legs"][0][2] == "P" and len(r["wings"]) == 1 and r["wings"][0][3] == 1.0 and r["exit"] == "Close 16:45" and hm(r["exit_ts"]) == "16:45"
-            off = 0.0 if r["kind"] == "day_up" else -0.005
+            off = -0.005                                                                              # both Day Puts (Up since 29 Dec 2026)
             assert abs(r["legs"][0][1] - r["spot"] * (1 + off)) <= solo.NEAR * r["spot"] + 1e-6 and r["wings"][0][1] < r["legs"][0][1] - solo.WING_MIN * r["spot"]
             assert (r["market"], hm(r["entry_ts"])) == (("Up", "09:30") if r["kind"] == "day_up" else ("Range", "12:30"))
             assert r["kind"] != "day_up" or r["ch24"] >= solo.FALL
@@ -199,7 +199,7 @@ def test_the_backtest_rows_follow_the_rules():
             assert r["exit"] in (("Take 50%", "Close 16:45") if r["kind"] == "night" else ("Take 80%", "Close 17:04"))
             assert r["exit"] != "Close 17:04" or hm(r["exit_ts"]) == "17:04"
     bt = solo.backtest_data()
-    assert len(bt["trades"]) == 1012 and bt["trades"][0]["nlegs"] in (1, 2) and bt["summary"] is solo.BACKTEST and bt["max_lots"] == 5000
+    assert len(bt["trades"]) == 981 and bt["trades"][0]["nlegs"] in (1, 2) and bt["summary"] is solo.BACKTEST and bt["max_lots"] == 5000
     assert {t["kind"] for t in solo.trade_cards()} == set(solo.KINDS) and [t["name"] for t in solo.trade_cards()] == ["Night Strangle", "Down Strangle", "Day Put: Up", "Day Put: Range"]
 
 
@@ -265,10 +265,10 @@ def strangle_marks(m, later=None):
 
 
 def day_put_marks(m):
-    m.set("P-BTC-45000", (0, 300.0), (T_UP + 3600, 150.0))
-    m.set("P-BTC-44800", (0, 240.0), (T_UP + 3600, 110.0))
+    m.set("P-BTC-45000", (0, 390.0), (T_UP + 3600, 200.0))
+    m.set("P-BTC-44800", (0, 300.0), (T_UP + 3600, 150.0))                                         # 0.5% below 45,000: the put both Day Puts sell
     m.set("P-BTC-44600", (0, 200.0))
-    for k, v in ((43800, 46.0), (43600, 40.0), (43400, 35.0)):                                   # the wing's candidates (43,200 is the strangle's put: left alone)
+    for k, v in ((43800, 50.0), (43600, 45.0), (43400, 40.0)):                                   # the wing's candidates (43,200 is the strangle's put: left alone)
         m.set(f"P-BTC-{k}", (0, v), (T_UP + 3600, 9.0))
 
 
@@ -294,8 +294,8 @@ def test_engine_night_strangle_target_then_the_day_put_takes_the_free_seat(monke
         n = await tick("night", at(2026, 12, 24, 2, 31))
         assert (n["status"], n["rule"]["exit"], n["rule"]["exit_ts"]) == ("closed", "Take 50%", at(2026, 12, 24, 2, 15)) and n["rule"]["net"] > 0
         u = await tick("up", T_UP + 61)                                                            # Up market, BTC flat over 24 hours, seat free
-        assert (u["status"], u["kind"], u["take"], u["hold"]) == ("open", "day_up", None, False) and u["legs"][0][1] == 45000.0 and u["qty"] == pytest.approx(0.888)
-        assert [(w["k"], w["qty"], w["share"]) for w in u["wings"]] == [(43600.0, u["qty"], 1.0)]   # 3% of 45,000 below the sold strike, on all the lots
+        assert (u["status"], u["kind"], u["take"], u["hold"]) == ("open", "day_up", None, False) and u["legs"][0][1] == 44800.0 and u["qty"] == pytest.approx(0.888)
+        assert [(w["k"], w["qty"], w["share"]) for w in u["wings"]] == [(43400.0, u["qty"], 1.0)]   # 3% of 45,000 below the sold strike (44,800), on all the lots
         g = await tick("range", T_RANGE + 61)
         assert g["status"] == "no trade" and "the seat is taken by Day Put: Up (open since 24 Dec 09:30)" in g["why"]
         u = await tick("up", T_CLOSE + 61)
@@ -403,20 +403,19 @@ def test_engine_down_strangle_is_closed_at_1704_and_day_put_needs_its_wing(monke
     size = lambda n: 0.444
 
     async def build():
-        m2.set("P-BTC-45000", (0, 300.0))
-        assert (await solo._day_put(THU, "solo_up", T_UP, 45000.0, m2.prods, size))[1].startswith("no lower put with a price for the wing")      # never without the wing
-        m2.set("P-BTC-43600", (0, 320.0))
-        assert (await solo._day_put(THU, "solo_up", T_UP, 45000.0, m2.prods, size))[1] == "the wing costs more than the put pays"
-        m2.set("P-BTC-43600", (0, 40.0))
-        b, bad = await solo._day_put(THU, "solo_up", T_UP, 45000.0, m2.prods, size)
-        assert bad is None and b["legs"] == [("P-BTC-45000", 45000.0, "P")] and b["wings"][0]["k"] == 43600.0 and b["wings"][0]["qty"] == 0.444
-        m2.now = T_RANGE + 61
-        b, bad = await solo._day_put(THU, "solo_range", T_RANGE, 45000.0, m2.prods, size)          # 0.5% below 45,000 = 44,775: neither of the two nearest strikes (44,800, 44,600) has a price
+        b, bad = await solo._day_put(THU, "solo_up", T_UP, 45000.0, m2.prods, size)                # 0.5% below 45,000 = 44,775: neither of the two nearest strikes (44,800, 44,600) has a price
         assert b is None and bad == "no listed put with a price within 0.6% of $44,775"
         m2.set("P-BTC-44800", (0, 240.0))
-        b, _ = await solo._day_put(THU, "solo_range", T_RANGE, 45000.0, m2.prods, size)
-        assert b["legs"][0][1] == 44800.0 and b["wings"][0]["k"] == 43600.0                         # nearest listed put with a price to 44,800 - 1,350
-        far = {s: p for s, p in m2.prods.items() if p["k"] not in (45000.0, 44800.0, 45200.0)}      # nothing within 0.6% of 45,000
+        assert (await solo._day_put(THU, "solo_up", T_UP, 45000.0, m2.prods, size))[1].startswith("no lower put with a price for the wing")      # never without the wing
+        m2.set("P-BTC-43400", (0, 260.0))
+        assert (await solo._day_put(THU, "solo_up", T_UP, 45000.0, m2.prods, size))[1] == "the wing costs more than the put pays"
+        m2.set("P-BTC-43400", (0, 40.0))
+        b, bad = await solo._day_put(THU, "solo_up", T_UP, 45000.0, m2.prods, size)
+        assert bad is None and b["legs"] == [("P-BTC-44800", 44800.0, "P")] and b["wings"][0]["k"] == 43400.0 and b["wings"][0]["qty"] == 0.444
+        m2.now = T_RANGE + 61
+        b, _ = await solo._day_put(THU, "solo_range", T_RANGE, 45000.0, m2.prods, size)             # the same strikes at 12:30
+        assert b["legs"][0][1] == 44800.0 and b["wings"][0]["k"] == 43400.0
+        far = {s: p for s, p in m2.prods.items() if p["k"] not in (44400.0, 44600.0, 44800.0, 45000.0)}      # nothing within 0.6% of 45,000 from 44,775
         assert (await solo._day_put(THU, "solo_up", T_UP, 45000.0, far, size))[1].startswith("no listed put with a price within 0.6%")
     asyncio.run(build())
 
@@ -424,11 +423,11 @@ def test_engine_down_strangle_is_closed_at_1704_and_day_put_needs_its_wing(monke
 def test_live_chain_pick_and_texts():
     ch = {f"P-BTC-{k}": {"k": float(k), "type": "P", "mark": v, "bid": v - 1, "ask": v + 1} for k, v in ((45200, 400.0), (45000, 300.0), (44800, 240.0), (43800, 46.0), (43600, 40.0), (43400, 35.0))}
     ch["C-BTC-45000"] = {"k": 45000.0, "type": "C", "mark": 280.0}
-    assert solo.day_put_pick(ch, "day_up", 45060.0) == ("P-BTC-45000", "P-BTC-43600")               # 45,000 - 3% of 45,060 = 43,648
+    assert solo.day_put_pick(ch, "day_up", 45060.0) == ("P-BTC-44800", "P-BTC-43400")               # 0.5% below 45,060 = 44,835; wing 44,800 - 1,352 = 43,448
     assert solo.day_put_pick(ch, "day_range", 45060.0) == ("P-BTC-44800", "P-BTC-43400")            # 0.5% below = 44,835; wing 44,800 - 1,352 = 43,448
     assert solo.day_put_pick(ch, "day_up", 46000.0) is None                                         # no put within 0.6%
-    assert solo.day_put_pick({k: v for k, v in ch.items() if v["k"] > 44700}, "day_up", 45060.0) == ("P-BTC-45000", "P-BTC-44800")      # nothing 3% lower listed: the lowest one, if at least 0.4% lower
-    assert solo.day_put_pick({k: v for k, v in ch.items() if v["k"] > 44900}, "day_up", 45060.0) == ("P-BTC-45000", None)
+    assert solo.day_put_pick({k: v for k, v in ch.items() if v["k"] > 44700}, "day_up", 45300.0) == ("P-BTC-45000", "P-BTC-44800")      # nothing 3% lower listed: the lowest one, if at least 0.4% lower
+    assert solo.day_put_pick({k: v for k, v in ch.items() if v["k"] > 44900}, "day_up", 45300.0) == ("P-BTC-45000", None)
     t = solo.texts("night", 55.0)
     assert "$27.5 per BTC or less (50% of the premium: 50% kept)" in t["target_text"] and "16:45" in t["exit_text"]
     assert "$11.0 per BTC or less (20% of the premium: 80% kept)" in solo.texts("down", 55.0)["target_text"] and "buy back both at 17:04 IST" in solo.texts("down")["exit_text"]
@@ -444,11 +443,13 @@ def test_settings_validation(monkeypatch):
 
     async def go():
         assert await solo.settings() == {"enabled": True, "capital": 4000.0, "lev_day": 10.0, "lev_night": 10.0, "lev_down": 10.0}
-        for bad in ({"lev_day": 51}, {"capital": 0}, {"lev_night": "x"}, {}, {"leverage": 10}):
+        for bad in ({"lev_day": 51}, {"capital": 0}, {"lev_night": "x"}, {}, {"leverage": 51}, {"leverage": "x"}):
             with pytest.raises(ValueError):
                 await solo.save_settings(bad, "t")
         await solo.save_settings({"capital": 8000, "lev_day": 4, "enabled": False}, "t")
         assert await solo.settings() == {"enabled": False, "capital": 8000.0, "lev_day": 4.0, "lev_night": 10.0, "lev_down": 10.0}
+        await solo.save_settings({"capital": 8000, "leverage": 6}, "t")                             # the page's one leverage: the same on all four trades (owner, 29 Dec 2026)
+        assert await solo.settings() == {"enabled": False, "capital": 8000.0, "lev_day": 6.0, "lev_night": 6.0, "lev_down": 6.0}
         assert (await mp.settings())["capital"] == mp.DEFAULTS["capital"]                           # the Plan's settings are separate
         d = await solo.dashboard(light=True)
         assert d["settings"]["enabled"] is False and d["ticket"] is None and d["journal"] == [] and len(d["trades"]) == 4 and len(d["rules"]) == 7
@@ -521,7 +522,7 @@ def test_calculator_day_put():
     assert r["max_loss"] == pytest.approx(worst, abs=0.01) and -0.14 < r["max_loss"] / 4000 < -0.12
     sc = {s["key"]: s for s in r["scenarios"]}
     assert sc["m-10"]["pnl"] == sc["max"]["pnl"] == r["max_loss"] and sc["m-1"]["pnl"] == pytest.approx((260 - 450 - fee(300) - fee(40) - fee(450)) * 0.44, abs=0.01)
-    assert "take" not in sc and sc["bt_worst"]["pnl"] == pytest.approx(-715.99 * (0.44 * 45000) / 40000, abs=0.01)      # the backtest's worst Day Put: Up at this size
+    assert "take" not in sc and sc["bt_worst"]["pnl"] == pytest.approx(-623.88 * (0.44 * 45000) / 40000, abs=0.01)      # the backtest's worst Day Put: Up at this size
     assert r["curve"][0]["pnl"] == pytest.approx(r["max_loss"], abs=0.01) and r["curve"][-1]["pnl"] == r["best"] and r["breakeven"] == [44740.0]
     miss = solocalc.calc({"trade": "day_range", "capital": 4000, "price": 45000, "put": 240})
     assert not miss["ok"] and miss["leverage"] == 10.0 and any("never sold without its wing" in x for x in miss["missing"])

@@ -9,20 +9,20 @@ Everything about a coming check is "if BTC stays where it is": the bot decides a
 import asyncio
 import logging
 import time
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 import mtplan as mp
 import solo
 
 log = logging.getLogger("board")
 IST = mp.IST
-TTL, TTL_PICKS = 15, 6               # seconds; faster while Option Picks is open (17:06 to 17:30)
+TTL, TTL_PICKS = 15, 6               # seconds; faster while Option Picks is open (17:03 to 17:30)
 _CACHE = {"at": 0.0, "v": None}
 PICKS, FLY, SOLO = "Option Picks", "Saturday Fly", solo.SOLO
 LINK = {PICKS: "/option-picks", FLY: "/saturday-sl2x?tab=paper", SOLO: solo.LINK}
-PICKS_AT = (17, 6)                  # Option Picks' entry (owner, 25 Dec 2026; 17:10 before)
-PICKS_STEPS = ["Skip the day when the put is under $18", "Each leg is bought back on its own at 2x its sell price", "The rest settles at 17:30"]
-FLY_STEPS = ["Buy the wings 5% below and 5% above at the same moment", "Half the lots when BTC's 30-day volatility is above 55.2%", "No stop, no target: close all four legs on Saturday at 17:04, before Option Picks at 17:06"]
+PICKS_AT = (17, 3)                  # Option Picks' sale (owner, 29 Dec 2026; 17:06 before); its protection is bought a minute earlier
+PICKS_STEPS = ["17:01: TRADE only when all three price checks pass", "17:02: buy the put and the call about 1.5% away, same lots", "17:03: look again, then sell. No stop: it settles at 17:30"]
+FLY_STEPS = ["No trade when BTC's 30-day volatility is above 55.2%", "Buy the put 5% below and the call 5% above at the same moment, same lots", "No stop, no target: close all four options on Saturday at 17:04. Option Picks is skipped that day"]
 
 
 def _at(day, h, m):
@@ -41,7 +41,7 @@ def _day_word(ts, now_ts):
 def coming(now, hours=48):
     """Option Picks' entries of the next `hours` and the next Saturday Fly, in time order. Pure, for the tests.
     The One Trade Plan's checks are not made here: they come from solo.decision (the plan's own table, seat and fall rule).
-    state: "run" (it trades). Option Picks trades every day, Saturday too: its paper bot has one skip rule, the put's price. (Until 23 Dec 2026 this board
+    state: "run" (it trades). Option Picks trades every day, Saturday too: it is skipped when a price check fails or the money is in use (closing.py). (Until 23 Dec 2026 this board
     said it skipped Saturday for the Saturday Fly; that was the rule of the retired one-account page, never the bot's.)"""
     now_ts, out = now.timestamp(), []
     d0 = now.astimezone(IST).date()
@@ -51,7 +51,7 @@ def coming(now, hours=48):
         if now_ts < tp <= now_ts + hours * 3600:
             sat = day.weekday() == 5
             out.append({"ts": tp, "end_ts": _at(day, 17, 30), "expiry": day.isoformat(), "name": PICKS, "needs": None, "title": "Sell the put and the call at BTC's price", "steps": PICKS_STEPS,
-                        "state": "run", "why": "Every day, in any market" + (". The Saturday Fly closes at 17:04, before this entry" if sat else "")})
+                        "state": "run", "why": "Every day, in any market" + (". Skipped when the Saturday Fly is open: it uses the money until 17:04" if sat else "")})
         tf = _at(day, 21, 30)
         if day.weekday() == 4 and tf > now_ts and not any(x["name"] == FLY for x in out):
             sat = day + timedelta(days=1)
@@ -67,38 +67,32 @@ def _line(side, typ, strike, price, lots):
 
 
 async def _picks_figures(op_dash, expiry):
-    import lotcalc
-    import optpicks as op
-    q = await lotcalc.live("picks")
-    if q.get("expiry") != expiry:                                      # 17:06 to 17:30: the calculator still reads today's options
-        return {"note": "Tomorrow's prices show here after today's options settle at 17:30"}
-    if not q.get("ok"):
-        return {"note": q.get("note")}
-    key = op.ENABLED[0]
-    sz = op.scaled(key, op_dash["sizing"], ((op_dash.get("live_stats") or {}).get(key) or {}).get("final_equity"))
-    px = q.get("futures") or q["price"]
-    lots = {t: int(round(op.leg_qty(t, px, sz) / 0.001)) for t in "PC"}
-    pr = lotcalc.premium_levels(q["put"], q["call"], q["price"])
-    early = (q.get("hours_to_entry") or 0) >= 0.25
-    skip = q["put"] < op.PUT_MIN
-    return {"lines": [_line("SELL", "PUT", q["strike"], q["put"], lots["P"]), _line("SELL", "CALL", q["strike"], q["call"], lots["C"])], "credit": round((q["put"] * lots["P"] + q["call"] * lots["C"]) * 0.001, 2),
-            "size": op_dash.get("size_label"), "target": f"SL if sold at these prices: put ${2 * q['put']:,.1f}, call ${2 * q['call']:,.1f}", "premium": None if early else {"level": pr["level"], "color": "green" if pr["level"] == "High" else "slate"},
-            "warn": f"The put is under ${op.PUT_MIN:.0f} now: the rule would skip" if skip else None, "note": "Prices now are higher than they will be at 17:06" if early else None}
+    """The four options of the next Option Picks trade at the prices now: Closing Bell's own look, so the board, the signal and the page can never differ."""
+    import closing as cb
+    v = await cb._look(date.fromisoformat(expiry), await cb.settings())
+    if not v or v["put"]["bid"] is None or v["call"]["bid"] is None:
+        return {"note": "Delta shows no prices for these options just now"}
+    lots = v["normal_lots"]
+    early = _at(date.fromisoformat(expiry), *PICKS_AT) - datetime.now(IST).timestamp() >= 900
+    px = [v["put"]["bid"], v["call"]["bid"], v["put_wing"]["ask"], v["call_wing"]["ask"]]
+    return {"lines": [_line("SELL", "PUT", v["put"]["k"], px[0], lots), _line("SELL", "CALL", v["call"]["k"], px[1], lots), _line("BUY", "PUT", v["put_wing"]["k"], px[2], lots), _line("BUY", "CALL", v["call_wing"]["k"], px[3], lots)],
+            "credit": round((px[0] + px[1] - (px[2] or 0) - (px[3] or 0)) * lots * 0.001, 2), "size": f"${v['capital']:,.0f} × {v['leverage']:g}x", "target": "No stop: the bought put and call limit the loss",
+            "warn": f"At these prices: skip. {v['why']}" if v["action"] == "SKIP" and not early else None, "note": "Prices now are higher than they will be at 17:03" if early else None}
 
 
 async def _fly_figures(vol):
     import lotcalc
     import satpaper as sp
     cfg = await sp.settings()
-    share = vol.get("share") or 1.0
+    share = 1.0 if vol.get("share") is None else vol["share"]
     q = await lotcalc.live("saturday")
-    out = {"size": f"${cfg['capital']:,.0f} × {cfg['leverage']:g}x, {cfg['keep_free_pct']:g}% kept free", "share": share}
+    out = {"size": f"${cfg['capital']:,.0f} × {cfg['leverage']:g}x", "share": share}
     if not q.get("ok"):
         return {**out, "note": q.get("note")}
     legs = [(-1, "P", q["strike"]), (-1, "C", q["strike"]), (1, "P", q["put_wing_strike"]), (1, "C", q["call_wing_strike"])]
     pr = [q["put"], q["call"], q["put_wing"], q["call_wing"]]
     full, _ = sp.size(cfg, q["price"], legs, pr)
-    lots = sp.lots_with(full, share)
+    lots = full
     return {**out, "lines": [_line("SELL" if s < 0 else "BUY", "PUT" if t == "P" else "CALL", k, p, lots) for (s, t, k), p in zip(legs, pr)], "credit": round((pr[0] + pr[1] - pr[2] - pr[3]) * lots * 0.001, 2),
             "target": f"Makes money if BTC settles between ${q['strike'] - (pr[0] + pr[1] - pr[2] - pr[3]):,.0f} and ${q['strike'] + (pr[0] + pr[1] - pr[2] - pr[3]):,.0f}",
             "note": "Prices now are higher than they will be on Friday 21:30" if (q.get("hours_to_entry") or 0) >= 1 else None}
@@ -108,6 +102,8 @@ def picks_legs(t, live=None):
     """The open Option Picks trade's legs with their stop prices: sold at, stop (2x), price now. live: Delta's chain, else the last 1-minute mark."""
     out = []
     for l in t["legs"]:
+        if l.get("side") == "BUY":
+            continue                                                       # the protection has no price to act on
         now = ((live or {}).get(l["sym"]) or {}).get("mark")
         out.append({"type": l["type"], "strike": l["k"], "sold": l["fill"], "stop": l.get("stop"), "now": now if now is not None else l.get("mark_now", l.get("mark")), "status": l.get("status"),
                     "stop_ist": l.get("stop_ist"), "exit": l.get("exit_price") if l.get("status") == "STOPPED" else None})
@@ -150,15 +146,15 @@ def advice(mn, vol, up, held, now, skipped=None):
                 out.append({"tone": "warn", "text": f"The market type is close to changing: BTC at ${near:,.0f} ({gap:.1%} away) at {_hm(x['ts'] - 60)} would switch it."})
     rv = vol.get("rv30")
     if rv is not None:
-        half = (vol.get("share") or 1) < 1
-        out.append({"tone": "warn" if half else "ok", "text": f"Saturday Fly: {'half' if half else 'full'} size. BTC's 30-day volatility is {rv:.0%}, {'above' if half else 'under'} the {vol['line']:.1%} line."})
+        skip = vol.get("share") == 0
+        out.append({"tone": "warn" if skip else "ok", "text": f"Saturday Fly: {'SKIP this week' if skip else 'it can trade on Friday'}. BTC's 30-day volatility is {rv:.0%}, {'above' if skip else 'under'} the {vol['line']:.1%} line."})
     today = now.astimezone(IST).date()
     if today.weekday() == 5 and now.timestamp() < _at(today, 17, 30) and not skipped:
-        out.append({"tone": "warn", "text": "Saturday: close the Saturday Fly at 17:04. Option Picks enters at 17:06 and needs its money."})
+        out.append({"tone": "warn", "text": "Saturday: when the Saturday Fly is open, close it at 17:04 and skip Option Picks today: it needs the same money at 17:02."})
     if skipped:
         out.append({"tone": "warn", "text": f"Option Picks did not trade today: {skipped}."})
     elif held and now.timestamp() < _at(now.astimezone(IST).date(), 17, 30):
-        out.append({"tone": "warn", "text": f"The {SOLO}'s {held.get('trade') or 'Down Strangle'} keeps its margin until 17:30 unless its target comes first. Option Picks enters at 17:06: keep free money for both, or skip Option Picks today."})
+        out.append({"tone": "warn", "text": f"The {SOLO}'s {held.get('trade') or 'Down Strangle'} uses the money until {_hm(held['end_ts'])} unless its target comes first. If it is still open at 17:01, Option Picks is skipped today."})
     return out
 
 
@@ -189,7 +185,8 @@ async def _build():
         if not on[x["name"]]:
             x.update(state="paused", why="The paper bot is paused")
         elif x["name"] == FLY and vol.get("rv30") is not None:
-            x["why"] = f"Every Friday, in any market. {'Half' if (vol.get('share') or 1) < 1 else 'Full'} size at today's volatility"
+            skip = vol.get("share") == 0
+            x.update(state="no" if skip else "run", why=f"BTC's 30-day volatility is {vol['rv30']:.0%}, " + (f"above {vol['line']:.1%}: no trade this week" if skip else f"not above {vol['line']:.1%}: it can trade"))
     # open and finished paper trades
     running, done = [], []
     since = (d0 - timedelta(days=1)).isoformat()
@@ -205,7 +202,7 @@ async def _build():
         if t["status"] == "OPEN":
             stopped = [("put" if l["type"] == "P" else "call") for l in t["legs"] if l.get("status") == "STOPPED"]
             running.append({"name": PICKS, "legs": picks_legs(t, await safe(op.chain(d0), "option prices")), "to": LINK[PICKS], "since_ts": s, "end_ts": e, "title": f"{t['legs'][0]['k']:,.0f} put + call sold", "pnl": t.get("pnl_now"), "lots": int(round((t.get("qty") or 0) / 0.001)), "end_word": "settles",
-                            "do": ("Both legs were stopped. Nothing is left open" if len(stopped) == 2 else f"The {stopped[0]} hit its stop. Leave the other leg: it has its own stop and settles at 17:30" if stopped else "Buy a leg back when its price reaches its SL price. The rest settles at 17:30")})
+                            "do": "Nothing. No stop: Delta settles all four options at 17:30, and the bought put and call limit the loss" if all(l.get("stop") is None for l in t["legs"]) else ("Both legs were stopped. Nothing is left open" if len(stopped) == 2 else f"The {stopped[0]} hit its stop. Leave the other leg: it has its own stop and settles at 17:30" if stopped else "Buy a leg back when its price reaches its SL price. The rest settles at 17:30")})
         else:
             done.append({"name": PICKS, "since_ts": s, "end_ts": e, "net": t.get("net")})
     sat = await safe(db[sp.COLL].find_one({"_id": sp.week_of(now).isoformat()}), "fly trade")
@@ -227,8 +224,8 @@ async def _build():
             jobs.append((x, asyncio.ensure_future(safe(c, x["name"] + " figures"))))
     for x, j in jobs:
         x["figures"] = await j
-    # a Down Strangle opened before 24 Dec 2026 is held to the 17:30 settlement: on such a day it is still open when Option Picks enters at 17:06
-    held = next((r for r in running if r["name"] == SOLO and r["expiry"] == d0.isoformat() and r["end_word"] == "settles"), None)
+    # a Down Strangle that missed its target is closed at 17:04 (owner, 25 Dec 2026): on such a day it is still open when Option Picks needs the money at 17:02
+    held = next((r for r in running if r["name"] == SOLO and r["expiry"] == d0.isoformat() and r["end_ts"] > _at(d0, 17, 2)), None)
     skipped = next((t.get("reason") or t["status"].lower() for t in opd.get("live") or [] if t.get("day") == d0.isoformat() and t.get("status") in ("SKIPPED", "MISSED")), None)
     return {"now_ts": round(now_ts, 1), "market": {"type": mn.get("market"), "chg30": mn.get("chg30"), "btc": btc}, "vol": vol, "running": running, "coming": up, "next": next((x for x in up if x["state"] == "run"), None),
             "bar": time_bar(now_ts, up, running, done), "advice": advice(mn, vol, up, held, now, skipped), "paper_only": True,

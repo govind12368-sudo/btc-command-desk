@@ -173,11 +173,11 @@ def test_view_shows_stop_price_stop_loss_and_per_btc_figures():
     assert v["keep_free_pct"] == 10.0
 
 
-# ---------------------------------------------------------------- half size in a volatile week (owner, 22 Dec 2026)
-def test_half_size_above_the_volatility_line():
+# ---------------------------------------------------------------- no trade in a volatile week (owner, 29 Dec 2026; half size from 22 Dec)
+def test_no_trade_above_the_volatility_line():
     import math
-    assert (sp.VOL_LINE, sp.VOL_SHARE) == (0.552, 0.5)
-    assert sp.share_of(0.552) == 1.0 and sp.share_of(0.5521) == 0.5 and sp.share_of(0.3) == 1.0 and sp.share_of(None) == 0.5       # unreadable: the careful side
+    assert (sp.VOL_LINE, sp.VOL_SHARE) == (0.552, 0.0)
+    assert sp.share_of(0.552) == 1.0 and sp.share_of(0.5521) == 0 and sp.share_of(0.3) == 1.0 and sp.share_of(None) == 0       # unreadable: the careful side
     assert sp.lots_with(101, 0.5) == 50 and sp.lots_with(101, 1.0) == 101 and sp.lots_with(None, 0.5) == 0
     up = [100.0 * math.exp(0.01 * (i % 2)) for i in range(721)]                                                                  # +1%, -1%, ... every hour
     assert abs(sp.realised_vol(up) - 0.01 * math.sqrt(8760)) < 1e-6 and sp.realised_vol(up[:100]) is None
@@ -190,3 +190,45 @@ def test_view_shows_the_size_rule():
     v = sp._view({**d, "share": 0.5, "rv30": 0.61})
     assert (v["share"], v["rv30"], v["lots_full"]) == (0.5, 0.61, 100)
     assert sp._view(d)["share"] == 1.0                                                       # a trade from before the change
+
+
+def test_a_volatile_week_opens_nothing(monkeypatch):
+    """The practice bot on a volatile Friday: the week is kept as skipped with its reason, no trade is opened, and nothing is asked again."""
+    import pytest
+    pytest.importorskip("mongomock_motor")
+    import asyncio
+    from datetime import datetime
+    from mongomock_motor import AsyncMongoMockClient
+    db = AsyncMongoMockClient()["t"]
+    monkeypatch.setattr(sp, "db", db)
+    vol = {"v": 0.78}
+
+    async def candles(sym, s, e):
+        return {ET: 50010.0} if sym == ".DEXBTUSD" else {t: v for t, v in series()[sym.replace("MARK:", "")].items()}
+
+    async def products(sat, settled):
+        return PRODS
+
+    async def v30(t):
+        return vol["v"]
+    monkeypatch.setattr(sp, "_candles", candles); monkeypatch.setattr(sp, "_products", products); monkeypatch.setattr(sp, "vol30", v30)
+    now = datetime.fromtimestamp(ET + 400, sp.IST)
+
+    async def go():
+        await db[sp.STATE].insert_one({"_id": "settings", "enabled": True, "capital": 1000.0, "leverage": 10.0, "keep_free_pct": 10.0})      # a size from before 29 Dec 2026 is not used any more
+        assert await sp.settings() == {"enabled": True, "capital": 4000.0, "leverage": 10.0, "keep_free_pct": 0.0}
+        d = await sp.step(now)
+        assert d["status"] == "skipped" and d["share"] == 0 and d["lots"] == 0 and "78.0%, above 55.2%" in d["why"] and "legs" not in d and len(d["legs_not_traded"]) == 4
+        v = sp._view(d)
+        assert v["status"] == "skipped" and v["legs"] == []
+        await db[sp.COLL].delete_many({}); vol["v"] = 0.40
+        d = await sp.step(now)
+        assert d["status"] == "open" and d["share"] == 1.0 and d["lots"] == int(4000 * 10 / 2 / 50010 * 1000)            # capital x leverage / 2 sold options / BTC
+        await sp.save_settings({"capital": 8000, "leverage": 5}, "t")
+        assert await sp.settings() == {"enabled": True, "capital": 8000.0, "leverage": 5.0, "keep_free_pct": 0.0}
+    asyncio.run(go())
+
+
+def test_the_leverage_to_type_leaves_room_for_the_protection():
+    assert [sp.type_leverage(x) for x in (5, 10, 12.5, 20, 25, 27, 50)] == [10, 12, 15, 25, 30, 30, 75]
+    assert all(x / sp.type_leverage(x) <= 0.9 for x in range(1, 100))

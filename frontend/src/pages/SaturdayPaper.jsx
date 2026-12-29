@@ -2,16 +2,13 @@ import React, { useEffect, useState } from "react";
 import { useFetch } from "@/hooks/useFetch";
 import { api, errText } from "@/lib/api";
 import { Card, PageHead, Empty, Note, RuleCard } from "@/components/desk/ui";
-import { Field, Input, Btn } from "@/components/desk/forms";
+import { Btn } from "@/components/desk/forms";
 import { n, signedUsd } from "@/lib/fmt";
 import { FlyRule } from "@/components/desk/RuleEasy";
-import { useViewSize, ViewSizeBar } from "@/components/desk/ViewSize";
-import { qtyMargin } from "@/lib/sizing";
+import { qtyFor } from "@/lib/sizing";
 
-// Owner, 14 Dec 2026: the bar at the top re-sizes every figure to any capital and leverage (Delta's margin rule, as the bot sizes
-// itself); the bot's own settings and journal entries are untouched and shown as "as traded".
-const SAT_RULE = "Lots by Delta's margin rule, the Lot Calculator's arithmetic: capital kept free comes off first, each sold leg needs BTC index ÷ leverage per BTC, the wings are paid in full, fees on all four legs; rounded down to whole lots. Half of that in a volatile week (30-day volatility above 55.2%).";
-const lotsAt = (cap, lev, j) => (j?.spot && j.need_extra_btc != null ? Math.floor(Math.round(qtyMargin(cap, lev, j.spot, 2, j.need_extra_btc, j.keep_free_pct ?? 10) * 1000) * (j.share ?? 1) + 1e-9) : 0);   // half size in a volatile week
+// One size (owner, 29 Dec 2026): the page's capital and leverage are also the practice trades' own. Lots = capital x leverage / 2 / BTC price, the backtest's rule.
+const lotsAt = (cap, lev, j) => (j?.spot ? Math.round(qtyFor(cap, lev, 2, j.spot) * 1000 * (j.share || 1)) : 0);
 const p1 = (v) => (v == null ? "—" : `${(v * 100).toFixed(1)}%`);
 
 // Saturday Fly paper trading (owner, 5 Dec 2026; the 2x stop was removed on 18 Dec 2026: held to settlement; since 25 Dec 2026 closed at 17:04, before Option Picks). Admin only, paper only:
@@ -70,7 +67,7 @@ function Current({ c, size }) {
               <Tile label="Cost to close now" value={c.cost_now_per_btc == null ? "—" : usd(c.cost_now_per_btc, 0)} sub={ratio == null ? "" : `${ratio.toFixed(2)}× the credit · 1× is breakeven at marks`} cls={ratio >= 2 ? "text-red-300" : ratio >= 1 ? "text-amber-300" : "text-slate-50"} testid="sp-cost-now" />
             </>}
           </div>
-          <p className="mt-2 text-[11.5px] text-slate-500">Paper bot as traded: {n(c.lots, 0)} lots per leg ({c.btc?.toFixed(3)} BTC) at ${n(c.capital, 0)} × {c.leverage}x, {c.keep_free_pct ?? 10}% kept free. {c.rv30 != null ? `BTC's 30-day volatility was ${p1(c.rv30)} at the entry: ${c.share < 1 ? "half" : "full"} size. ` : ""}Rule: {c.rule_label}.{legacy && c.stop_btc ? ` SL price: the stop fires when the four legs cost ${c.rule_stop}× the credit on a 5-minute mark; by expiry that is about BTC ${n(c.stop_btc[0], 0)} or ${n(c.stop_btc[1], 0)}, earlier it fires nearer the strike.` : ""}{!legacy ? " Overnight the four legs can show 2–4× the credit as an unrealised loss and still settle inside the breakeven: the backtest held every one (3 of 154 nights, to 12 Dec 2026, went past 3×, all three lost either way)." : ""}</p>
+          <p className="mt-2 text-[11.5px] text-slate-500">Paper bot as traded: {n(c.lots, 0)} lots per leg ({c.btc?.toFixed(3)} BTC) at ${n(c.capital, 0)} × {c.leverage}x. {c.rv30 != null ? `BTC's 30-day volatility was ${p1(c.rv30)} at the entry. ` : ""}Rule: {c.rule_label}.{legacy && c.stop_btc ? ` SL price: the stop fires when the four legs cost ${c.rule_stop}× the credit on a 5-minute mark; by expiry that is about BTC ${n(c.stop_btc[0], 0)} or ${n(c.stop_btc[1], 0)}, earlier it fires nearer the strike.` : ""}{!legacy ? " Overnight the four legs can show 2–4× the credit as an unrealised loss and still settle inside the breakeven: the backtest held every one (3 of 154 nights, to 12 Dec 2026, went past 3×, all three lost either way)." : ""}</p>
           {open && used != null && (
             <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-panel2" title={legacy ? "Cost to close against the stop level" : "Cost to close against the wing width (the largest possible cost)"}>
               <div className={`h-full ${legacy ? (used >= 0.8 ? "bg-red-400" : used >= 0.5 ? "bg-amber-400" : "bg-teal-400") : (ratio >= 2 ? "bg-red-400" : ratio >= 1 ? "bg-amber-400" : "bg-teal-400")}`} style={{ width: `${used * 100}%` }} />
@@ -92,37 +89,25 @@ function Current({ c, size }) {
   );
 }
 
-function Settings({ s, onSaved }) {
-  const [v, setV] = useState({ capital: String(s.capital), leverage: String(s.leverage), keep_free_pct: String(s.keep_free_pct) });
+function Switch({ s, onSaved }) {
   const [msg, setMsg] = useState(null);
-  useEffect(() => { setV({ capital: String(s.capital), leverage: String(s.leverage), keep_free_pct: String(s.keep_free_pct) }); }, [s.capital, s.leverage, s.keep_free_pct]);
-  const save = async (patch) => {
-    setMsg(null);
-    try { onSaved((await api.post("/satpaper/settings", patch)).data); setMsg({ ok: true, text: "Saved. Applies from the next Friday entry." }); } catch (e) { setMsg({ ok: false, text: errText(e) }); }
-  };
-  const box = (k, label) => <Field label={label}><Input type="number" min="0" step="any" inputMode="decimal" value={v[k]} onWheel={(e) => e.currentTarget.blur()} onChange={(e) => setV((x) => ({ ...x, [k]: e.target.value }))} /></Field>;
+  const save = async () => { setMsg(null); try { onSaved((await api.post("/satpaper/settings", { enabled: !s.enabled })).data); } catch (e) { setMsg(errText(e)); } };
   return (
-    <Card title="Paper bot settings" sub="the bot's own size; the bar at the top only changes how figures are shown" testid="sp-settings" right={
-      <button type="button" data-testid="sp-toggle" onClick={() => save({ enabled: !s.enabled })}
-        className={`rounded-sm border px-2 py-1 font-mono text-[11px] ${s.enabled ? "border-teal-400/50 bg-teal-500/10 text-teal-300" : "border-line2 text-slate-400"}`}>{s.enabled ? "ON · click to pause" : "PAUSED · click to start"}</button>}>
-      <div className="grid grid-cols-3 gap-3">{box("capital", "Capital ($)")}{box("leverage", "Leverage (x)")}{box("keep_free_pct", "Keep free (%)")}</div>
-      <div className="mt-3 flex items-center gap-3">
-        <Btn data-testid="sp-save" onClick={() => save({ capital: Number(v.capital), leverage: Number(v.leverage), keep_free_pct: Number(v.keep_free_pct) })}>Save</Btn>
-        {msg && <span className={`text-[12px] ${msg.ok ? "text-teal-300" : "text-red-300"}`}>{msg.text}</span>}
-      </div>
-      <p className="mt-2 text-[11px] text-slate-500">Lots come from these by Delta's margin rule, as in the Lot Calculator. An open trade keeps the size it opened with.</p>
+    <Card title="Practice trading" testid="sp-settings" right={
+      <button type="button" data-testid="sp-toggle" onClick={save} className={`rounded-sm border px-2.5 py-1 text-[12.5px] font-semibold ${s.enabled ? "border-teal-400/50 bg-teal-500/10 text-teal-300" : "border-amber-400/50 bg-amber-500/10 text-amber-300"}`}>{s.enabled ? "On, click to pause" : "Paused, click to start"}</button>}>
+      <p className="text-[12.5px] text-slate-300">It uses the capital and the leverage at the top of this page from the next Friday. An open trade keeps its size.</p>
+      {msg && <p className="mt-1 text-[12.5px] text-red-300">{msg}</p>}
     </Card>
   );
 }
 
-export default function SaturdayPaper({ embedded = false }) {
+export default function SaturdayPaper({ embedded = false, size = null }) {
   const { data, error, reload } = useFetch("/satpaper", 60000, { topic: null });
   const [d, setD] = useState(null);
   useEffect(() => { if (data) setD(data); }, [data]);
-  const vs = useViewSize("satpaper", d?.settings ? { cap: d.settings.capital, lev: d.settings.leverage } : null);
   if (error && !d) return <Empty>Could not load this page: {error}</Empty>;
   if (!d) return <Empty>Loading…</Empty>;
-  const s = d.summary;
+  const s = d.summary, vs = { size: size?.cap ? size : { cap: d.settings.capital, lev: d.settings.leverage } };
   const h = Math.max(0, d.hours_to_next);
   // the journal at the viewer's size: per-BTC figures x the lots the margin rule gives at that capital and leverage
   const J = d.journal.map((j) => { const lots = lotsAt(vs.size.cap, vs.size.lev, j), q = lots / 1000; const ok = lots > 0 && j.net_btc != null;
@@ -136,19 +121,18 @@ export default function SaturdayPaper({ embedded = false }) {
   const livePnl = live ? (liveLots && live.pnl_now_btc != null ? live.pnl_now_btc * liveQ : live.pnl_now) : null;
   return (
     <div className="space-y-3" data-testid="saturday-paper">
-      <FlyRule practice half={d.vol?.rv30 != null ? d.vol.share < 1 : null} rv={d.vol?.rv30} />
-      <ViewSizeBar vs={vs} rule={SAT_RULE} bot={{ cap: d.settings.capital, lev: d.settings.leverage }} testid="sp-view" />
+      <FlyRule lev={vs.size.lev} rv={d.vol?.rv30} />
       {embedded ? (
         <div className="flex flex-wrap items-center justify-between gap-2 text-[12.5px] text-slate-400" data-testid="sp-next">
           <span>Next entry <span className="text-slate-200">{d.next_entry}</span> (in {Math.floor(h / 24) ? `${Math.floor(h / 24)} d ` : ""}{Math.floor(h % 24)} h) · the backtest's own rule on Delta's live prices</span>
           <Btn tone="ghost" onClick={reload}>Refresh</Btn>
         </div>
       ) : (
-        <PageHead title="Saturday Fly · Paper trading" sub={`Closed Saturday 17:04, no target, no stop, wings 5%, half size in volatile weeks · live on Delta's prices with the backtest's own rule · paper only, no orders are placed · next entry ${d.next_entry} (in ${Math.floor(h / 24) ? `${Math.floor(h / 24)} d ` : ""}${Math.floor(h % 24)} h)`}
+        <PageHead title="Saturday Fly · Paper trading" sub={`Closed Saturday 17:04, no target, no stop, wings 5%, no trade in volatile weeks · live on Delta's prices with the backtest's own rule · paper only, no orders are placed · next entry ${d.next_entry} (in ${Math.floor(h / 24) ? `${Math.floor(h / 24)} d ` : ""}${Math.floor(h % 24)} h)`}
           right={<Btn tone="ghost" onClick={reload}>Refresh</Btn>} />
       )}
       {d.vol?.rv30 != null && (
-        <Note tone={d.vol.share < 1 ? "amber" : "slate"} data-testid="sp-vol">Size for the next Friday if nothing changes: <b>{d.vol.share < 1 ? "half" : "full"}</b>. BTC's 30-day volatility is {p1(d.vol.rv30)}; above {p1(d.vol.line)} the bot trades half the lots.</Note>)}
+        <Note tone={d.vol.share < 1 ? "amber" : "slate"} data-testid="sp-vol">Next Friday if nothing changes: <b>{d.vol.share < 1 ? "SKIP" : "TRADE"}</b>. BTC's 30-day volatility is {p1(d.vol.rv30)}; above {p1(d.vol.line)} there is no trade.</Note>)}
       {!d.settings.enabled && <Note tone="amber">Paper trading is paused: no new trade opens on Friday until you switch it on.</Note>}
       <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_340px]">
         <div className="min-w-0 space-y-3">
@@ -177,7 +161,7 @@ export default function SaturdayPaper({ embedded = false }) {
           </Card>
         </div>
         <div className="space-y-3">
-          <Settings s={d.settings} onSaved={setD} />
+          <Switch s={d.settings} onSaved={setD} />
           <Card title="Event log" pad={false}>
             <ul className="max-h-[360px] divide-y divide-line overflow-y-auto scroll-thin text-[12px]">
               {d.events.length ? d.events.map((e, i) => (

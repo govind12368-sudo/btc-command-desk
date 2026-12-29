@@ -57,11 +57,12 @@ async def op_open(env, **kw):
     return eng, doc, cfg
 
 
-# ---------------- the backtest is Option Picks' own, to the cent ----------------
-def test_replay_matches_option_picks_fixed_and_compounded(env):
+# ---------------- the backtest is Option Picks' own 17:06 list (kept as SSTR_1706; the strategy itself changed on 29 Dec 2026), to the cent ----------------
+def test_replay_matches_option_picks_fixed_and_compounded(env, monkeypatch):
     sys.modules.pop("optpicks", None)
     import optpicks as op
-    raw = op.history()["trades"]["SSTR"]
+    monkeypatch.setattr(op, "MAX_BTC", 1e9)                                                # the bot has no lot limit in its compounded backtest
+    raw = op.history()["trades"]["SSTR_1706"]
     days = env.sc.op_days(raw, op.fee_rates)
     inputs = {"starting_capital": 4000.0, "leverage": 25.0, "gst": 0.18, "stop_multiple": 2.0, "leg_share": 0.5}
     trades = [r for r in raw if not r.get("skip")]
@@ -82,7 +83,7 @@ def test_dashboard_backtest_and_journals_of_the_option_picks_bot(env):
     async def go():
         sys.modules.pop("optpicks", None)
         d = await env.st.dashboard("op")
-        assert d["bot"] == "op" and d["bot_name"] == "Option Picks bot" and d["mode"] == "PAPER" and d["entry_ist"] == "17:07:00"
+        assert d["bot"] == "op" and d["bot_name"] == "Option Picks bot (old 17:06 rule)" and d["mode"] == "PAPER" and d["entry_ist"] == "17:07:00"
         assert d["settings"]["sizing_mode"] == "compounded" and d["settings"]["starting_capital"] == 4000.0 and d["settings"]["stop_mode"] == "tick"
         assert d["leg_share"] == 0.5 and [b["key"] for b in d["bots"]] == ["sb", "op"] and d["variants"] == ["op_compound", "op_fixed"]
         assert any(r.startswith("Skip the day when the ATM put mark is below $18") for r in d["rules"]) and (await env.st.dashboard())["settings"]["starting_capital"] == 1000.0      # the Straddle Bot keeps its own
@@ -239,7 +240,7 @@ def test_only_one_bot_on_testnet_or_live_and_live_needs_its_own_paper_days(env, 
         for i in range(30):                                                                     # the Straddle Bot's paper days do not count
             await env.db.straddle_trades.insert_one({"_id": f"d{i}", "date": f"2026-10-{i + 1:02d}", "mode": "PAPER", "status": "CLOSED"})
         await env.st.set_state("op", conn_ok_LIVE="x", drill_ok_TESTNET="y")
-        with pytest.raises(ValueError, match="Option Picks bot must run on Paper for 30 trading days first"):
+        with pytest.raises(ValueError, match="must run on Paper for 30 trading days first"):
             await env.st.ENGINES["op"].set_mode("LIVE", "LIVE", "a@x")
         assert (await env.st.get_state("op"))["mode"] == "PAPER" and (await env.st.dashboard("op"))["ready"]["other_on_exchange"] is None
     run(go())

@@ -1059,6 +1059,9 @@ async def flush_short_get(u=Depends(viewer.page("/flush-short"))):
 async def saturday_sl2x_get(u=Depends(viewer.page("/saturday-sl2x"))):
     """Saturday Fly (hold to settlement): the backtest journal at $4,000 fixed size. Read-only; nothing here places an order."""
     out = {**satfly.overview(), "is_admin": u["role"] == "admin"}
+    if viewer.is_admin(u):
+        c = await satpaper.settings()                   # the page's one size is the practice bot's own (owner, 29 Dec 2026)
+        out.update(size={"capital": c["capital"], "leverage": c["leverage"]}, vol=await satpaper.vol_now())
     return out if viewer.is_admin(u) else viewer.satfly_view(out)
 
 
@@ -1199,6 +1202,43 @@ async def signal_check(s: str = "all", u=Depends(admin_user)):
     if s not in {sigcheck.key_of(n) for n in sigcheck.names()}:
         raise HTTPException(404, "No such option strategy")
     return await sigcheck.card(s)
+
+
+class StrategySizeIn(BaseModel):
+    s: str
+    capital: float = Field(ge=100, le=1_000_000)
+    leverage: float = Field(ge=1, le=50)
+
+
+@api.post("/strategy-size")
+async def strategy_size(body: StrategySizeIn, request: Request, u=Depends(admin_user)):
+    """The one capital and the one leverage of a strategy page (owner, 29 Dec 2026): every figure of the page, the signal and the practice trades from the next entry follow it. An open trade keeps its size."""
+    v = {"capital": body.capital, "leverage": body.leverage}
+    try:
+        if body.s in ("picks", "closing"):
+            await optpicks.set_one_size(v, u["email"])
+            closing.LIVE.clear()
+        elif body.s == "solo":
+            await solo.save_settings(v, u["email"])
+        elif body.s == "fly":
+            await satpaper.save_settings(v, u["email"])
+        else:
+            raise HTTPException(404, "No such strategy")
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    import board
+    board._CACHE.update(v=None)
+    await SEC.log_event("strategy_size", request, u["email"], detail=f"{body.s}: ${body.capital:g} x {body.leverage:g}")
+    return {"ok": True, "s": body.s, **v}
+
+
+@api.get("/trade-call")
+async def trade_call(s: str | None = None, u=Depends(admin_user)):
+    """TRADE or SKIP, two minutes before each option trade (backend/tradecall.py). Admin only: it shows strikes and clock times."""
+    import tradecall
+    if s not in (None, "", "all", "picks", "closing", "solo", "fly"):
+        raise HTTPException(404, "No such strategy")
+    return await tradecall.calls(only=None if s in (None, "", "all") else s)
 
 
 @api.get("/closing/backtest")
@@ -1446,7 +1486,11 @@ async def ws_stream(ws: WebSocket):
 async def option_picks_get(cap: Optional[float] = None, lev: Optional[float] = None, u=Depends(viewer.page("/option-picks"))):
     """`cap` and `lev` (admin only): show this response at the viewer's own size per leg; the site's stored size is not changed."""
     view = optpicks.view_sizing(await optpicks.get_sizing(), cap, lev) if viewer.is_admin(u) and cap is not None and lev is not None else None
+    if viewer.is_admin(u):                      # the owner's page shows the same size every trade, with the compounded result beside it
+        view = {**(view or optpicks.STATE.get("sizing") or optpicks.SIZING_DEFAULT), "compound": 0.0}
     out = {**await optpicks.dashboard(view), "is_admin": u["role"] == "admin"}
+    if viewer.is_admin(u):
+        out.update(await asyncio.to_thread(optpicks.beside, view))
     return out if viewer.is_admin(u) else viewer.optpicks_view(out)
 
 

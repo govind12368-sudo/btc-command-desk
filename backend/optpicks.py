@@ -1,10 +1,11 @@
 """Option Picks: BTC daily-option selling on Delta Exchange India (paper only: no orders, no alerts).
 
-On the site (owner, 23 Nov 2026): only pick 5, the short ATM straddle for the 17:30 IST expiry.
-Owner, 25 Dec 2026: BTC-SSTR-ATM-1706-SL2X-F18 - enter at 17:06 IST, stop 2x each leg, skip when the ATM put mark is below $18 (the site's skip rule
-scaled to the 24 minutes left: $20 at 17:00, $16 at 17:10). 10 Jan 2024 - 24 Dec 2026 at $2,000 x 25x per leg, fixed: 806 trades, $18,335 net, drawdown
-$247, worst trade -$132; the 17:10 rule it replaced: 738 trades, $17,251, $153, -$103. More profit with a somewhat larger drawdown; a second engine
-matched every trade to the cent (research2/op3). History of the rule: 17:00 / $20 until 19 Dec 2026, 17:10 / $16 until 24 Dec 2026. Backtest days are tagged with SSTR_RULE; paper trades carry "rule" (older ones ran the 17:00 rule).
+On the site (owner, 23 Nov 2026): only pick 5, the BTC options that expire at 17:30 IST the same day.
+Owner, 29 Dec 2026, "Option Picks at 17:03: secure with profit" (BTC-OP-ATM-1703-W15-3C): at 17:03 sell the put and the call at the strike nearest BTC, with a put and a call about 1.5% away
+bought as protection on the same lots, only when three checks pass (closing.decide: put bid $10 or more, both bids 85% or more of Delta's marks, the cheaper option 15% or more of both) and the money is free
+(closing.busy). No stop: everything settles at 17:30. 1 Apr 2024 - 28 Dec 2026 at Delta's real traded prices, $4,000 x 25x fixed: 494 trades, 74.3% won, $12,007 net, drawdown $329, worst trade -$215
+(research2/deep4; every price read twice). It replaced the 17:06 rule (2x stop on each leg, put mark $18 or more), whose list is kept in the history file as SSTR_1706: at real traded prices that rule made only
+$3,713. Older rules: 17:10 / $16 until 24 Dec 2026, 17:00 / $20 until 19 Dec 2026. Days are tagged with SSTR_RULE; paper trades carry "rule".
 The other four picks stay in the code, switched off:
   IFLY  pick 2  BTC-IFLY-ATM2-1715-NS       iron fly: sell ATM put + call, buy put ~spot-2% and call ~spot+2%, 17:15 IST, hold
   SP16  pick 4  BTC-SP-ATM-1600-SL2X-F20    short ATM put 16:00, stop 2x on the 1-minute mark high
@@ -12,9 +13,9 @@ The other four picks stay in the code, switched off:
   BCS   pick 3  BTC-BCS-S2B5-2130-NS        bear call spread 2%/5%, 21:30 the day before
 
 Daily expiry 17:30 IST (12:00 UTC). Entry value = the candle that OPENS at the entry time (1-minute for SSTR/SP16, 5-minute for the
-others), so the live paper entry is at the end of that bar (SSTR 17:07). Strike = nearest listed strike (BTCUSD futures for SSTR/SP16,
+others), so the live paper entry is at the end of that bar (SSTR 17:03). Strike = nearest listed strike (BTCUSD futures for SSTR/SP16,
 BTC index .DEXBTUSD for the others). SELL at mark - max($0.10, 1%), BUY at mark + max($0.10, 1%) (rounded to $0.1 for SSTR/SP16).
-SSTR/SP16: each leg stopped when a 1-minute mark high reaches 2x its sell price, bought back at stop + max($0.10, 1%) rounded up; the
+SP16: each leg stopped when a 1-minute mark high reaches 2x its sell price, bought back at stop + max($0.10, 1%) rounded up; the
 other leg stays open; skip the day if the ATM put mark < $18 (was $20 at 17:00 and $16 at 17:10; the +2% rule was removed on 27 Nov 2026, owner: the days
 it skipped made money in every year 2024-2026). Otherwise legs
 settle at Delta's official settlement index.
@@ -46,7 +47,7 @@ NAME = "Option Picks"
 IST = timezone(timedelta(hours=5, minutes=30))
 DELTA = "https://api.india.delta.exchange"
 GST = 0.18
-SIZING_DEFAULT = {"put_capital": 2000.0, "put_leverage": 25.0, "call_capital": 2000.0, "call_leverage": 25.0, "compound": 1.0}
+SIZING_DEFAULT = {"put_capital": 2000.0, "put_leverage": 25.0, "call_capital": 2000.0, "call_leverage": 25.0, "compound": 0.0}
 SIZING_LIMITS = {"put_capital": (0, 1_000_000), "call_capital": (0, 1_000_000), "put_leverage": (1, 100), "call_leverage": (1, 100)}
 RECOMMENDED = {"key": "SSTR", "compound": True, "label": "★ Recommended: Option Picks · Compounded"}   # the owner's pick (26 Nov 2026)
 RECENT_FROM = "2025-10-30"
@@ -65,10 +66,10 @@ STRATS = {
              "verdict": "Profitable on Delta's real prices, but loses with 5% worse fills and 2x fees; real trades at the fill price only about 1 day in 4."},
     "SP16": {"pick": 4, "code": "BTC-SP-ATM-1600-SL2X-F20", "name": "Short ATM put 16:00, stop 2x", "kind": "stop", "ref": "futures", "entry": (16, 0), "bar": 60,
              "typs": "P", "enabled": False, "verdict": "Profitable on Delta's real prices, but loses with 5% worse fills and 2x fees."},
-    "SSTR": {"pick": 5, "code": "BTC-SSTR-ATM-1706-SL2X-F18", "name": "Short ATM straddle 17:06, stop 2x each leg", "kind": "stop", "ref": "futures", "entry": (17, 6),
+    "SSTR": {"pick": 5, "code": "BTC-OP-ATM-1703-W15-3C", "name": "Sell the ATM put and call at 17:03 with protection 1.5% away", "kind": "held", "ref": "futures", "entry": (17, 2),
              "bar": 60, "typs": "PC", "enabled": True,
-             "verdict": "Profitable in 2024, 2025 and 2026 on Delta's prices. A little more profit than the 17:10 rule it replaced ($18,335 against $17,251 at $4,000 x 25x), with a larger "
-                        "drawdown ($247 against $153); at Delta's real traded prices it still earns about $15,500. A real trade matched 77% of the legs at our price."},
+             "verdict": "Profitable in 2024, 2025 and 2026 at Delta's real traded prices: 494 trades, 74% won, $12,007 at $4,000 x 25x, largest drawdown $329, worst trade -$215. "
+                        "Tested on the same three years it was chosen from, so plan with about half."},
     "BPS": {"pick": 1, "code": "BTC-BPS-S2B5-2130-NS", "name": "Bull put spread sell 2% / buy 5%", "kind": "hold", "ref": "index", "entry": (21, 30), "bar": 300,
             "legs": [(-1, "P", 0.98), (1, "P", 0.95)], "enabled": False, "verdict": "Little profit on Delta's real prices and a deep drawdown; a loss in 2025."},
     "BCS": {"pick": 3, "code": "BTC-BCS-S2B5-2130-NS", "name": "Bear call spread sell 2% / buy 5%", "kind": "hold", "ref": "index", "entry": (21, 30), "bar": 300,
@@ -78,8 +79,9 @@ ORDER = ["IFLY", "SP16", "SSTR", "BPS", "BCS"]
 ENABLED = [k for k in ORDER if STRATS[k]["enabled"]]
 HISTORY_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "optpicks_history.json")
 HISTORY_TO = date(2026, 11, 22)                    # the history file covers expiries up to this day; the server backtests later days
-SSTR_HISTORY_TO = date(2026, 12, 24)               # pick 5 (17:06 rule) is in the history file up to this day (owner, 25 Dec 2026)
-SSTR_RULE = "17:06 put>=18"                         # tag on server backtest days and paper trades run with the current pick-5 rule
+SSTR_HISTORY_TO = date(2026, 12, 28)               # pick 5 (17:03 secure rule) is in the history file up to this day (owner, 29 Dec 2026)
+SSTR_RULE = "17:03 3 checks"                         # tag on server backtest days and paper trades run with the current pick-5 rule
+MAX_BTC = 10.0                                     # at most 10,000 lots of one option: only the compounded figure of the backtest ever gets there (the Excel's limit)
 STATE = {"computed_at": None, "error": None, "data": None, "sizing": dict(SIZING_DEFAULT)}
 _HIST = {}
 
@@ -87,11 +89,11 @@ _HIST = {}
 # ================================================================ size settings and pricing (P&L from trade facts)
 def leg_qty(typ, ref_price, sizing):
     cap, lev = (sizing["put_capital"], sizing["put_leverage"]) if typ == "P" else (sizing["call_capital"], sizing["call_leverage"])
-    return math.floor(cap * lev / ref_price / 0.001 + 1e-9) * 0.001 if ref_price else 0.0
+    return min(MAX_BTC, math.floor(cap * lev / ref_price / 0.001 + 1e-6) * 0.001) if ref_price else 0.0
 
 
 def capital_for(key, sizing):
-    typs = STRATS[key]["typs"] if STRATS[key]["kind"] == "stop" else {t for _, t, _ in STRATS[key]["legs"]}
+    typs = STRATS[key]["typs"] if STRATS[key]["kind"] in ("stop", "held") else {t for _, t, _ in STRATS[key]["legs"]}
     return sum(sizing["put_capital"] if t == "P" else sizing["call_capital"] for t in set(typs))
 
 
@@ -102,7 +104,7 @@ def compounding(sizing):
 def size_label(sizing):
     p, c = sizing, sizing
     if p["put_capital"] == c["call_capital"] and p["put_leverage"] == c["call_leverage"]:
-        lab = f"${p['put_capital']:,.0f} × {p['put_leverage']:g}x per leg (put + call)"
+        lab = f"${p['put_capital'] + c['call_capital']:,.0f} × {p['put_leverage']:g}x"
     else:
         lab = f"put ${p['put_capital']:,.0f} × {p['put_leverage']:g}x, call ${c['call_capital']:,.0f} × {c['call_leverage']:g}x"
     return lab + (" · compounded" if compounding(sizing) else " · fixed")
@@ -178,6 +180,27 @@ async def get_sizing():
     s = {k: float(doc.get(k, v)) for k, v in SIZING_DEFAULT.items()}
     STATE["sizing"] = s
     return s
+
+
+def one_size(s):
+    """The one capital and the one leverage of the page (owner, 29 Dec 2026): the whole account, half of it behind each sold option."""
+    cap = s["put_capital"] + s["call_capital"]
+    lev = (s["put_capital"] * s["put_leverage"] + s["call_capital"] * s["call_leverage"]) / cap if cap else s["put_leverage"]
+    return {"capital": round(cap, 2), "leverage": round(lev, 4)}
+
+
+async def set_one_size(values, by):
+    cur = one_size(await get_sizing())
+    out = {}
+    for k, (lo, hi) in {"capital": (100, 1_000_000), "leverage": (1, 100)}.items():
+        try:
+            x = float(values.get(k, cur[k]))
+        except (TypeError, ValueError):
+            raise ValueError(f"The {k} must be a number")
+        if not math.isfinite(x) or not lo <= x <= hi:
+            raise ValueError(f"The {k} must be between {lo:,} and {hi:,}")
+        out[k] = x
+    return await set_sizing({"put_capital": out["capital"] / 2, "call_capital": out["capital"] / 2, "put_leverage": out["leverage"], "call_leverage": out["leverage"]}, by)
 
 
 async def set_sizing(values, by):
@@ -277,19 +300,85 @@ def pick_legs(key, prods, price, t):
             return None, "both legs the same strike"
         return legs, None
     legs = [(-1, nearest(prods, typ, price, t)) for typ in s["typs"]]
+    if s["kind"] == "held":
+        legs += [(1, nearest(prods, "P", price * (1 - WING), t)), (1, nearest(prods, "C", price * (1 + WING), t))]
+        if all(sym for _, sym in legs) and not (prods[legs[2][1]]["k"] < prods[legs[0][1]]["k"] and prods[legs[3][1]]["k"] > prods[legs[1][1]]["k"]):
+            return None, "no protection further out is listed"
     if any(sym is None for _, sym in legs):
         return None, "strike not listed at entry"
     return legs, None
 
 
-PUT_MIN = 18.0          # pick 5's one skip rule: ATM put mark below $18 at 17:06 (owner, 25 Dec 2026; $20 at 17:00 and $16 at 17:10, scaled to 24 minutes)
+def first_trade(tr, a, b, marks):
+    """The first real trade from a to b (1-minute candles), leaving out a freak print above 1.5 times Delta's mark plus $10."""
+    for t in range(a, b, 60):
+        c = tr.get(t)
+        ref = max([marks[u][k] for u, k in ((t - 60, 3), (t, 1)) if u in marks] or [0])
+        if c and c[4] > 0 and (not ref or c[0] <= 1.5 * ref + 10):
+            return c[0]
+    return None
+
+
+def last_trade(tr, a, b, marks):
+    """The last real trade before a, back to b."""
+    for t in range(a, b, -60):
+        c, m = tr.get(t), marks.get(t)
+        if c and c[4] > 0 and (not m or c[3] <= 1.5 * max(m[1], m[3]) + 10):
+            return c[3]
+    return None
+
+
+def held_trade(D, out, f, et, st, prods, settle):
+    """The 17:03 trade of a finished day, priced as the study did: sold at the first real trade less 2%, protection bought 10% higher, no stop."""
+    legs, why = pick_legs("SSTR", prods, f, et)
+    if not legs:
+        return None, why
+    e, real_all = et + 60, True
+    for side, sym in legs:
+        p, mk, tr = prods[sym], D["m1"].get(sym, {}), D["t1"].get(sym, {})
+        m = at(mk, et)
+        if side < 0:
+            if m is None:
+                return None, f"no mark for {sym} at entry"
+            x = first_trade(tr, e, e + 180, mk)
+            real = x is not None
+            if x is None:
+                x = last_trade(tr, et, e - 360, mk)
+                if x is None:
+                    return None, "nobody traded these options"
+                x = min(x, m)
+            px = max(fl1(x - max(0.10, 0.02 * x)), 0.0)
+        else:
+            x = first_trade(tr, e, e + 180, mk)
+            real = x is not None
+            if x is None:
+                x = last_trade(tr, et, e - 960, mk)
+            if x is not None:
+                px = ce1(x + max(0.20, 0.10 * x))
+            elif m is not None:
+                px = ce1(m + max(0.50, 0.05 * m))
+            else:
+                return None, f"no price for the protection {sym}"
+        real_all &= real or side > 0
+        out["legs"].append({"side": "SELL" if side < 0 else "BUY", "sym": sym, "type": p["type"], "k": p["k"], "mark": round(m, 4) if m is not None else None, "fill": px, "exit": "Settle",
+                            "exit_price": round(intrinsic(p, settle), 4), "taker": p.get("taker"), "cap": p.get("cap"), "real": real})
+    out.update(price=f, exit="Settle", real=real_all, entry_ist=datetime.fromtimestamp(e, IST).strftime("%Y-%m-%d %H:%M"))
+    out["skip"] = skip_rule(out)
+    return out, None
+
+
+PUT_MIN = 10.0          # the first of the three checks; the rule itself is closing.decide (one place for Option Picks, Closing Bell and the signal check)
+WING = 0.015
 
 
 def skip_rule(t):
-    """Pick 5's skip rule on a trade's facts. The +2% rule (BTC futures up > 2% since 17:31 IST yesterday) was removed on
-    27 Nov 2026 by the owner; chg_1731 is still recorded."""
-    put = next((l["mark"] for l in t.get("legs") or [] if (l.get("type") or l["sym"][0]) == "P"), None)
-    return f"put mark below ${PUT_MIN:g}" if put is not None and put < PUT_MIN else None
+    """The three checks on the facts of a finished day: the sale prices against Delta's marks."""
+    import closing
+    s = {l["type"]: l for l in t.get("legs") or [] if l["side"] == "SELL"}
+    if set(s) != {"P", "C"}:
+        return None
+    d = closing.decide(s["P"]["fill"], s["C"]["fill"], s["P"]["mark"], s["C"]["mark"], t.get("price"))
+    return None if d["action"] == "TRADE" else d["why"]
 
 
 def apply_rules(key, rows):
@@ -334,6 +423,8 @@ def build_trade(key, D):
     if f is None:
         return None, "no futures price at entry"
     chg = f / fprev - 1 if fprev else None
+    if s["kind"] == "held":
+        return held_trade(D, out, f, et, st, prods, settle)
     legs, why = pick_legs(key, prods, f, et)
     if not legs:
         return None, why
@@ -344,7 +435,7 @@ def build_trade(key, D):
             return None, f"no mark for {sym} at entry"
         marks[sym] = m
     put = next((marks[sym] for _, sym in legs if prods[sym]["type"] == "P"), None)
-    skip = f"put mark below ${PUT_MIN:g}" if put is not None and put < PUT_MIN else None
+    skip = "put mark below $20" if put is not None and put < 20 else None                       # SP16, switched off: its own old skip level
     out.update(price=f, chg_1731=chg, skip=skip)
     real_all, exits = True, []
     for _, sym in legs:
@@ -382,7 +473,8 @@ def needs(key, D):
         return out
     f = at(D["fut"], et)
     legs, _ = pick_legs(key, prods, f, et) if f else (None, None)
-    return [x for _, sym in legs or [] for x in (("m1", sym, "MARK:" + sym, "1m", et - 300, st), ("t1", sym, sym, "1m", et - 300, et + 300))]
+    back = 1000 if s["kind"] == "held" else 300
+    return [x for _, sym in legs or [] for x in (("m1", sym, "MARK:" + sym, "1m", et - back, st), ("t1", sym, sym, "1m", et - back, et + 300))]
 
 
 def stats(rows, capital, compound=False):
@@ -640,6 +732,8 @@ class Engine:
             doc.update(status="SKIPPED", reason=why)
             return doc
         doc.update(price=price, ref=s["ref"])
+        if s["kind"] == "held":
+            return await self.open_held(doc, ch, legs, price, d, now)
         if s["kind"] == "stop":
             fp = await self.fut_1731(d)
             chg = price / fp - 1 if fp else None
@@ -658,6 +752,27 @@ class Engine:
             doc["legs"].append({"side": "SELL" if side < 0 else "BUY", "sym": sym, "k": c["k"], "type": c["type"], "mark": m, "bid": c["bid"], "ask": c["ask"],
                                 "fill": round(px, 4), "stop": round(2 * px, 2) if s["kind"] == "stop" else None, "status": "OPEN", "taker": info[0], "cap": info[1],
                                 "high": m})
+        return doc
+
+    async def open_held(self, doc, ch, legs, price, d, now):
+        """The 17:03 trade at the live prices: the three checks and the free money (closing.py), sold at the best bid, protection bought at the best ask."""
+        import closing
+        sold = {ch[sym]["type"]: ch[sym] for side, sym in legs if side < 0}
+        v = closing.decide(sold["P"]["bid"], sold["C"]["bid"], sold["P"]["mark"], sold["C"]["mark"], price)
+        held = await closing.busy(d, now)
+        said = await closing.called(d)                               # the call of 17:01: a day called SKIP stays skipped, so the page and the practice trade never disagree
+        why = f"skipped at 17:01: {said['why']}" if said and said["action"] == "SKIP" else v["why"] if v["action"] == "SKIP" else held
+        if why is None and any(not (ch[sym]["bid"] if side < 0 else ch[sym]["ask"]) for side, sym in legs):
+            why = "Delta shows no seller for the protection"
+        doc["checks"] = v["checks"]
+        if why:
+            doc.update(status="SKIPPED", reason=why)
+        for side, sym in legs:
+            c = ch[sym]
+            info = await self.fee_info(sym)
+            px = c["bid"] if side < 0 else c["ask"]
+            doc["legs"].append({"side": "SELL" if side < 0 else "BUY", "sym": sym, "k": c["k"], "type": c["type"], "mark": c["mark"], "bid": c["bid"], "ask": c["ask"], "fill": px if px is not None else c["mark"],
+                                "stop": None, "status": "OPEN", "taker": info[0], "cap": info[1], "high": c["mark"]})
         return doc
 
     async def fee_info(self, sym):
@@ -692,6 +807,17 @@ class Engine:
                 leg.update(status="STOPPED", exit="Stop", exit_price=ex, stop_ist=datetime.fromtimestamp((hit or now) + 60, IST).strftime("%H:%M"))
                 changed = True
         return changed
+
+    async def mark_now(self, t, now):
+        """Delta's mark prices of the open trade, for the P&L now. Nothing is decided from them: this trade has no stop."""
+        ch = await chain(date.fromisoformat(t["day"]))
+        got = {l["sym"]: (ch.get(l["sym"]) or {}).get("mark") for l in t["legs"]}
+        if any(v is None for v in got.values()):
+            return False
+        for l in t["legs"]:
+            l["mark_now"] = got[l["sym"]]
+        t["marks_at"] = datetime.fromtimestamp(now, IST).strftime("%H:%M")
+        return True
 
     async def settle(self, t):
         d = date.fromisoformat(t["day"])
@@ -748,7 +874,9 @@ class Engine:
                 d = date.fromisoformat(t["day"])
                 try:
                     changed = False
-                    if now < settle_t(d) and any(l.get("stop") and l["status"] == "OPEN" for l in t["legs"]):
+                    if now < settle_t(d) and STRATS[t["key"]]["kind"] == "held" and t.get("rule") == SSTR_RULE:
+                        changed = await self.mark_now(t, now)
+                    elif now < settle_t(d) and any(l.get("stop") and l["status"] == "OPEN" for l in t["legs"]):
                         changed = await self.check_stops(t, now)
                     if now >= settle_t(d) + 60:
                         changed = await self.settle(t) or changed
@@ -859,7 +987,7 @@ async def dashboard(view=None):
         t["old_rule"] = t["key"] == "SSTR" and t.get("rule") != SSTR_RULE
         if t["status"] == "OPEN" and t.get("legs") and t.get("qty"):
             cur = [(l["exit_price"] if l.get("status") == "STOPPED" else l.get("mark_now", l["mark"])) for l in t["legs"]]
-            t["pnl_now"] = round(sum((l["fill"] - c) * t["qty"] for l, c in zip(t["legs"], cur)) - (t.get("fees") or 0.0), 2)
+            t["pnl_now"] = round(sum((l["fill"] - c if l["side"] == "SELL" else c - l["fill"]) * t["qty"] for l, c in zip(t["legs"], cur)) - (t.get("fees") or 0.0), 2)
     bt = data.get("backtest") or {}
     btmap = {(k, r["day"]): r for k in ORDER for r in (bt.get(k) or {}).get("trades", [])}
     per_live = {k: stats([t for t in live if t["key"] == k and t["status"] == "CLOSED" and not t["old_rule"]], capital_for(k, sizing), compounding(sizing)) for k in ENABLED}
@@ -882,7 +1010,7 @@ async def dashboard(view=None):
             if live_entry_t(k, d) > now:
                 nxt[k] = datetime.fromtimestamp(live_entry_t(k, d), IST).strftime("%d %b %H:%M IST"); break
     notional = sizing["put_capital"] * sizing["put_leverage"] + sizing["call_capital"] * sizing["call_leverage"]
-    return {"name": NAME, "computed_at": STATE.get("computed_at"), "error": STATE.get("error"), "paper_only": True,
+    return {"name": NAME, "one_size": one_size(sizing), "computed_at": STATE.get("computed_at"), "error": STATE.get("error"), "paper_only": True,
             "strategies": [_strat_view(k, sizing) for k in ENABLED], "enabled": ENABLED,
             "backtest": {k: ({**bt[k], "trades": bt[k]["trades"][:100], "trades_total": len(bt[k]["trades"])} if bt.get(k) else None) for k in ENABLED},
             "history_to": STATE.get("period_to") or SSTR_HISTORY_TO.isoformat(), "live": live, "live_stats": per_live, "compare": cmp_rows, "next_entry": nxt,
@@ -892,19 +1020,28 @@ async def dashboard(view=None):
             "compounded": compounding(sizing), "recommended": RECOMMENDED, "rules": rules_text(stored)}
 
 
+def beside(sizing):
+    """What the owner's page shows next to the fixed-size backtest: the compounded result by year, and the result when the call is taken at 17:01 as on the page (Closing Bell's list)."""
+    import closing
+    raw = [r for r in (STATE.get("raw") or {}).get("SSTR") or [] if not r.get("skip")]
+    s = {**sizing, "compound": 1.0}
+    cap, z = capital_for("SSTR", s), one_size(sizing)
+    t = tables(price_seq("SSTR", raw, s), cap, True)
+    return {"compounded_view": {"stats": t["stats"], "yearly": t["yearly"]}, "practical": closing.sized(closing.history()["signal"], z["capital"], z["leverage"])["stats"], "practical_to": closing.history()["to"]}
+
+
 def rules_text(sizing):
     """Pick 5's rule as the page shows it (admin only)."""
     s = _strat_view(ENABLED[0], sizing)
+    z = one_size(sizing)
     return [
-        {"label": "Entry", "text": f"Sell the ATM put and ATM call (same strike, nearest to BTC futures) at the close of the {s['entry_ist']} IST minute, filled {s['live_entry_ist']} IST, "
-                                   "at mark − max($0.10, 1%), for the expiry at 17:30 IST the same day."},
-        {"label": "Skip", "text": f"No trade on a day when the put mark is below ${PUT_MIN:g}."},
-        {"label": "Stop", "text": "Each leg is bought back when its 1-minute mark high reaches 2× its sell price; the other leg stays open."},
-        {"label": "Exit", "text": "Legs still open settle at 17:30 IST at Delta's official settlement price."},
-        {"label": "Size", "text": ("Compounded: each leg gets its share of the balance after the last closed trade." if compounding(sizing)
-                                   else "Fixed capital on every trade.") + f" Now: {size_label(sizing)}."},
-        {"label": "Changed", "text": "25 Dec 2026 (owner): 17:06 replaced 17:10 and the skip level went from $16 to $18. A little more profit in the backtest, with a somewhat "
-                                     "larger drawdown. Paper trades before the change ran the 17:10 rule (before 19 Dec: 17:00) and are marked 'old rule'."},
+        {"label": "When", "text": f"Every day, for the options that expire at 17:30. The page says TRADE or SKIP at 17:01. Protection at 17:02, sale at {s['live_entry_ist']}, after one more look."},
+        {"label": "TRADE only if", "text": "All three price checks pass: put buyers pay $10 or more; both buyers pay 85% or more of Delta's price; the cheaper option is 15% or more of both. "
+                                           "And the money is free: skip the day when the Saturday Fly or a Down Strangle is still open, they use it until 17:04."},
+        {"label": "Buy and sell", "text": "17:02: buy one put about 1.5% below BTC and one call about 1.5% above. 17:03: sell the put and the call at the strike nearest BTC. The same lots on all four."},
+        {"label": "Exit", "text": "No stop and no target. Delta settles everything at 17:30. The bought put and call limit the loss."},
+        {"label": "Lots", "text": f"Capital × leverage ÷ 2 ÷ BTC price × 1,000 for each option. Now ${z['capital']:,.0f} × {z['leverage']:g}x."},
+        {"label": "Changed", "text": "29 Dec 2026 (owner): this rule replaced 17:06 with a 2x stop. At the prices buyers really paid, the old rule made $3,713 and this one $12,007 at the same size. Practice trades before the change are marked 'old rule'."},
     ]
 
 

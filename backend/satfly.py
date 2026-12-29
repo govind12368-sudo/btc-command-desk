@@ -1,24 +1,20 @@
-"""Saturday Fly journal: the iron fly closed on Saturday at 17:04 IST (owner, 25 Dec 2026: 26 minutes before the expiry, so its money is free for
-Option Picks at 17:06; 17:09 for one day before that; the file that held it to the 17:30 settlement is satfly_history_hold.json). Before that: held to settlement (owner, 30 Nov 2026 as "Saturday SL 2x" with a stop at 2x the credit; rule changed by the owner on
-18 Dec 2026 to hold-to-settlement after the study "Saturday SL 2x - the best version": +22% net, lower drawdown, better in every year; the
-old file is satfly_history_sl2x.json).
+"""Saturday Fly journal: the iron fly closed on Saturday at 17:04 IST, and no trade in a volatile week (owner, 29 Dec 2026, "more secure"). Before that: half size in a volatile
+week (22 Dec 2026), closed at 17:04 (25 Dec), held to the 17:30 settlement (18 Dec; satfly_history_hold.json), a stop at 2x the credit (30 Nov, "Saturday SL 2x"; satfly_history_sl2x.json).
 
-A backtest journal only: no paper or live orders, no keys, nothing here trades. The trade facts (per 1 BTC per leg, from Delta
-Exchange India mark prices, the official settlement index and Delta's fee record) are in satfly_history.json; this module
-prices them at one fixed size and adds the totals, the yearly and monthly tables and the running capital.
+A backtest journal only: nothing here trades. The trade facts (per 1 BTC per leg, at Delta Exchange India's REAL traded prices, the first real trade within 10 minutes and 2% worse) are in
+satfly_history.json; this module prices them at one fixed size and adds the totals, the yearly and monthly tables and the running capital.
 
 Fixed size: every trade is sized from the starting capital, whatever the capital is after earlier trades:
-    BTC per leg = floor(capital x leverage x share / BTC index at entry / 0.001) x 0.001      (Delta's lot is 0.001 BTC)
-share (owner, 22 Dec 2026, the best tested version): 0.5 in a volatile week (BTC's 30-day realised volatility above 55.2% at the entry), else 1.
-Same 155 weeks at $4,000 x 10x, held to settlement: $17,484 vs $16,614 at full size, max drawdown $1,319 vs $2,481, worst week -$928 vs -$1,183. Closed at 17:04: $16,559, $1,322, -$863 (at 17:09: $16,369, $1,485, -$915). It lowers risk; on
-ETH Saturdays it also lowered profit a little, and 155 weeks do not prove it.
-The reference is the study workbook "Saturday fly hold to settlement - backtest.xlsx" (research2/satbest, 18 Dec 2026), whose engine
-reproduced the previous journal to the cent before the stop was removed: tests/test_satfly.py checks these totals against it.
+    BTC per leg = floor(capital x leverage / 2 sold options / BTC index at entry / 0.001) x 0.001      (Delta's lot is 0.001 BTC)
+The leverage counts BOTH sold options, as Delta's margin does and as the other two strategies do (owner, 29 Dec 2026: "capital properly manage per leg ... practical with Delta Exchange"). Until that day the
+backtest put the whole leverage on each side, so its "10x" was 20x in total: Delta asks twice the capital for that. The Excel's $15,623 (10x on each side) is this page at 20x; at 10x it is $7,805.
+Volatile week: BTC's 30-day realised volatility above 55.2% at the entry. 112 trades 1 Apr 2024 - 28 Dec 2026, 31 weeks skipped.
+The reference is the workbook "Option Picks One Trade Plan and Saturday Fly together.xlsx": tests/test_satfly.py checks these totals against it.
 
 Limits of this backtest (kept here; the owner took the note off the page on 30 Nov 2026):
   - no paper or live trade of this strategy has been placed;
   - the Saturday rule was seen in the whole-period results before it was written down, so it is not tested on unseen data;
-  - the 17:04 prices are Delta's 1-minute mark prices plus 1% (bought back) or less 1% (sold): the real price gap can be wider in the last minutes;
+  - the real price gap can be wider in the last minutes than the 2% used;
   - there is no stop: the wings cap the loss at about (5% of BTC - the credit) per BTC, and the four legs can show 2-4x the credit as an
     unrealised loss overnight (3 of 154 nights did);
   - Delta's order-book depth at this size and the exact margin for the short legs were not checked.
@@ -39,18 +35,14 @@ LOT = 0.001
 _HIST = {}
 # The rule as the page shows it. Sent to the admin only (viewer.satfly_view keeps a fixed list of keys).
 RULES = [
-    {"label": "Entry", "text": "Friday 21:30 IST, for the option expiry on Saturday 17:30 IST: sell the at-the-money put and call (same strike, nearest to the BTC index) "
-                               "and buy a put and a call at the listed strikes nearest to 5% below and 5% above."},
-    {"label": "Target and stop", "text": "No target: the trade is closed by the clock, not by a profit level. No stop: the wings are the cap: the most the trade can lose is about (5% of BTC minus the credit) per BTC. The previous rule's 2x stop "
-                              "closed 19 trades in three years, 15 of which would have ended better held on (study of 18 Dec 2026)."},
-    {"label": "Exit", "text": "Saturday 17:04 IST: buy back the two sold options and sell the two wings, so the money is free for Option Picks at 17:06 (owner, 25 Dec 2026). Nothing is closed before that, even when the four legs show 2-4x the credit overnight. "
-                              "The previous rule held it to the 17:30 settlement: $17,484 instead of $16,559 in the backtest, because the close costs the price gap on four legs."},
-    {"label": "Size", "text": f"${CAPITAL:,.0f} × {LEVERAGE:g}x ÷ BTC index at entry, rounded down to 0.001 BTC per leg. It does not grow with the profit."},
-    {"label": "Half size in volatile weeks", "text": "Before the entry, look at BTC's 30-day realised volatility (hourly closes, per year). Above 55.2%: trade half the usual lots. At 55.2% or below: full size "
-                              "(owner, 22 Dec 2026). In the backtest 34 of 155 weeks were half size, among them all three losses of December 2026; it lowered the largest drop by almost half for about the same profit."},
-    {"label": "How it was tested", "text": "Backtest on Delta Exchange India: only strikes that were listed at the entry time, sold at the mark price less the larger of $0.10 or 1%, "
-                                           "bought back at the 17:04 mark plus the same, Delta's option fee with its cap, plus 18% GST. Every Saturday expiry in the period is in the journal, "
-                                           "winning or losing."},
+    {"label": "Look first", "text": "Friday 21:28 IST: BTC's 30-day volatility (hourly closes, per year). Above 55.2%: SKIP this week. At 55.2% or below: TRADE."},
+    {"label": "Entry", "text": "Friday 21:30 IST, for the options that expire on Saturday 17:30: sell the put and the call at the same strike, nearest to the BTC index, "
+                               "and buy a put about 5% below and a call about 5% above, with the same lots."},
+    {"label": "Target and stop", "text": "No target and no stop. The two bought options limit the loss."},
+    {"label": "Exit", "text": "Saturday 17:04 IST: buy back the two sold options and sell the two bought ones. Option Picks (17:03) is skipped that Saturday, because the Fly still uses the money."},
+    {"label": "Lots", "text": "Capital × leverage ÷ 2 ÷ BTC price × 1,000 on each of the four options. The leverage counts the put and the call together, as Delta's margin does. It does not grow with the profit."},
+    {"label": "How it was tested", "text": "Real traded prices on Delta Exchange India: the first real trade within 10 minutes of the entry and the exit, 2% worse, Delta's option fee with its cap, plus 18% GST. "
+                                           "112 weeks traded and 31 volatile weeks skipped, 1 April 2024 to 28 December 2026. Every traded week is in the journal, winning or losing."},
 ]
 
 
@@ -65,8 +57,11 @@ def history():
     return _HIST["doc"]
 
 
+SOLD = 2                                                # the sold put and the sold call share the money
+
+
 def size(capital, leverage, spot, share=1.0):
-    return math.floor(capital * leverage * share / spot / LOT + 1e-9) * LOT
+    return math.floor(capital * leverage * share / SOLD / spot / LOT + 1e-9) * LOT
 
 
 def journal(capital=CAPITAL, leverage=LEVERAGE):

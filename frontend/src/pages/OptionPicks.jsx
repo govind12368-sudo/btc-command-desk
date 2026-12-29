@@ -1,26 +1,19 @@
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import { useFetch } from "@/hooks/useFetch";
 import { api, errText } from "@/lib/api";
-import { Card, PageHead, Note, RuleCard } from "@/components/desk/ui";
-import { Btn, Field, Input } from "@/components/desk/forms";
+import { Card, PageHead, Note } from "@/components/desk/ui";
+import { StepsRule } from "@/components/desk/RuleEasy";
+import { Btn } from "@/components/desk/forms";
 import { n, signedUsd } from "@/lib/fmt";
-import { StopPrices } from "@/components/desk/StopPrices";
 import { Growth, MonthMap, TradeBars } from "@/components/desk/PageViz";
 import TradeNow from "@/components/desk/TradeNow";
 import SignalCheck from "@/components/desk/SignalCheck";
-import { useViewSize, ViewSizeBar } from "@/components/desk/ViewSize";
+import TradeCall from "@/components/desk/TradeCall";
+import { OneSizeBar, useOneSize } from "@/components/desk/OneSize";
 
-// Owner, 14 Dec 2026: the bar at the top shows the whole page (backtest, paper journal, comparison) at any capital and leverage per
-// leg. The server prices this response at that size and saves nothing; the site's own size ("Size per leg", admin) stays as set.
-const OPT_RULE = "Qty per leg = capital × leverage ÷ BTC futures price at entry, rounded down to 0.001 BTC; the same capital and leverage on the put and the call. Compounded or fixed follows the site setting below.";
-function useDebounced(v, ms) {
-  const [d, setD] = useState(v);
-  useEffect(() => { const t = setTimeout(() => setD(v), ms); return () => clearTimeout(t); }, [v, ms]);
-  return d;
-}
-
+// Option Picks at 17:03, secure with profit (owner, 29 Dec 2026). The owner's page: the call, one capital and one leverage, the rule, the results. Users see trades and results only.
 const tone = (v) => (v > 0 ? "text-teal-300" : v < 0 ? "text-red-300" : "text-slate-300");
 const pct = (v, d = 1) => (v == null ? "—" : `${(v * 100).toFixed(d)}%`);
 const STATUS_TONE = { OPEN: "text-sky-300", CLOSED: "text-slate-200", SKIPPED: "text-slate-400", MISSED: "text-amber-300" };
@@ -78,39 +71,32 @@ function RealData({ rows, notChecked, viewer }) {
   );
 }
 
-function Sizing({ d, reload }) {
-  const [v, setV] = useState(d.sizing);
-  const [busy, setBusy] = useState(false);
-  useEffect(() => { setV(d.sizing); }, [d.sizing]);
-  const save = async () => {
-    setBusy(true);
-    try {
-      const body = Object.fromEntries(["put_capital", "put_leverage", "call_capital", "call_leverage"].map((k) => [k, Number(v[k])]));
-      await api.post("/option-picks/sizing", { ...body, compound: Number(v.compound) === 1 });
-      toast.success("Size saved: every trade re-sized"); await reload();
-    } catch (e) { toast.error(errText(e)); } finally { setBusy(false); }
-  };
-  const f = (k, label) => <Field label={label}><Input type="number" value={v[k]} onChange={(e) => setV({ ...v, [k]: e.target.value })} className="w-28" data-testid={`opt-${k}`} /></Field>;
+/** The results at the page's size: the same money every trade, and beside it the balance when the profit stays in. */
+function Results({ d, s, b }) {
+  const st = b.stats, cv = d.compounded_view, pr = d.practical, z = d.one_size, months = b.monthly.length;
+  const cy = Object.fromEntries((cv?.yearly || []).map((y) => [y.year, y]));
+  const red = "text-red-300";
   return (
-    <Card title="Size per leg: the site's setting (admin)" sub="What users' page, the Fund Manager and reports use. Saving re-prices every stored trade at this size; the bar at the top only changes what you see." testid="opt-sizing">
-      <div className="flex flex-wrap items-end gap-3">
-        {f("put_capital", "Put capital ($)")}{f("put_leverage", "Put leverage (x)")}{f("call_capital", "Call capital ($)")}{f("call_leverage", "Call leverage (x)")}
-        <Field label="Capital">
-          <select value={Number(v.compound) === 1 ? "1" : "0"} onChange={(e) => setV({ ...v, compound: Number(e.target.value) })} data-testid="opt-compound"
-            className="h-9 rounded-md border border-line bg-panel2 px-2 text-[13px] text-slate-100">
-            <option value="1">Compounded ★ Recommended</option>
-            <option value="0">Fixed</option>
-          </select>
-        </Field>
-        <Btn tone="gold" disabled={busy} onClick={save}>Save size</Btn>
+    <Card title="Backtest results" sub={`1 April 2024 to ${dmy(d.history_to)}, $${n(z.capital, 0)} at ${n(z.leverage, 1)}x, real traded prices, after fees and GST. Plan with about half.`} testid="opt-results">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <Stat label="Net profit" value={signedUsd(st.net, 0)} cls={tone(st.net)} sub={`${signedUsd(st.net / Math.max(months, 1), 0)} a month`} />
+        <Stat label="Win ratio" value={pct(st.win_rate)} sub={`${st.trades} trades, ${st.wins} won, ${st.losses} lost`} />
+        <Stat label="Max drawdown" value={usd0(st.max_dd)} cls={red} sub={`${pct(st.max_dd / z.capital)} of the capital`} />
+        <Stat label="Worst trade" value={signedUsd(st.worst, 0)} cls={red} sub={`best ${signedUsd(st.best, 0)}`} />
       </div>
-      <p className="mt-2 text-[11.5px] text-slate-500">Compounded: each leg gets its share of the balance after the last closed trade (put share = put capital ÷ both capitals). Fixed: every trade uses the capital above.</p>
+      <div className="mt-3 overflow-x-auto scroll-thin"><table className="desk-table" data-testid="opt-years">
+        <thead><tr><th>Year</th><th className="num">Trades</th><th className="num">Won</th><th className="num">Net profit</th><th className="num">Per month</th><th className="num">Return on capital</th><th className="num">Drawdown</th><th className="num">Balance, profit kept in</th></tr></thead>
+        <tbody>{b.yearly.map((y) => { const tot = y.year === "Total till date", m = tot ? months : b.monthly.filter((x) => x.month.startsWith(y.year)).length; return (
+          <tr key={y.year} className={tot ? "border-t-2 border-line2 font-semibold" : ""}><td>{tot ? "All" : y.year === "2024" ? "2024, from April" : y.year}</td><td className="num">{y.trades}</td><td className="num">{pct(y.win_rate)}</td><td className={`num font-semibold ${tone(y.net)}`}>{signedUsd(y.net, 0)}</td>
+            <td className="num">{signedUsd(y.net / Math.max(m, 1), 0)}</td><td className={`num ${tone(y.return)}`}>{pct(y.return, 0)}</td><td className={`num ${red}`}>{usd0(y.max_dd)}</td><td className="num">{cy[y.year] ? usd0(cy[y.year].equity) : "—"}</td></tr>); })}</tbody></table></div>
+      {pr && <p className="mt-3 max-w-[100ch] text-[13.5px] leading-relaxed text-slate-200" data-testid="opt-practical"><b className="text-amber-300">If you follow the call at 17:01:</b> {signedUsd(pr.net, 0)} instead of {signedUsd(st.net, 0)}, with {usd0(pr.max_dd)} drawdown. {n(pr.trades, 0)} sales, and on {n(pr.protection_only, 0)} days only the protection was bought, because the second look at 17:03 said skip ({signedUsd(pr.protection_cost, 0)} in total). The table above decides at 17:03 and does everything in that minute.</p>}
+      <p className="mt-2 text-[12.5px] text-slate-400">"Balance, profit kept in" is a ceiling, not a forecast: at most 10,000 lots a trade, filled at the test prices.</p>
     </Card>
   );
 }
 
 function StrategyBacktest({ s, b, historyTo, sizeLabel, viewer }) {
-  const [limit, setLimit] = useState(60);
+  const [limit, setLimit] = useState(viewer ? 60 : 20);
   if (!b) return <Note>Working out the backtest…</Note>;
   const st = b.stats;
   const total = b.trades_total ?? b.trades.length;
@@ -131,7 +117,7 @@ function StrategyBacktest({ s, b, historyTo, sizeLabel, viewer }) {
         Balance {usd0(st.final_equity ?? s.capital + st.net)} from {usd0(s.capital)} ({st.return >= 0 ? "+" : ""}{pct(st.return, 0)})
         {!viewer && st.view2_net != null && <> · with 5% worse fills and 2× fees: <span className={tone(st.view2_net)}>{signedUsd(st.view2_net, 0)}</span> · real trades at the fill price on {pct(st.real_fill, 0)} of days</>}
       </div>
-      {curve.length > 1 && <Growth title="Account balance" sub={viewer ? `From ${usd0(s.capital)}` : `From ${usd0(s.capital)} · ${sizeLabel} · backtest 1 Jan 2024 → ${historyTo}, then the server's own daily backtest`} points={curve.map((c) => [c.t, c.v])} start={s.capital} drop={!viewer} testid="opt-growth" />}
+      {curve.length > 1 && <Growth title="Account balance" sub={viewer ? `From ${usd0(s.capital)}` : `From ${usd0(s.capital)} · ${sizeLabel} · backtest 1 Apr 2024 to ${historyTo}`} points={curve.map((c) => [c.t, c.v])} start={s.capital} drop={!viewer} testid="opt-growth" />}
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
         <Card title="Yearly" sub="Net after fees">
           <div className="overflow-x-auto scroll-thin"><table className="desk-table">
@@ -180,43 +166,12 @@ function legLive(l, status) {
   return `${l.side} ${l.sym} ${l.qty != null ? `${l.qty.toFixed(3)} BTC ` : ""}· mark ${n(l.mark, 1)} · best bid ${l.bid ?? "—"} → sold ${n(l.fill, 1)}${exit} · ${fill}`;
 }
 
-/** Owner, 19 Dec 2026: the rule in one line, the next entry, and the open paper trade with its live 1-minute marks and P&L now (admin). */
-function Today({ d }) {
-  const { data: b } = useFetch("/board", d.open ? 7000 : 60000, { topic: null });        // the open legs with Delta's price now
-  const s = d.strategies[0];
-  const o = d.open;
-  const k0 = d.enabled[0];
-  const liveLegs = o ? (b?.running || []).find((r) => r.name === "Option Picks")?.legs || (o.legs || []).map((l) => ({ type: l.type, strike: l.k, sold: l.fill, stop: l.stop, now: l.mark_now ?? l.mark, status: l.status, stop_ist: l.stop_ist, exit: l.exit_price })) : null;
-  return (
-    <Card title="Today" testid="opt-today">
-      <div className="mb-3 rounded-md border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-[12.5px] text-slate-200" data-testid="opt-rule-line">
-        <span className="font-semibold text-amber-300">Rule:</span> at {s.entry_ist} IST sell the ATM put + ATM call (filled {s.live_entry_ist}) · each leg is bought back if it reaches 2× its sell price ·
-        skip the day when the put is under ${n(d.put_min, 0)} · everything else settles at 17:30 IST
-      </div>
-      {o ? (
-        <>
-          <div className="mb-3 grid grid-cols-2 gap-2 md:grid-cols-4">
-            <Stat label="Open trade" value={o.day} sub={`entered ${o.entry_ist ? o.entry_ist.slice(11, 16) : "—"} IST · BTC futures ${n(o.price, 0)}`} cls="text-sky-300" />
-            <Stat label="P&L now" value={o.pnl_now != null ? signedUsd(o.pnl_now) : "—"} sub={o.marks_at ? `1-minute marks to ${o.marks_at} IST · fees in` : "waiting for the first 1-minute close"} cls={tone(o.pnl_now)} />
-            <Stat label="Size" value={o.qty != null ? `${o.qty.toFixed(3)} BTC` : "—"} sub={`per leg · ${usd0(o.capital || 0)} capital`} />
-            <Stat label="Settles" value="17:30 IST" sub="Delta's official settlement price" />
-          </div>
-        </>
-      ) : (
-        <div className="text-[12.5px] text-slate-300">No open trade. Next paper entry: <span className="font-semibold text-slate-100">{d.next_entry?.[k0] || "—"}</span></div>
-      )}
-      <h4 className="mb-1.5 mt-4 text-[13px] font-semibold text-slate-100">Stop-loss prices (2× the sell price, each leg on its own)</h4>
-      <StopPrices legs={liveLegs} />
-    </Card>
-  );
-}
-
 function Live({ d, viewer }) {
   const live = d.live || [];
   const k0 = d.enabled[0];
   return (
     <div className="space-y-4">
-      <Note>Paper trades on Delta's live prices: opened at the mark at the end of the entry minute, each leg stopped on the 1-minute mark, settled at Delta's official settlement index. No orders are sent. Trades before 25 Dec 2026 ran the 17:10 rule (before 19 Dec: 17:00): they are marked and left out of the paper totals.</Note>
+      <Note>Practice trades on Delta's live prices at 17:03: sold at the best bid, protection bought at the best ask, settled at Delta's price at 17:30. No orders are sent. Trades before 30 Dec 2026 ran older rules: they are marked and left out of the totals.</Note>
       <Totals s={d.live_stats[k0]} viewer={viewer} testid="opt-live-totals" />
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         {d.enabled.map((k) => {
@@ -225,13 +180,13 @@ function Live({ d, viewer }) {
           return (
             <div key={k} className="rounded-lg border border-line bg-panel2/60 px-3 py-2.5 text-[12px]" data-testid="opt-live-status">
               <div className="font-semibold text-slate-100">{viewer ? s.name : `Pick ${s.pick} · ${s.name}`}</div>
-              {!viewer && <div className="text-slate-400">Next paper entry: {d.next_entry?.[k] || "—"}</div>}
-              <div className="text-slate-300">Paper: {ls.trades || 0} closed · {ls.wins || 0} won · net <span className={tone(ls.net)}>{signedUsd(ls.net || 0)}</span> · balance {usd0(ls.final_equity ?? s.capital + (ls.net || 0))} from {usd0(s.capital)}{d.compounded ? " · compounded" : ""}</div>
+              {!viewer && <div className="text-slate-400">Next practice trade: {d.next_entry?.[k] || "—"}</div>}
+              <div className="text-slate-300">Practice: {ls.trades || 0} closed · {ls.wins || 0} won · net <span className={tone(ls.net)}>{signedUsd(ls.net || 0)}</span> · balance {usd0(ls.final_equity ?? s.capital + (ls.net || 0))} from {usd0(s.capital)}{d.compounded ? " · compounded" : ""}</div>
             </div>
           );
         })}
       </div>
-      <Card title="Live paper trades" sub={viewer ? "Paper trades: no orders are sent." : `Size: ${d.size_label} · about ${usd0(d.order_notional)} sold per order`} testid="opt-live">
+      <Card title="Practice trades" sub={viewer ? "Practice trades: no orders are sent." : `Size: ${d.size_label} · about ${usd0(d.order_notional)} sold per order`} testid="opt-live">
         <div className="overflow-x-auto scroll-thin">
           <table className="desk-table">
             <thead><tr><th>Expiry</th><th>Status</th><th>Entry (IST)</th><th className="num">BTC futures</th><th className="num">Capital</th><th className="num">Qty per leg</th><th>Legs</th><th className="num">Gross</th><th className="num">Fees</th><th className="num">Net</th><th className="num">Balance after</th>{!viewer && <th>Note</th>}</tr></thead>
@@ -243,10 +198,10 @@ function Live({ d, viewer }) {
                 <td className={`num font-semibold ${tone(t.net)}`}>{t.net != null ? signedUsd(t.net) : t.status === "OPEN" ? "open" : "—"}</td>
                 <td className="num">{t.equity != null ? usd0(t.equity) : "—"}</td>{!viewer && <td className="text-[12px] text-slate-400">{t.reason || ""}</td>}</tr>))}</tbody>
           </table>
-          {!live.length && <div className="p-4 text-center text-xs text-slate-500">No paper trades yet.</div>}
+          {!live.length && <div className="p-4 text-center text-xs text-slate-500">No practice trades yet.</div>}
         </div>
       </Card>
-      <Card title="Paper vs backtest" sub={viewer ? "Each paper day next to the backtest of the same day." : "Each paper day next to the server's own backtest of the same expiry (worked out about 10 minutes after the 17:30 settlement), the backtest priced at the paper trade's own size."} testid="opt-compare">
+      <Card title="Practice against backtest" sub={viewer ? "Each paper day next to the backtest of the same day." : "Each paper day next to the server's own backtest of the same expiry (worked out about 10 minutes after the 17:30 settlement), the backtest priced at the paper trade's own size."} testid="opt-compare">
         <div className="overflow-x-auto scroll-thin">
           <table className="desk-table">
             <thead><tr><th>Expiry</th><th>Paper</th><th className="num">Paper net</th><th>Backtest</th><th className="num">Backtest net</th></tr></thead>
@@ -276,56 +231,43 @@ function JournalA({ d, s, viewer }) {
 }
 
 export default function OptionPicks() {
-  // the viewer's size rides on the request (admin only; the server ignores it for users): ?cap=&lev=, debounced while typing
-  const [site, setSite] = useState(null);
-  const vs = useViewSize("optpicks", site);
-  const want = useDebounced(vs.ready && vs.size.cap > 0 && vs.size.lev > 0 ? `?cap=${vs.size.cap}&lev=${vs.size.lev}` : "", 400);
-  const { data: d, error, reload } = useFetch(`/option-picks${want}`, 30000);
-  const [tab, setTab] = useState("A");   // A · 1 Jan 2024 → today first (owner, 28 Nov 2026)
-  useEffect(() => { if (d?.sizing && d.is_admin) setSite((x) => (x && x.cap === d.sizing.put_capital && x.lev === d.sizing.put_leverage ? x : { cap: d.sizing.put_capital, lev: d.sizing.put_leverage })); }, [d]);
-  if (error && !d) return <Note tone="red">Could not load Option Picks: {String(error)}</Note>;
-  if (!d) return <div className="text-sm text-slate-400">Loading Option Picks…</div>;
-  const btn = (on) => `rounded px-3 py-1.5 text-xs font-semibold ${on ? "bg-amber-500 text-slate-950" : "border border-line text-slate-300 hover:text-white"}`;
-  const s = d.strategies[0];
-  const viewer = !d.is_admin;   // users see trades and results only (the server also removes the rest from their data)
-  const z = d.view_sizing || d.sizing || {};
-  const same = z.put_capital === z.call_capital && z.put_leverage === z.call_leverage;
-  const sub = viewer ? "Backtest journal, net after fees" : `Pick 5: short ATM BTC straddle at ${s?.entry_ist || "17:06"} IST on Delta Exchange India (expiry 17:30 IST), stop 2× each leg, skip put < $${n(d.put_min ?? 18, 0)} · ${same
-    ? `$${n(z.put_capital, 0)} × ${z.put_leverage}x per leg (put + call), about $${n(z.put_capital * z.put_leverage, 0)} of BTC per leg` : d.size_label}${d.compounded ? " · compounded" : " · fixed capital"} · paper`;
+  const { data: d, error, reload } = useFetch("/option-picks", 30000);
+  const [tab, setTab] = useState("A");
+  const vs = useOneSize("picks", d?.one_size ? { cap: d.one_size.capital, lev: d.one_size.leverage } : null, reload);
+  if (error && !d) return <Note tone="red">Could not load this page: {error}</Note>;
+  if (!d) return <Note>Loading…</Note>;
+  const s = d.strategies?.[0], b = s && d.backtest?.[s.key], viewer = !d.is_admin;   // users see trades and results only (the server also removes the rest from their data)
+  const btn = (on) => `rounded px-3 py-1.5 text-[13px] font-semibold ${on ? "bg-amber-500 text-slate-950" : "border border-line text-slate-300 hover:text-white"}`;
+  if (viewer) return (
+    <div className="space-y-4" data-testid="option-picks-page">
+      <PageHead title="Option Picks" sub="Backtest journal, net after fees" />
+      {d.error && <Note tone="red">The latest update is delayed. It retries automatically.</Note>}
+      {b?.monthly?.length > 0 && <MonthMap title="Every month since 2024" sub="backtest, after fees" months={b.monthly} testid="opt-months" />}
+      {s && <JournalA d={d} s={s} viewer />}
+    </div>
+  );
   return (
     <div className="space-y-4" data-testid="option-picks-page">
-      <PageHead title="Option Picks" sub={sub} />
-      {!viewer && <Note>This page is paper only: no orders are sent and no alerts. The same rules run as the <Link to="/straddle-bot?bot=op" className="text-amber-300 underline">Option Picks bot</Link> (paper by default; real orders only after its Live checklist and only when you switch them on).</Note>}
-      {d.error && <Note tone="red">{viewer ? "The latest update is delayed. It retries automatically." : `Last update failed: ${d.error}`}</Note>}
-      {!viewer && <SignalCheck s="picks" />}
-      {!viewer ? (
-        <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
-          <TradeNow s="picks" />
-          <div className="min-w-0 space-y-4">
-            {s && d.backtest?.[s.key]?.monthly?.length > 0 && <MonthMap title="Every month since 2024" sub="backtest, after fees" months={d.backtest[s.key].monthly} testid="opt-months" />}
-            {(d.live || []).some((t) => t.net != null) && <Card title="Paper trades" sub="live prices, after fees, oldest on the left" testid="opt-paper-bars"><TradeBars height={110} fmt={(v) => signedUsd(v, 0)} items={[...d.live].filter((t) => t.net != null).slice(0, 30).reverse().map((t) => ({ key: t.id, net: t.net, text: `${t.day}${t.old_rule ? `, old ${t.rule ? t.rule.split(" ")[0] : "17:00"} rule` : ""}, ${t.legs?.some((l) => l.exit === "Stop") ? "a leg was stopped" : "held to settlement"}:` }))} /></Card>}
-          </div>
+      <PageHead title="Option Picks at 17:03" sub="Sell the last 27 minutes of the day, only when three price checks pass, always with protection. Practice only: this page places no order." right={<Link to="/closing-bell" className="rounded-sm border border-line2 px-2.5 py-1.5 text-[13px] text-amber-300 hover:text-amber-200">Closing Bell: what to type on Delta</Link>} />
+      {d.error && <Note tone="red">Last update failed: {d.error}</Note>}
+      <TradeCall s="picks" />
+      <OneSizeBar s="picks" vs={vs} />
+      <StepsRule items={d.rules} testid="opt-rule" />
+      <SignalCheck s="picks" />
+      {b && <Results d={d} s={s} b={b} />}
+      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
+        <TradeNow s="picks" />
+        <div className="min-w-0 space-y-4">
+          {b?.monthly?.length > 0 && <MonthMap title="Every month since April 2024" sub="backtest at your size, after fees" months={b.monthly} testid="opt-months" />}
+          {(d.live || []).some((t) => t.net != null) && <Card title="Practice trades" sub="live prices, after fees, oldest on the left" testid="opt-paper-bars"><TradeBars height={110} fmt={(v) => signedUsd(v, 0)} items={[...d.live].filter((t) => t.net != null).slice(0, 30).reverse().map((t) => ({ key: t.id, net: t.net, text: `${t.day}${t.old_rule ? `, old ${t.rule ? t.rule.split(" ")[0] : "17:00"} rule` : ""}:` }))} /></Card>}
         </div>
-      ) : s && d.backtest?.[s.key]?.monthly?.length > 0 && <MonthMap title="Every month since 2024" sub="backtest, after fees" months={d.backtest[s.key].monthly} testid="opt-months" />}
-      {!viewer && d.strategies?.length > 0 && <Today d={d} />}
-      {d.is_admin && <ViewSizeBar vs={vs} rule={OPT_RULE} testid="opt-view" />}
-      {d.is_admin && <Sizing d={d} reload={reload} />}
-      {!viewer && (
-        <div className="flex flex-wrap gap-2">
-          <button className={btn(tab === "A")} onClick={() => setTab("A")} data-testid="opt-tab-A">A · 1 Jan 2024 → today</button>
-          <button className={btn(tab === "C")} onClick={() => setTab("C")} data-testid="opt-tab-C">B · Live paper trading</button>
-        </div>
-      )}
-      {/* Users get journal A only (as Elite 4 Edge); live paper trading is not sent to them. */}
-      {s && (viewer || tab === "A") && <JournalA d={d} s={s} viewer={viewer} />}
-      {!viewer && tab === "C" && <Live d={d} viewer={viewer} />}
-      {/* The strategy rule sits at the bottom of the page (owner, 1 Dec 2026). Admin only. */}
-      {s && !viewer && (
-        <RuleCard items={d.rules}>
-          <div className="font-semibold text-slate-100">Pick {s.pick} · {s.name} <span className="font-mono text-[11px] font-normal text-slate-500">{s.code}</span>
-            {s.recommended && <span className={`ml-2 rounded px-1.5 py-0.5 text-[11px] font-semibold ${s.recommended_active ? "bg-amber-500/20 text-amber-300" : "border border-amber-500/40 text-amber-300/80"}`} data-testid="opt-recommended">{s.recommended}{s.recommended_active ? "" : " (now set to fixed capital)"}</span>}</div>
-        </RuleCard>
-      )}
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className={btn(tab === "A")} onClick={() => setTab("A")} data-testid="opt-tab-A">Backtest, every trade</button>
+        <button type="button" className={btn(tab === "C")} onClick={() => setTab("C")} data-testid="opt-tab-C">Practice trades</button>
+      </div>
+      {b && tab === "A" && <StrategyBacktest s={s} b={b} historyTo={d.history_to} sizeLabel={d.size_label} viewer={false} />}
+      {tab === "C" && <Live d={d} viewer={false} />}
     </div>
   );
 }

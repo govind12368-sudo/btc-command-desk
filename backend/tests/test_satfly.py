@@ -1,7 +1,6 @@
-"""Saturday Fly journal, closed on Saturday at 17:04 since 25 Dec 2026 (owner; net $16,558.63; research2/t1706). The figures of the rule before it, held to settlement, are those of
-satfly_history_hold.json (owner, 30 Nov 2026 as "Saturday SL 2x"; stop removed 18 Dec 2026): $4,000 fixed size. Since 22 Dec
-2026 half size when BTC's 30-day volatility is above 55.2%: totals equal the workbook "Best tested versions - Plan and Fly.xlsx" (155 Saturdays, net
-$17,484.43, worst -$928.47, max drawdown $1,318.81; at full size every week the same journal is $16,613.56 with a $2,481.37 drawdown). Its engine reproduced the previous 151-trade journal to the cent before the stop was removed. Users get no rules."""
+"""Saturday Fly journal. Since 29 Dec 2026 (owner, "more secure"): no trade in a volatile week, and the leverage counts the put and the call together, as Delta's margin does. The totals equal the workbook
+"Option Picks One Trade Plan and Saturday Fly together.xlsx" (real traded prices, 1 Apr 2024 - 28 Dec 2026): $15,623 at 10x on each side, which is 20x here, and $7,805 at 10x.
+The files of the earlier rules are kept: satfly_history_half.json (half size, closed at 17:04), satfly_history_hold.json (held to the settlement), satfly_history_sl2x.json (2x stop)."""
 import json
 from datetime import date
 
@@ -11,36 +10,35 @@ import viewer
 
 def test_totals_equal_the_workbook():
     s = satfly.overview()["stats"]
-    assert (s["trades"], s["wins"], s["losses"], s["stops"]) == (155, 111, 44, 0)                   # no stop: every trade is closed at 17:04
-    assert round(s["win_rate"], 4) == 0.7161
-    assert (s["gross"], s["fees"], s["net"], s["final_equity"]) == (20962.08, 4403.45, 16558.63, 20558.63)
-    assert (s["best"], s["worst"], s["avg_win"], s["avg_loss"]) == (742.25, -862.51, 255.75, -268.84)
-    assert (s["max_dd"], s["lowest_balance"], s["max_qty"]) == (1322.04, 3287.74, 0.977)
-    assert round(s["return"], 4) == 4.1397 and round(s["max_dd_pct"], 4) == 0.0604 and round(s["reward_risk"], 2) == 0.95
+    assert (s["trades"], s["wins"], s["losses"], s["stops"]) == (112, 85, 27, 0)
+    assert s["net"] == 7804.83 and s["worst"] == -465.54 and round(s["win_rate"], 3) == 0.759
+    x = satfly.stats(satfly.journal(4000, 20))                                                        # the Excel's column: 10x on the put and 10x on the call
+    assert round(x["net"]) == 15623 and round(x["max_dd"]) == 1094 and round(x["worst"]) == -934 and (x["trades"], x["wins"]) == (112, 85)
+    y = {r["year"]: round(r["net"]) for r in satfly.tables(satfly.journal(4000, 20))[0]}
+    assert (y["2024"], y["2025"], y["2026"]) == (5039, 4361, 6223)
 
 
 def test_fixed_size_and_running_capital():
     o = satfly.overview()
     rows = o["trades"]
-    assert rows[0]["qty"] == 0.918 and rows[1]["qty"] == 0.898 and rows[2]["qty"] == 0.977     # sized from $4,000 every time, never from the profit
-    assert all(abs(r["qty"] - satfly.size(4000, 10, r["spot"], r["share"])) < 1e-9 for r in rows)
-    assert sum(r["share"] == 0.5 for r in rows) == 34 and {r["share"] for r in rows} == {0.5, 1.0}
-    assert all((r["share"] == 0.5) == (r["rv30"] is not None and r["rv30"] > 0.552) for r in rows)        # the size rule, on every row
-    assert (rows[0]["net"], rows[0]["equity"]) == (235.38, 4235.38) and (rows[1]["net"], rows[1]["equity"]) == (-862.51, 3372.87)
-    assert rows[-1]["equity"] == 20558.63 and rows[-1]["cumulative"] == 16558.63
-    assert all(abs(r["equity"] - r["capital_before"] - r["net"]) < 0.011 for r in rows)
-    assert all(date.fromisoformat(r["day"]).weekday() == 5 for r in rows)                      # every expiry is a Saturday
-    assert [r["n"] for r in rows] == list(range(1, 156)) and rows == sorted(rows, key=lambda r: r["day"])
+    assert satfly.SOLD == 2 and satfly.size(4000, 10, 50000.0) == 0.4 and satfly.size(4000, 10, 50000.0, 0) == 0          # $40,000 of options in total: $20,000 on each side
+    assert all(abs(r["qty"] - satfly.size(4000, 10, r["spot"])) < 1e-9 for r in rows)                  # sized from $4,000 every time, never from the profit
+    assert all(r["share"] == 1.0 and r["rv30"] <= 0.552 + 1e-9 for r in rows)                          # no volatile week is traded
+    skipped = satfly.history()["skipped"]
+    assert len(skipped) == 31 and all(x["rv30"] > 0.552 for x in skipped) and not {x["day"] for x in skipped} & {r["day"] for r in rows}
+    assert rows[-1]["cumulative"] == o["stats"]["net"] and all(abs(r["equity"] - r["capital_before"] - r["net"]) < 0.011 for r in rows)
+    assert all(date.fromisoformat(r["day"]).weekday() == 5 for r in rows)                              # every expiry is a Saturday
+    assert [r["n"] for r in rows] == list(range(1, 113)) and rows == sorted(rows, key=lambda r: r["day"])
     assert all(r["exit"] == "Close 17:04" and r["exit_ist"] == f"{r['day']} 17:04" for r in rows)       # no stop
-    assert sum(r["net"] <= 0 for r in rows) == 44                                               # losing trades are in the journal
+    assert sum(r["net"] <= 0 for r in rows) == 27                                                       # losing trades are in the journal
 
 
 def test_tables_add_up():
     o = satfly.overview()
     years = {y["year"]: y for y in o["yearly"]}
-    assert (years["2024"]["net"], years["2025"]["net"], years["2026"]["net"]) == (6427.96, 4627.46, 5503.2)
-    assert years["Total"]["net"] == 16558.63 and years["Total"]["trades"] == 155 == sum(m["trades"] for m in o["monthly"])
-    assert o["monthly"][-1]["equity"] == 20558.63 and o["curve"][-1]["v"] == 20558.63 and len(o["curve"]) == 155
+    assert (years["2024"]["net"], years["2025"]["net"], years["2026"]["net"]) == (2517.36, 2178.09, 3109.38)
+    assert years["Total"]["net"] == 7804.83 and years["Total"]["trades"] == 112 == sum(m["trades"] for m in o["monthly"])
+    assert o["monthly"][-1]["equity"] == o["curve"][-1]["v"] == o["stats"]["final_equity"] and len(o["curve"]) == 112
 
 
 def test_users_get_no_rule():
@@ -49,23 +47,31 @@ def test_users_get_no_rule():
     for w in ("rule", "method", "caveats", "SL 2x", "2x", "wing", "body", "credit", "Stop", "exit", "entry_ist", "leverage", "qty", "worst", "max_dd", "drawdown", "21:30", "iron", "5%", "volatil", "share", "rv30", "half"):
         assert w not in text, w
     assert out["name"] == "Saturday Pick" and out["viewer"] is True
-    assert out["stats"]["net"] == 16558.63 and len(out["trades"]) == 155 and set(out["trades"][0]) == set(viewer.SAT_TRADE_KEEP)
+    assert out["stats"]["net"] == 7804.83 and len(out["trades"]) == 112 and set(out["trades"][0]) == set(viewer.SAT_TRADE_KEEP)
 
 
-def held():
+def kept(name):
     import os
-    with open(os.path.join(os.path.dirname(satfly.HISTORY_FILE), "satfly_history_hold.json")) as f:
+    with open(os.path.join(os.path.dirname(satfly.HISTORY_FILE), f"satfly_history_{name}.json")) as f:
         return json.load(f)["trades"]
 
 
-def test_the_close_at_1704_is_the_same_trades_with_another_exit():
-    """Owner, 25 Dec 2026: closed 26 minutes before the expiry so the money is free for Option Picks. It costs a little; nothing about the entry changed."""
-    old, new = held(), satfly.history()["trades"]
+def held():
+    return kept("hold")
+
+
+def test_the_file_of_the_half_size_rule_is_kept():
+    """The rule of 22 to 28 Dec 2026, at Delta's mark prices and with the whole leverage on each side. Its record is not changed by the new rule."""
+    old, half = held(), kept("half")
     keep = ("day", "entry_ist", "spot", "body_put", "body_call", "wing_put", "wing_call", "credit", "settle", "rv30", "share")
-    assert [{k: t[k] for k in keep} for t in old] == [{k: t[k] for k in keep} for t in new]
-    net = lambda T: sum((t["gross_btc"] - t["fees_btc"]) * satfly.size(4000, 10, t["spot"], t["share"]) for t in T)
-    assert round(net(old), 2) == 17484.43 and round(net(new), 2) == 16558.63 and "17:04" in satfly.history()["about"]
-    assert all(abs(t["gross_btc"] - (t["credit"] - t["cost_close"])) < 0.001 and t["fees_btc"] > 0 for t in new)
+    assert [{k: t[k] for k in keep} for t in old] == [{k: t[k] for k in keep} for t in half]
+    each = lambda t: int(4000 * 10 * t["share"] / t["spot"] * 1000 + 1e-6) / 1000                      # its own size rule: 10x on each side
+    net = lambda T: sum((t["gross_btc"] - t["fees_btc"]) * each(t) for t in T)
+    assert round(net(old), 2) == 17484.43 and round(net(half), 2) == 16558.63
+    now = {t["day"]: t for t in satfly.history()["trades"]}
+    same = [t for t in half if t["day"] in now]
+    assert len(same) >= 105 and all(t["body_put"] == now[t["day"]]["body_put"] for t in same)          # the same weeks, the same sold strike: only the prices and the size rule differ
+    assert all(t["share"] == 1.0 for t in same)
 
 
 def test_the_old_rule_file_is_kept_and_the_new_one_beats_it():

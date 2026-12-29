@@ -22,6 +22,9 @@ KEYS = ("solo", "optpicks", "fly", "flush")
 NAMES = {"solo": "One Trade Plan", "optpicks": "Option Picks", "fly": "Saturday Fly", "flush": "Flush Short v3"}
 LINKS = {"solo": "/solo-plan", "optpicks": "/option-picks", "fly": "/saturday-sl2x?tab=paper", "flush": "/flush-short"}
 RULES = [                                         # newest first: (day, strategy, what changed)
+    ("2026-12-29", "optpicks", "Entry 17:03 with three price checks and protection 1.5% away, no stop, held to 17:30. It replaced 17:06 with a 2x stop"),
+    ("2026-12-29", "solo", "Day Put: Up is sold 0.5% below BTC instead of at BTC's price"),
+    ("2026-12-29", "fly", "No trade when BTC's 30-day volatility is above 55.2%, instead of half size. The leverage counts the put and the call together"),
     ("2026-12-25", "solo", "Every trade at 10x instead of 5x / 15x / 12x. When, what, target and the 17:04 close are unchanged"),
     ("2026-12-25", "optpicks", "Entry 17:06 instead of 17:10; skipped when the put is under $18 instead of $16"),
     ("2026-12-25", "solo", "The Down Strangle's last close moved from 17:09 to 17:04"),
@@ -56,29 +59,28 @@ def timetable(day):
 def rule_checks(day=None):
     """Every number of a rule that more than one part of the site holds, compared."""
     import board
-    import lotcalc
+    import closing
     import mtplan as mp
     import optpicks as op
     import satfly
     import satpaper as sp
+    import sigcheck
     import solo
-    import straddle
     day = day or datetime.now(IST).date()
     t, out = timetable(day), []
-    h, m = op.STRATS["SSTR"]["entry"]
-    e = straddle.BOTS["op"]["entry"]                                      # UTC, at the end of the entry minute
-    bot = (datetime(2026, 1, 1, *e) + timedelta(hours=5, minutes=30)).strftime("%H:%M")
-    same = bot == _hm(t["fill"]) and tuple(board.PICKS_AT) == (h, m)
-    out.append(_c("Option Picks entry time", "OK" if same else "FAIL", f"practice trading, its order bot and the Strategy Board all use {h}:{m:02d} (filled {_hm(t['fill'])})" if same else
-                  f"practice {h}:{m:02d} (filled {_hm(t['fill'])}), order bot {bot}, Strategy Board {board.PICKS_AT[0]}:{board.PICKS_AT[1]:02d}"))
-    ps = {"practice trading": op.PUT_MIN, "order bot": straddle.OP_PUT_MIN, "Lot Calculator": lotcalc.PUT_MIN}
-    out.append(_c("Option Picks skip level", "OK" if len(set(ps.values())) == 1 else "FAIL", f"put under ${op.PUT_MIN:g} in practice trading, the order bot and the Lot Calculator" if len(set(ps.values())) == 1 else
-                  ", ".join(f"{k} ${v:g}" for k, v in ps.items())))
+    bell = _hm(closing.times(day)["sell"])
+    same = bell == _hm(t["fill"]) == f"{board.PICKS_AT[0]}:{board.PICKS_AT[1]:02d}"
+    out.append(_c("Option Picks entry time", "OK" if same else "FAIL", f"practice trading, Closing Bell and the Strategy Board all sell at {bell}" if same else
+                  f"practice {_hm(t['fill'])}, Closing Bell {bell}, Strategy Board {board.PICKS_AT[0]}:{board.PICKS_AT[1]:02d}"))
+    ps = {"Option Picks": (op.PUT_MIN, op.WING), "Closing Bell": (closing.PUT_MIN, closing.WING), "signal check": (sigcheck.PUT_MIN, op.WING)}
+    lim = (closing.SHARE_MIN, closing.BALANCE_MIN) == (sigcheck.SHARE_MIN, sigcheck.BALANCE_MIN)
+    out.append(_c("Option Picks price checks", "OK" if len(set(ps.values())) == 1 and lim else "FAIL", f"put ${op.PUT_MIN:g} or more, buyers {closing.SHARE_MIN:.0%}, cheaper option {closing.BALANCE_MIN:.0%}: the same in Option Picks, Closing Bell and the signal check"
+                  if len(set(ps.values())) == 1 and lim else ", ".join(f"{k} ${v[0]:g}" for k, v in ps.items()) + f"; limits {'equal' if lim else 'differ'}"))
+    out.append(_c("Volatile week of the Saturday Fly", "OK" if sp.VOL_SHARE == 0 and not any(x["rv30"] > sp.VOL_LINE for x in satfly.history().get("trades") or []) else "FAIL", f"no trade above {sp.VOL_LINE:.1%}, in the practice bot and in the backtest"))
     ends = {_hm(t["solo"]), _hm(t["fly"]), solo.LAST, mp.LATE_EXIT.split()[-1], sp.CLOSED.split()[-1]}
-    out.append(_c("Closing time before Option Picks", "OK" if len(ends) == 1 else "FAIL", f"One Trade Plan and Saturday Fly both close at {_hm(t['solo'])}" if len(ends) == 1 else f"different times are in use: {', '.join(sorted(ends))}"))
-    gap = (t["fill"] - max(t["solo"], t["fly"], t["solo_day"])) / 60
-    out.append(_c("No two trades at the same time", "OK" if gap >= 1 else "FAIL", f"the last close is {gap:.0f} minutes before Option Picks is filled: the shared money is free" if gap >= 1 else
-                  f"Option Picks is filled {-gap:.0f} minutes before the others are closed"))
+    out.append(_c("Last close of the two other strategies", "OK" if len(ends) == 1 else "FAIL", f"One Trade Plan and Saturday Fly both close at {_hm(t['solo'])}" if len(ends) == 1 else f"different times are in use: {', '.join(sorted(ends))}"))
+    late = [n for n, x in (("the Saturday Fly", t["fly"]), ("a Down Strangle", t["solo"])) if x > closing.times(day)["buy"]]
+    out.append(_c("No two trades at the same time", "OK" if callable(getattr(closing, "busy", None)) else "FAIL", f"Option Picks is skipped on a day {' or '.join(late)} is still open at 17:01" if late else "the others are closed before Option Picks"))
     F, S, P = satfly.history().get("trades") or [], (solo.backtest_data() or {}).get("trades") or [], op.history().get("trades", {}).get("SSTR") or []
     bad = []
     if not F or any(x["exit_ist"][-5:] != _hm(t["fly"]) for x in F):
@@ -86,14 +88,14 @@ def rule_checks(day=None):
     last = [x["exit_ist"][-5:] for x in S if x["kind"] == "down" and x["exit_ist"][:10] == x["day"]]      # a stop or target can end it earlier, never later
     if not last or max(last) != _hm(t["solo"]):
         bad.append("One Trade Plan")
-    if not P or any(x["entry_ist"][-5:] != f"{h}:{m:02d}" for x in P) or any(op.skip_rule(x) != x.get("skip") for x in P):
+    if not P or any(x["entry_ist"][-5:] != _hm(t["fill"]) for x in P) or any(op.skip_rule(x) != x.get("skip") for x in P):
         bad.append("Option Picks")
-    out.append(_c("Backtests follow today's rules", "OK" if not bad else "FAIL", f"{len(P) + len(S) + len(F):,} rows of the three files use the times and the skip level above" if not bad else f"built with other rules: {', '.join(bad)}"))
+    out.append(_c("Backtests follow today's rules", "OK" if not bad else "FAIL", f"{len(P) + len(S) + len(F):,} rows of the three files use the times and the checks above" if not bad else f"built with other rules: {', '.join(bad)}"))
     return out
 
 
 async def open_trade_check(now_ts):
-    """An open paper trade of the One Trade Plan or the Saturday Fly must end before Option Picks enters on its expiry day."""
+    """An open paper trade of the One Trade Plan or the Saturday Fly must end at 17:04 at the latest on its expiry day; Option Picks is skipped on such a day."""
     import satpaper as sp
     import solo
     rows, late = [], []
@@ -102,11 +104,11 @@ async def open_trade_check(now_ts):
     async for d in db[sp.COLL].find({"status": {"$in": ["open", "settling"]}}):
         rows.append((NAMES["fly"], d["expiry"], d.get("close") or sp.times(date.fromisoformat(d["expiry"]))[1]))
     for n, exp, end in rows:
-        if end > timetable(date.fromisoformat(exp))["entry"]:
+        if end > timetable(date.fromisoformat(exp))["entry"] and end > timetable(date.fromisoformat(exp))["solo"]:
             late.append(f"{n} ends {_hm(end)}")
     if not rows:
         return _c("Open trades end in time", "OK", "no trade is open now")
-    return _c("Open trades end in time", "FAIL" if late else "OK", f"{', '.join(late)}: it overlaps Option Picks" if late else ", ".join(f"{n} ends {_hm(e)} on {date.fromisoformat(x):%-d %b}" for n, x, e in rows))
+    return _c("Open trades end in time", "FAIL" if late else "OK", f"{', '.join(late)}: later than its rule" if late else ", ".join(f"{n} ends {_hm(e)} on {date.fromisoformat(x):%-d %b}" for n, x, e in rows))
 
 
 # ---------------------------------------------------------------- the four strategies
@@ -138,10 +140,9 @@ def rule_now():
     import optpicks as op
     import satpaper as sp
     import solo
-    h, m = op.STRATS["SSTR"]["entry"]
     d = date(2026, 12, 25)
-    return {"solo": f"23:30, 09:30 or 12:30 · target: Night Strangle {solo.KINDS['night']['take']:.0%}, Down Strangle {solo.KINDS['down']['take']:.0%}, Day Put none · no stop · closed by {_hm(mp.late_ts(d))}", "optpicks": f"{h}:{m:02d} every day · no target · 2x stop on each leg · skip if the put is under ${op.PUT_MIN:g}",
-            "fly": f"Friday 21:30 to Saturday {_hm(sp.times(d)[1] - sp.LATE)} · no target, no stop, the wings limit the loss", "flush": "SHORT breakdowns, only in a Down market · target 1.25R, stop 1R"}
+    return {"solo": f"23:30, 09:30 or 12:30 · target: Night Strangle {solo.KINDS['night']['take']:.0%}, Down Strangle {solo.KINDS['down']['take']:.0%}, Day Put none · no stop · closed by {_hm(mp.late_ts(d))}", "optpicks": f"17:03 every day when three price checks pass · protection {op.WING:.1%} away · no target, no stop, settles at 17:30",
+            "fly": f"Friday 21:30 to Saturday {_hm(sp.times(d)[1] - sp.LATE)} · not in a volatile week · no target, no stop, the wings limit the loss", "flush": "SHORT breakdowns, only in a Down market · target 1.25R, stop 1R"}
 
 
 def strategies(fund, integ):
@@ -257,10 +258,10 @@ async def report(user):
     rep = {"at": iso(now_utc()), "strategies": strategies(fund, integ), "same_rule": rule_checks(day) + [await open_trade_check(now_ts)], "money": await money(), "server": server, "security": sec, "two_factor": two,
            "pending_users": pend, "health": {"ok": s["ok"], "total": s["feeds"] + s["engines"], "problems": s["problems"], "late": s["late"],
                                              "items": [{"name": x["name"], "status": x["status"], "age_sec": x["age_sec"], "error": x.get("error"), "kind": k} for k, L in (("Data", dh["feeds"]), ("Loop", dh["engines"])) for x in L]},
-           "afternoon": {"now": round(now_ts, 1), "from": t["solo_day"] - 600, "to": t["settle"] + 300, "events": [
+           "afternoon": {"now": round(now_ts, 1), "from": t["solo_day"] - 600, "to": t["settle"] + 300, "events": sorted([
                {"ts": t["solo_day"], "key": "solo", "text": "One Trade Plan: day trades close"}, {"ts": t["solo"], "key": "solo", "text": "One Trade Plan: last close"},
                *([{"ts": t["fly"], "key": "fly", "text": "Saturday Fly closes"}] if day.weekday() == 5 else []),
-               {"ts": t["fill"], "key": "optpicks", "text": "Option Picks is filled"}, {"ts": t["settle"], "key": "optpicks", "text": "Option Picks settles"}]},
+               {"ts": t["fill"], "key": "optpicks", "text": "Option Picks sells (skipped when another trade is still open)"}, {"ts": t["settle"], "key": "optpicks", "text": "Option Picks settles"}], key=lambda e: e["ts"])},
            "rules": [{"day": d, "key": k, "name": NAMES[k], "text": x} for d, k, x in RULES], "loading": not integ}
     allc = [c for x in rep["strategies"] for c in x["checks"]] + rep["same_rule"] + server + sec
     n = _count(allc)

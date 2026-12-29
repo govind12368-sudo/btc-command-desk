@@ -233,7 +233,7 @@ def _saturday(inp, out, prem, usable, k, margin, fee1, warn):
     out.update(lots=lots, btc=round(q, 3), legs=legs, put_wing_strike=kp, call_wing_strike=kc, capital_used=round(sum(l["capital"] for l in legs), 2), credit_per_btc=round(g, 2), credit=round(credit, 2), fees=round(fees, 2),
                notional=round(2 * q * price, 2), sl_price=None, sl_loss=None, sl_reachable=False, sl_zone=None,
                sl_note="No stop: the trade is closed on Saturday at 17:04 IST (owner, 25 Dec 2026). The wings cap the loss: at most the wing width less the net credit, plus fees.",
-               target_note="No target: close all four legs on Saturday at 17:04 IST, before Option Picks at 17:06. The most it can make is the net credit, when BTC ends at the ATM strike (at 17:04 the options still hold a little value); it makes money when BTC ends inside the breakeven range.",
+               target_note="No target: close all four legs on Saturday at 17:04 IST, before the expiry. The most it can make is the net credit, when BTC ends at the ATM strike (at 17:04 the options still hold a little value); it makes money when BTC ends inside the breakeven range.",
                breakeven=[round(k - g, 2), round(k + g, 2)], best=round(best, 2), worst=round(far, 2), far_wing_loss=round(far, 2))
     if g <= 0:
         warn.append({"level": "red", "text": "No net credit: the wings cost more than the sold legs bring in"})
@@ -360,7 +360,7 @@ def _mtplan(inp, out, prem, usable, margin, fee1, warn):
          + " In the backtests wings cut most of the profit, because they cost a large part of the credit: use them on risky days, not every day.")},
         {"title": "Trade smaller", "text": f"Half the leverage halves the worst day. At this size the backtest's worst day was {money(spec['worst_bt'] * scale)}."},
         {"title": "Skip big-news days", "text": "Skip days with a US rate decision, CPI or a large scheduled event before 17:30 IST: most large falls come on such days. This was not part of the backtest."},
-        {"title": "Mind the margin at 17:06", "text": "A trade held to 17:30 keeps its margin blocked while Option Picks enters at 17:06. Keep free money for both, or skip Option Picks on that day."},
+        {"title": "Mind the margin at 17:02", "text": "A trade held to 17:30 keeps its margin blocked while Option Picks (17:03) needs it. Keep free money for both, or skip Option Picks on that day."},
         {"title": "Keep money free", "text": "Keep at least the backtest's worst day free (about 20-25% of the capital) so one bad day never forces a smaller next trade."},
         {"title": "Follow the exits exactly", "text": "Take the profit as soon as the sold options cost 20% of the credit (every slot). If that has not happened by 16:45 IST, do nothing: they settle at 17:30. A stop on the option price lost money in the backtest (normal dips hit it, then the put recovered)."},
         {"title": "BTC-price stop (optional)", "text": "Closing if BTC falls 2% below the entry price limited the worst day in the backtest of the 2% put, but cost about a third of the profit and needs a 1-5 minute watch."},
@@ -618,6 +618,8 @@ async def rule_trade(entry, expiry, base):
     except Exception:
         rv = None
     share = satpaper.share_of(rv)
+    if not share:
+        return None                                                     # a volatile week: the rule makes no trade (owner, 29 Dec 2026)
     for _ in range(16):
         v = pick_live("saturday", chain, spot, spot) if spot else None
         if not v:

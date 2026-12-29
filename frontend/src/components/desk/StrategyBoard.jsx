@@ -78,9 +78,9 @@ function Running({ r, now }) {
         <Link to={r.to} className={`text-[14px] font-semibold ${s.text}`}>{r.name}</Link>
         <span className={`font-mono text-[17px] font-bold ${pnlTone(r.pnl)}`}>{r.pnl == null ? "—" : signedUsd(r.pnl)}</span>
       </div>
-      <div className="text-[12.5px] text-slate-200">{r.title} <span className="text-slate-400">{r.lots ? `${n(r.lots, 0)} lots a leg` : ""}{r.share < 1 ? ", half size" : ""}</span></div>
+      <div className="text-[12.5px] text-slate-200">{r.title} <span className="text-slate-400">{r.lots ? `${n(r.lots, 0)} lots a leg` : ""}</span></div>
       <p className="mt-1 max-w-[72ch] text-[12.5px] leading-snug text-slate-300">{r.do}.</p>
-      {r.legs?.length > 0 && <StopPrices legs={r.legs} className="mt-2" />}
+      {r.legs?.some((l) => l.stop) && <StopPrices legs={r.legs} className="mt-2" />}
       {r.progress != null && (
         <div className="mt-1.5 flex items-center gap-2 text-[11px] text-slate-400"><span>To the target</span>
           <span className="h-1.5 w-28 overflow-hidden rounded-full bg-line"><span className={`block h-full ${s.bar}`} style={{ width: `${r.progress * 100}%` }} /></span><span className="font-mono">{n(r.progress * 100, 0)}%</span></div>)}
@@ -97,7 +97,7 @@ function Next({ x, now }) {
         <span className="text-[14px] font-semibold"><Link to={x.to} className={s.text}>{x.name}</Link> <span className="font-normal text-slate-300">{x.time} {x.day}</span></span>
         <span className="font-mono text-[17px] font-bold text-slate-50">{left(x.ts - now)}</span>
       </div>
-      <div className="text-[12.5px] text-slate-200">{x.title}{g.share < 1 ? <span className="text-amber-300"> at half size</span> : null}</div>
+      <div className="text-[12.5px] text-slate-200">{x.title}</div>
       {g.lines?.length ? (
         <table className="mt-1.5 w-full max-w-[460px] text-[12.5px]"><tbody>{g.lines.map((l, i) => (
           <tr key={i} className="border-b border-line/50">

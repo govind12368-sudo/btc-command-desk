@@ -23,6 +23,8 @@ Hardening (26 Nov 2026, "prepare before war"):
 Modes: PAPER (default, fills simulated at the real bid/ask and depth) · TESTNET · LIVE (typed confirmation, 30 paper days first).
 The maths is in straddle_core.py, market data and orders in straddle_exec.py. Admin only.
 
+The Option Picks bot below still runs the 17:06 rule with the 2x stop. Option Picks itself changed on 29 Dec 2026 (17:03, protection, no stop); this bot was not changed with it and says so in its name.
+
 Two bots share this engine (owner, 26 Nov 2026), each with its own settings, state, journal, events and rehearsals:
   sb  Straddle Bot       the rules above (owner's spec)
   op  Option Picks bot   Option Picks pick 5 rules, ★ Recommended with compounded capital:
@@ -60,7 +62,7 @@ NOT_DRILL = {"drill": {"$ne": True}}
 QUIET_FROM, QUIET_TO = (11, 15), (12, 10)                       # UTC: no rehearsal 16:45-17:40 IST
 
 BOTS = {"sb": {"name": "Straddle Bot", "prefix": "straddle", "coid": "ST", "pre": PRE_T, "entry": ENTRY_T},
-        "op": {"name": "Option Picks bot", "prefix": "opbot", "coid": "OP", "pre": (11, 32), "entry": (11, 37)}}   # 17:02 and 17:07:00 IST (owner, 25 Dec 2026)
+        "op": {"name": "Option Picks bot (old 17:06 rule)", "prefix": "opbot", "coid": "OP", "pre": (11, 32), "entry": (11, 37)}}   # 17:02 and 17:07:00 IST (owner, 25 Dec 2026)
 OP_PUT_MIN, FUTURES = 18.0, "BTCUSD"                            # Option Picks skip rule (owner, 25 Dec 2026: $18 at 17:06) and the futures that set its strike
 LEG_SHARE = {"sb": 1.0, "op": 0.5}                              # share of the equity each leg is sized from
 DEFAULTS = {"starting_capital": 1000.0, "leverage": 25.0, "sizing_mode": "fixed", "stop_multiple": 2.0, "stop_mode": "parity",
@@ -195,7 +197,7 @@ async def op_backtest():
     bot's capital, leverage and GST, fixed and compounded. Runs on the website's loop (Option Picks keeps its data there)."""
     import optpicks
     cfg = await settings("op")
-    days = sc.op_days((await optpicks.backtest_rows()).get("SSTR", []), optpicks.fee_rates)
+    days = sc.op_days(optpicks.history().get("trades", {}).get("SSTR_1706", []), optpicks.fee_rates)
     key = ("op", len(days), days[-1]["date"] if days else None, cfg["starting_capital"], cfg["leverage"], cfg["gst"])
     if _BT.get("op_key") != key:
         cc = core_cfg(cfg)

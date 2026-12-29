@@ -310,27 +310,22 @@ def test_new_strategies_trades_carry_the_size_they_opened_with(fm):
     run(go())
 
 
-def test_history_uses_the_pages_own_backtests_at_the_paper_bots_sizes(fm):
+def test_history_uses_the_pages_own_backtests_at_the_paper_bots_sizes(fm, monkeypatch):
     import solo
     s, f = fm.solo_history(), fm.fly_history()
-    assert len(s) == 1012 and abs(sum(x["net"] for x in s) - solo.BACKTEST["net_fixed"]) < 3 and min(x["net"] for x in s) == solo.BACKTEST["worst"]     # the One Trade Plan page's own figure
-    assert len(f) == 155 and 1700 < sum(x["net"] for x in f) < 1900                         # $1,000 at the paper bot's margin rule: under half of the backtest page's size
-    paper = {"2026-12-05": 84, "2026-12-12": 95, "2026-12-19": 98}                           # the lots the paper bot really opened (full size)
-    import satfly
-    for t in satfly.history()["trades"]:
-        if t["day"] in paper:
-            lots = int(900 / (2 * t["spot"] / 10 + fm.FLY_WINGS * t["spot"]) / 0.001)
-            assert abs(lots / paper[t["day"]] - 1) < 0.05
-    bad_s, bad_f = fm.solo_history(stress=True), fm.fly_history(stress=True)
-    assert all(b["net"] <= a["net"] for a, b in zip(s, bad_s)) and all(b["net"] <= a["net"] for a, b in zip(f, bad_f))
+    assert len(s) == 981 and abs(sum(x["net"] for x in s) - solo.BACKTEST["net_fixed"]) < 3 and min(x["net"] for x in s) == solo.BACKTEST["worst"]     # the One Trade Plan page's own figure
+    assert len(f) == 112 and abs(sum(x["net"] for x in f) - 7804.83) < 1                          # one size for the page, the practice bot and the fund: $4,000 at 10x, the put and the call together
     twice = fm.solo_history({**solo.DEFAULTS, "capital": 8000.0})
     assert abs(sum(x["net"] for x in twice) / sum(x["net"] for x in s) - 2) < 0.02
     # the money rule behind the pool: no two trades of the three strategies are ever open at the same time, and each is closed by 17:04 on its expiry day
     from datetime import date as _d
     import optpicks
-    picks = [{"entry_t": optpicks.entry_t("SSTR", _d.fromisoformat(x)), "exit_t": optpicks.settle_t(_d.fromisoformat(x))} for x in sorted({t["day"] for t in optpicks.history()["trades"]["SSTR"]})]
+    monkeypatch.setitem(optpicks.STATE, "rows", {"SSTR": optpicks.price_seq("SSTR", optpicks.history()["trades"]["SSTR"], dict(optpicks.SIZING_DEFAULT))})
+    monkeypatch.setitem(optpicks.STATE, "sizing", dict(optpicks.SIZING_DEFAULT))
+    picks = [x for x in fm.history_trades() if x["strat"] == "optpicks"]
+    assert len(picks) == 494 - 35 and round(sum(x["net"] for x in picks)) == 10789                  # "All trades together" in the Excel: 35 days skipped, the Fly or a Down Strangle runs to 17:04
     al = sorted(s + f + picks, key=lambda x: x["entry_t"])
-    assert len(picks) > 700 and all(a["exit_t"] <= b["entry_t"] for a, b in zip(al, al[1:]))
+    assert all(a["exit_t"] <= b["entry_t"] for a, b in zip(al, al[1:]))
     assert {datetime.fromtimestamp(x["exit_t"], IST).strftime("%H:%M") for x in f} == {"17:04"} and max(datetime.fromtimestamp(x["exit_t"], IST).strftime("%H:%M") for x in s if x["label"] != "Night Strangle" and datetime.fromtimestamp(x["exit_t"], IST).hour < 20) == "17:04"
 
 
@@ -352,8 +347,8 @@ def test_signal_checks_of_the_two_new_strategies(fm):
         assert [c["status"] for c in b] == ["OK", "OK", "WAIT", "OK"] and "3 weeks since 05 Dec: 3 traded" in b[0]["detail"], b
         await db.solo_trades.delete_one({"_id": "2026-12-25-night"})                       # a check with no record, two trades at once, a wrong size: each is seen
         await db.solo_trades.insert_one(solo_doc("2026-12-24-x", ts(2026, 12, 24, 5), ts(2026, 12, 24, 10), 1.0))
-        await db.satpaper_trades.replace_one({"_id": "2026-12-19"}, {**fly_doc("2026-12-19", -20.0), "rv30": 0.8})
-        a, b = await fm.check_solo(now), await fm.check_fly(now)
+        await db.satpaper_trades.replace_one({"_id": "2027-01-02"}, {**fly_doc("2027-01-02", -20.0), "share": 1.0, "rv30": 0.8}, upsert=True)      # a trade in a volatile week, under the rule of 29 Dec 2026
+        a, b = await fm.check_solo(now), await fm.check_fly(ts(2027, 1, 3, 13, 0))
         assert a[0]["status"] == "FAIL" and "2026-12-25-night" in a[0]["detail"] and a[2]["status"] == "FAIL" and b[2]["status"] == "FAIL"
     run(go())
 

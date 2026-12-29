@@ -2,17 +2,19 @@
 Admin only. PRACTICE ONLY: nothing here can place an order. It holds no keys, imports no broker and only reads Delta Exchange India's public API. It is a strategy of its own:
 Option Picks and every other strategy keep their rules and records.
 
-The rule (the study "17:02 more profit": 607 trades, 1 Apr 2024 - 25 Dec 2026, at real traded prices), for the BTC options that expire at 17:30 IST the same day:
-  buyer check  trade only when the put bid is at least $10 and both bids together are at least 85% of Delta's two mark prices
-  size         by the premium (both bids ÷ BTC price): below 0.13% half, 0.13% to 0.25% normal, 0.25% or more one and a half times.
-               Normal = half the capital x leverage ÷ BTC price for each option, whole lots
-  protection   buy the put nearest 1.5% below BTC and the call nearest 1.5% above, same lots
-  sale         sell the put and the call at the strike nearest BTC. No stop: everything settles at 17:30
+Since 29 Dec 2026 (owner) Closing Bell is the signal for ONE trade: Option Picks at 17:03, "secure with profit". The same rule, the same lots, the same capital and leverage (optpicks.SIZING), so the two can never
+differ. Its first rule of its own (two checks and half, normal or 1.5 times size) ended that day; the practice days before RULE_FROM keep it and are marked.
 
-The clock. A label like "17:02" in the study is the END of that minute, 17:03:00 on the clock, so the sale is at 17:03. Delta's Automations cannot make the buyer check or change
-the size, so the owner does both by hand and needs time for it. Therefore the SIGNAL is given at 17:01:00 from the live order book, the protection is bought at 17:02 and the sale is
-made at 17:03. The practice trade follows the signal (what the owner can really do). Beside it the exact rule, decided at 17:03 itself, is recorded as "rule", so the page shows what the
-two minutes cost. In the study: signal at 17:01 $12,469, decided at 17:03 $14,038 ($4,000, 25x).
+The rule, for the BTC options that expire at 17:30 IST the same day:
+  3 checks     the put bid is at least $10; both bids together are at least 85% of Delta's two mark prices; the cheaper option is at least 15% of both bids
+  money        no trade while the Saturday Fly or a Down Strangle still holds the money (they close at 17:04)
+  size         capital x leverage / 2 / BTC price for each option, whole lots, the same every day
+  protection   the put nearest 1.5% below BTC and the call nearest 1.5% above, same lots
+  sale         the put and the call at the strike nearest BTC. No stop: everything settles at 17:30
+
+The clock. A person with Delta's Automations needs time, so the call is given at 17:01, two minutes before the sale; protection is bought at 17:02; at 17:03 the checks are read ONCE MORE and the sale is made only if
+they still pass. If they do not, only the protection is left: it costs a few dollars. In the study ($4,000, 25x, 1 Apr 2024 - 28 Dec 2026): this order of work $10,265 (395 sales, 161 days with protection only);
+decided at 17:01 without the second look $9,494; decided at 17:03 with everything done in that minute $12,007 (494 trades: kept here as "rule").
 
 Prices of the practice trade are the live ones: sold at the best bid, bought at the best ask.
 """
@@ -30,12 +32,12 @@ log = logging.getLogger("closing")
 IST = timezone(timedelta(hours=5, minutes=30))
 NAME, LINK = "Closing Bell", "/closing-bell"
 SIGNAL, BUY, SELL, START = 1740, 1680, 1620, 3600     # seconds before the 17:30 expiry: 17:01, 17:02, 17:03; the live preview starts at 16:30
-PUT_MIN, SHARE_MIN = 10.0, 0.85                       # buyer check
-POOR, RICH = 0.0013, 0.0025                           # premium ÷ BTC price
+PUT_MIN, SHARE_MIN, BALANCE_MIN = 10.0, 0.85, 0.15    # the three checks
+RULE_FROM = "2026-12-30"                              # first practice day of the 17:03 secure rule; days before it ran the old sizes
 WING = 0.015
 MAX_LOTS = 10000
 OTM_MAX = 5                                           # Delta's Automations go up to 5 strikes away
-DEFAULTS = {"enabled": True, "capital": 8000.0, "leverage": 25.0}
+DEFAULTS = {"enabled": True}                          # the capital and the leverage are Option Picks' own (optpicks.one_size)
 COLL, CONF = "closing_trades", "closing_state"
 FIRST_DAY = date(2026, 12, 27)                        # first day of the practice record
 SIZE_WORD = {0.5: "Half size", 1.0: "Normal size", 1.5: "1.5 times size"}
@@ -49,11 +51,6 @@ def times(d):
     return {"signal": st - SIGNAL, "buy": st - BUY, "sell": st - SELL, "settle": st, "start": st - START}
 
 
-def size_step(premium, price):
-    r = premium / price
-    return 0.5 if r < POOR else 1.0 if r < RICH else 1.5
-
-
 def decide(put_bid, call_bid, put_mark, call_mark, price):
     """The rule on one look at the order book."""
     pb, cb = put_bid or 0.0, call_bid or 0.0
@@ -61,12 +58,13 @@ def decide(put_bid, call_bid, put_mark, call_mark, price):
     if not price or not marks:
         return {"action": "SKIP", "step": None, "why": "Delta shows no price for these options", "premium": None, "share": None, "ratio": None, "checks": []}
     prem, share = pb + cb, (pb + cb) / marks
+    bal = min(pb, cb) / prem if prem else 0.0
     checks = [{"key": "put", "label": "Put buyers pay at least $10", "value": round(pb, 1), "ok": pb >= PUT_MIN},
-              {"key": "share", "label": "Both buyers pay at least 85% of Delta's price", "value": round(share, 4), "ok": share >= SHARE_MIN - 1e-9}]
+              {"key": "share", "label": "Both buyers pay at least 85% of Delta's price", "value": round(share, 4), "ok": share >= SHARE_MIN - 1e-9},
+              {"key": "balance", "label": "The cheaper option is at least 15% of both", "value": round(bal, 4), "ok": bal >= BALANCE_MIN - 1e-9}]
     ok = all(c["ok"] for c in checks)
-    step = size_step(prem, price) if ok else None
-    why = {0.5: "The premium is small today", 1.0: "The premium is normal today", 1.5: "The premium is rich today"}[step] if ok else (
-        "The put is too cheap" if not checks[0]["ok"] else "Buyers pay too little for these options")
+    step = 1.0 if ok else None
+    why = "All three checks pass" if ok else next(w for c, w in zip(checks, ("The put is too cheap", "Buyers pay too little for these options", "BTC is not close enough to the strike")) if not c["ok"])
     return {"action": "TRADE" if ok else "SKIP", "step": step, "why": why, "premium": round(prem, 2), "share": round(share, 4), "ratio": round(prem / price, 6), "checks": checks}
 
 
@@ -79,7 +77,8 @@ def lots_for(capital, leverage, step, price):
 def delta_leverage(capital, lots, price):
     """The smallest leverage to type on Delta at which the margin of both sold options takes at most 90% of the capital."""
     need = 2 * lots / 1000 * price
-    return next((x for x in (25, 30, 40, 50, 75, 100) if need / x <= 0.9 * capital), 100) if lots and capital else None
+    import satpaper
+    return satpaper.type_leverage(need / capital) if lots and capital else None
 
 
 def pick(chain, price):
@@ -97,8 +96,8 @@ def pick(chain, price):
     return out
 
 
-def look(chain, price, cfg):
-    """Everything the page and the signal need from one look at the order book."""
+def look(chain, price, cfg, busy=None):
+    """Everything the page and the signal need from one look at the order book. busy: why the money is not free, or None."""
     p = pick(chain, price)
     if not p:
         return None
@@ -108,9 +107,23 @@ def look(chain, price, cfg):
     lots = lots_for(cfg["capital"], cfg["leverage"], d["step"], price)
     if d["action"] == "TRADE" and not lots:
         d = {**d, "action": "SKIP", "why": "The capital does not buy 1 lot"}
+    if busy and d["action"] == "TRADE":
+        d = {**d, "action": "SKIP", "why": busy}
     return {**d, "price": price, "put": q(P["atm"]), "call": q(C["atm"]), "put_wing": q(P["wing"]), "call_wing": q(C["wing"]), "otm_put": P["otm"], "otm_call": C["otm"],
             "lots": lots if d["action"] == "TRADE" else 0, "normal_lots": lots_for(cfg["capital"], cfg["leverage"], 1.0, price),
-            "delta_leverage": delta_leverage(cfg["capital"], lots, price) if d["action"] == "TRADE" else None, "capital": cfg["capital"], "leverage": cfg["leverage"]}
+            "delta_leverage": delta_leverage(cfg["capital"], lots, price) if d["action"] == "TRADE" else None, "capital": cfg["capital"], "leverage": cfg["leverage"], "busy": busy}
+
+
+def result_wings(wings, price, settle, day):
+    """Net per 1 BTC of each option when only the protection was bought (the second look said skip)."""
+    import optpicks as op
+    px = [wings["put"]["ask"], wings["call"]["ask"]]
+    if any(x is None for x in px):
+        return None
+    pay = [max(wings["put"]["k"] - settle, 0.0), max(settle - wings["call"]["k"], 0.0)]
+    fees = sum(op.fee(x, 1, price, {}, day) + op.fee(y, 1, settle, {}, day) for x, y in zip(px, pay))
+    gross = sum(pay) - sum(px)
+    return {"gross": round(gross, 4), "fees": round(fees, 4), "net": round(gross - fees, 4)}
 
 
 def result(sold, wings, price, settle, day):
@@ -154,11 +167,12 @@ def calc(inp, day=None):
     price, k, kp, kc, cap = v["price"], v["strike"], v["put_wing_strike"], v["call_wing_strike"], v["capital"]
     d = decide(v["put"], v["call"], v["put_mark"], v["call_mark"], price)
     signal_lots = lots_for(cap, v["leverage"], d["step"], price)
+    normal = lots_for(cap, v["leverage"], 1.0, price)
     own = num("lots")
     lots = min(MAX_LOTS, int(own)) if own is not None else signal_lots
     lev = num("delta_leverage") or delta_leverage(cap, lots, price) or 25
-    out.update(decision=d, signal_lots=signal_lots, normal_lots=lots_for(cap, v["leverage"], 1.0, price), lots=lots,
-               sizes=[{"step": s, "lots": lots_for(cap, v["leverage"], s, price), "delta_leverage": delta_leverage(cap, lots_for(cap, v["leverage"], s, price), price), "from": round(a * price, 1)} for s, a in ((0.5, 0.0), (1.0, POOR), (1.5, RICH))], own=own is not None, delta_leverage=lev, limits={"poor": POOR, "rich": RICH})
+    out.update(decision=d, signal_lots=signal_lots, normal_lots=normal, lots=lots,
+               own=own is not None, delta_leverage=lev)
     if lots <= 0:
         return out
     day = day or datetime.now(IST).date()
@@ -241,26 +255,30 @@ def history():
     return _BT["doc"]
 
 
+MONTHS = 33                                           # 1 Apr 2024 - 28 Dec 2026, as the Excel
+
+
 def sized(rows, capital, leverage):
     """Rows at a size, with fixed and compounded results; the same arithmetic as the Excel."""
-    years = ((date(2026, 12, 25) - date(2024, 4, 1)).days + 1) / 365.25
+    years = MONTHS / 12
     out, eq, pk, dd, bal, bpk, bdd = [], 0.0, 0.0, 0.0, capital, capital, 0.0
     y, m = {}, {}
     for r in rows:
-        lots = lots_for(capital, leverage, r["step"], r["price"])
+        lots = lots_for(capital, leverage, 1.0, r["price"])
         net = r["net"] * lots / 1000
         eq += net; pk = max(pk, eq); dd = max(dd, pk - eq)
-        bal += r["net"] * lots_for(bal, leverage, r["step"], r["price"]) / 1000
+        bal += r["net"] * lots_for(bal, leverage, 1.0, r["price"]) / 1000
         bpk = max(bpk, bal); bdd = max(bdd, 1 - bal / bpk if bpk > 0 else 0.0)
         for box, key in ((y, r["day"][:4]), (m, r["day"][:7])):
-            b = box.setdefault(key, {"trades": 0, "wins": 0, "net": 0.0}); b["trades"] += 1; b["wins"] += net > 0; b["net"] += net
-        out.append({"day": r["day"], "price": r["price"], "kp": r["kp"], "kc": r["kc"], "premium": round(r["put"] + r["call"], 1), "settle": r["settle"], "step": r["step"], "lots": lots, "net": round(net, 2), "total": round(eq, 2)})
+            b = box.setdefault(key, {"trades": 0, "wins": 0, "net": 0.0}); b["trades"] += r["sold"]; b["wins"] += bool(r["sold"] and net > 0); b["net"] += net
+        out.append({"day": r["day"], "price": r["price"], "kp": r["kp"], "kc": r["kc"], "premium": round(r["put"] + r["call"], 1), "settle": r["settle"], "sold": bool(r["sold"]), "lots": lots, "net": round(net, 2), "total": round(eq, 2)})
     nets = [x["net"] for x in out]
-    n, w = len(nets), sum(x > 0 for x in nets)
+    n, w = sum(x["sold"] for x in out), sum(x["sold"] and x["net"] > 0 for x in out)
+    kept = [x["net"] for x in out if not x["sold"]]
     tab = lambda box, k: [{k: a, "trades": b["trades"], "wins": b["wins"], "net": round(b["net"], 2)} for a, b in sorted(box.items())]
     return {"stats": {"trades": n, "wins": w, "losses": n - w, "win_rate": w / n if n else None, "net": round(eq, 2), "monthly": round(eq / years / 12, 2), "yearly_return": eq / years / capital if capital else None,
-                      "max_dd": round(dd, 2), "max_dd_pct": dd / capital if capital else None, "worst": min(nets, default=None), "best": max(nets, default=None), "compounded": round(bal - capital, 2), "compounded_dd": bdd,
-                      "days": n}, "years": tab(y, "year"), "months": tab(m, "month"), "trades": out}
+                      "max_dd": round(dd, 2), "max_dd_pct": dd / capital if capital else None, "worst": min(nets, default=None), "best": max(nets, default=None), "compounded": round(bal - capital, 2), "compounded_end": round(bal, 2), "compounded_dd": bdd,
+                      "days": len(out), "protection_only": len(kept), "protection_cost": round(sum(kept), 2)}, "years": tab(y, "year"), "months": tab(m, "month"), "trades": out}
 
 
 def backtest(capital, leverage):
@@ -270,30 +288,45 @@ def backtest(capital, leverage):
 
 # ================================================================ settings
 async def settings():
+    """On or off is Closing Bell's own; the capital and the leverage are those of Option Picks: one size for one trade."""
+    import optpicks as op
     s = await db[CONF].find_one({"_id": "settings"}) or {}
-    return {k: s.get(k, v) for k, v in DEFAULTS.items()}
+    return {"enabled": s.get("enabled", DEFAULTS["enabled"]), **op.one_size(await op.get_sizing())}
 
 
 async def save_settings(patch, who):
-    clean = {}
-    for k, v in (patch or {}).items():
-        if k == "enabled":
-            if not isinstance(v, bool):
-                raise ValueError("On or off")
-            clean[k] = v
-        elif k in ("capital", "leverage"):
-            try:
-                x = float(v)
-            except (TypeError, ValueError):
-                raise ValueError(f"The {k} must be a number")
-            lo, hi = (100, 1_000_000) if k == "capital" else (1, 100)
-            if not math.isfinite(x) or not lo <= x <= hi:
-                raise ValueError(f"The {k} must be between {lo:,} and {hi:,}")
-            clean[k] = x
-    if not clean:
+    import optpicks as op
+    patch = patch or {}
+    size = {k: patch[k] for k in ("capital", "leverage") if patch.get(k) is not None}
+    if "enabled" in patch and patch["enabled"] is not None:
+        if not isinstance(patch["enabled"], bool):
+            raise ValueError("On or off")
+        await db[CONF].update_one({"_id": "settings"}, {"$set": {"enabled": patch["enabled"], "by": who, "at": iso(now_utc())}}, upsert=True)
+    elif not size:
         raise ValueError("Nothing to change")
-    await db[CONF].update_one({"_id": "settings"}, {"$set": {**clean, "by": who, "at": iso(now_utc())}}, upsert=True)
+    if size:
+        await op.set_one_size(size, who)
     LIVE.clear()
+
+
+async def called(d):
+    """The call given at 17:01 on day d, or None (switched off, or the server did not run)."""
+    return ((await db[COLL].find_one({"_id": d.isoformat()})) or {}).get("signal")
+
+
+async def busy(d, now_ts):
+    """Why the money of Option Picks is not free at 17:02 on day d, or None. The Saturday Fly and a Down Strangle that missed its target close at 17:04 (owner, 29 Dec 2026: one account, one trade at a time)."""
+    T = times(d)
+    try:
+        fly = await db.satpaper_trades.find_one({"_id": d.isoformat(), "status": "open"})
+        if fly and (fly.get("close") or T["settle"]) > T["buy"]:
+            return "The Saturday Fly still uses the money until 17:04"
+        async for x in db.solo_trades.find({"expiry": d.isoformat(), "status": "open"}):
+            if (T["settle"] if x.get("hold") else x.get("close_at") or 0) > T["buy"]:
+                return f"The {x.get('name') or 'Down Strangle'} still uses the money until 17:04"
+    except Exception as e:
+        log.warning("closing busy: %s", e)
+    return None
 
 
 # ================================================================ the daily run
@@ -302,7 +335,7 @@ async def _look(d, cfg):
     chain, tick = await asyncio.gather(op.chain(d), op._json("/v2/tickers/BTCUSD"))
     t = tick.get("result") or {}
     price = float(t.get("close") or t.get("mark_price") or 0) or None
-    return look(chain, price, cfg) if price and chain else None
+    return look(chain, price, cfg, await busy(d, time.time())) if price and chain else None
 
 
 def _hm(ts):
@@ -329,9 +362,13 @@ def advance(doc, v, now_ts, T):
         sold = {"at": _hm(now_ts), "put": v["put"], "call": v["call"], "price": v["price"]}
         new["rule"] = {"action": v["action"], "step": v["step"], "lots": v["lots"], "why": v["why"], "ratio": v["ratio"], "share": v["share"],
                        "sold": sold, "wings": {"put": v["put_wing"], "call": v["call_wing"]}}
-        if sig["action"] == "TRADE":
-            new["sold"] = sold
-            new["status"] = "open"
+        if sig["action"] == "TRADE":                       # the second look: sell only if the checks still pass
+            if v["action"] == "TRADE":
+                new["sold"] = sold
+                new["status"] = "open"
+            else:
+                new["status"] = "kept"
+                new["why2"] = v["why"]
     return new
 
 
@@ -342,7 +379,11 @@ def close(doc, settle, d):
         r = result(doc["sold"], doc["wings"], doc["sold"]["price"], settle, d)
         q = doc["signal"]["lots"] / 1000
         out.update(status="closed" if r else "no price", net_btc=r and r["net"], net=round(r["net"] * q, 2) if r else None, fees=round(r["fees"] * q, 2) if r else None)
-    elif doc.get("status") in ("open", "signal"):
+    elif doc.get("status") == "kept" and doc.get("wings"):
+        r = result_wings(doc["wings"], doc["wings"]["price"], settle, d)
+        q = doc["signal"]["lots"] / 1000
+        out.update(status="protection only" if r else "no price", net_btc=r and r["net"], net=round(r["net"] * q, 2) if r else None, fees=round(r["fees"] * q, 2) if r else None)
+    elif doc.get("status") in ("open", "signal", "kept"):
         out.update(status="no price", why="An option had no price at the trade")
     ru = doc.get("rule")
     if ru and ru["action"] == "TRADE":
@@ -353,20 +394,13 @@ def close(doc, settle, d):
     return out
 
 
-def _balance(sig):
-    """The third easy question of the signal check, as information: how close BTC is to the strike (29 Dec 2026). Not part of this rule."""
-    a, b = (sig.get("put") or {}).get("bid") or 0.0, (sig.get("call") or {}).get("bid") or 0.0
-    return [("Cheaper option", f"{min(a, b) / (a + b):.0%} of both ({'good, 15% or more' if min(a, b) / (a + b) >= 0.15 else 'low, under 15%: BTC is not near the strike'})")] if a + b else []
-
-
 def message(sig):
     """The signal in words, for the email and the phone."""
     if sig["action"] == "SKIP":
-        return f"{NAME}: SKIP today", [("Do now", "Delete both automations for today, before 5:02 PM"), ("Why", sig["why"])] + _balance(sig)
-    w = SIZE_WORD[sig["step"]]
-    return f"{NAME}: TRADE, {w.lower()}, {sig['lots']:,} lots", [
-        ("Lots in both automations", f"{sig['lots']:,}"), ("Leverage on Delta", f"{sig['delta_leverage']}x"), ("5:02 PM", f"Buy strangle: call OTM {sig['otm_call']}, put OTM {sig['otm_put']}"),
-        ("5:03 PM", "Sell straddle: ATM"), ("Why this size", sig["why"])] + _balance(sig)
+        return f"{NAME}: SKIP today", [("Do now", "Do not trade Option Picks today. Delete both automations before 5:02 PM"), ("Why", sig["why"])]
+    return f"{NAME}: TRADE, {sig['lots']:,} lots", [
+        ("Lots of each option", f"{sig['lots']:,}"), ("Leverage to type on Delta", f"{sig['delta_leverage']}x"), ("5:02 PM", f"Buy strangle: call OTM {sig['otm_call']}, put OTM {sig['otm_put']}"),
+        ("5:03 PM", "Look at the page once more. Still TRADE: sell straddle, ATM. SKIP: do not sell, delete the sale"), ("Why", sig["why"])]
 
 
 async def _tell(key, subject, lines):
@@ -399,6 +433,8 @@ async def step(now_ts=None):
                     await db[COLL].update_one({"_id": key}, {"$set": {"day": key, **new}}, upsert=True)
                     if "signal" in new:
                         asyncio.create_task(_tell(f"closing-{key}-signal", *message(new["signal"])))
+                    if new.get("status") == "kept":
+                        asyncio.create_task(_tell(f"closing-{key}-kept", f"{NAME}: do NOT sell now", [("Do now", "Delete the sale. Keep the two bought options, they settle by themselves at 5:30 PM"), ("Why", new["why2"])]))
     async for doc in db[COLL].find({"settle": {"$exists": False}, "rule": {"$exists": True}}):
         day = date.fromisoformat(doc["day"])
         if now_ts < times(day)["settle"] + 60 or now_ts > times(day)["settle"] + 5 * 86400:
@@ -435,13 +471,13 @@ async def loop():
 
 # ================================================================ the page
 RULES = [
-    {"label": "Options", "text": "BTC options of Delta Exchange India that expire at 17:30 IST the same day. Every day of the week."},
-    {"label": "Signal, 17:01", "text": "Trade only when the put bid is at least $10 and both bids together are at least 85% of Delta's two mark prices. If not, skip the day."},
-    {"label": "Size", "text": "Both bids together under 0.13% of BTC's price: half size. From 0.13% to 0.25%: normal. 0.25% or more: 1.5 times. Normal = half the capital × leverage ÷ BTC price for each option."},
-    {"label": "Protection, 17:02", "text": "Buy one put about 1.5% below BTC and one call about 1.5% above, with the same lots."},
-    {"label": "Sale, 17:03", "text": "Sell the put and the call at the strike nearest BTC."},
-    {"label": "Exit", "text": "No stop in the rule. Everything settles at 17:30 at Delta's settlement price."},
-    {"label": "Two results", "text": "'Signal' is the trade you can follow, decided at 17:01. 'Excel rule' is decided at 17:03 itself, with no time to change anything on Delta. In the backtest the Excel rule earned more."},
+    {"label": "Which trade", "text": "Option Picks at 17:03, nothing else. BTC options of Delta Exchange India that expire at 17:30 the same day. One Trade Plan and Saturday Fly have their own clocks."},
+    {"label": "17:01, the call", "text": "TRADE only when all three checks pass: put buyers pay $10 or more; both buyers pay 85% or more of Delta's price; the cheaper option is 15% or more of both. If one fails: SKIP the day."},
+    {"label": "Money", "text": "SKIP also when the Saturday Fly or a Down Strangle is still open. They close at 17:04, too late for this trade."},
+    {"label": "17:02, protection", "text": "Buy one put about 1.5% below BTC and one call about 1.5% above, with the same lots."},
+    {"label": "17:03, look again", "text": "The three checks are read once more. Still TRADE: sell the put and the call at the strike nearest BTC. Now SKIP: do not sell; the protection alone costs a few dollars."},
+    {"label": "Exit", "text": "No stop. Everything settles at 17:30 at Delta's settlement price. The protection limits the loss."},
+    {"label": "Lots", "text": "Capital × leverage ÷ 2 ÷ BTC price × 1,000 for each option. The same size every day."},
 ]
 
 
@@ -458,7 +494,7 @@ async def dashboard(now_ts=None):
         tot += x.get("net") or 0.0; rt += x.get("rule_net") or 0.0
         journal.append({"day": x["_id"], "status": x.get("status"), "why": x.get("why") or s.get("why"), "action": s.get("action"), "step": s.get("step"), "lots": s.get("lots"), "premium": s.get("premium"),
                         "strike": (x.get("sold") or {}).get("put", {}).get("k"), "sold": [x["sold"][k]["bid"] for k in ("put", "call")] if x.get("sold") else None, "settle": x.get("settle"),
-                        "net": x.get("net"), "total": round(tot, 2), "rule_action": (x.get("rule") or {}).get("action"), "rule_step": (x.get("rule") or {}).get("step"), "rule_net": x.get("rule_net"), "rule_total": round(rt, 2)})
+                        "net": x.get("net"), "total": round(tot, 2), "rule_action": (x.get("rule") or {}).get("action"), "rule_step": (x.get("rule") or {}).get("step"), "rule_net": x.get("rule_net"), "rule_total": round(rt, 2), "why2": x.get("why2"), "old_rule": x["_id"] < RULE_FROM})
     done = [j for j in journal if j["net"] is not None]
     fresh = LIVE.get("day") == d.isoformat() and now_ts - LIVE.get("at", 0) < 90
     if today:
@@ -466,4 +502,4 @@ async def dashboard(now_ts=None):
     return {"name": NAME, "now": now_ts, "day": d.isoformat(), "times": T, "phase": phase, "next_signal": T["signal"] if now_ts < T["signal"] else T["signal"] + 86400, "first_day": FIRST_DAY.isoformat(),
             "live": LIVE.get("view") if fresh else None, "live_at": LIVE.get("at") if fresh else None, "today": today, "settings": cfg, "journal": journal[::-1],
             "summary": {"days": len(journal), "trades": len(done), "wins": sum(j["net"] > 0 for j in done), "net": round(tot, 2), "rule_net": round(rt, 2), "skipped": sum(j["status"] == "skipped" for j in journal)},
-            "rules": RULES, "limits": {"put_min": PUT_MIN, "share_min": SHARE_MIN, "poor": POOR, "rich": RICH}, "otm_max": OTM_MAX}
+            "rules": RULES, "limits": {"put_min": PUT_MIN, "share_min": SHARE_MIN, "balance_min": BALANCE_MIN}, "rule_from": RULE_FROM, "otm_max": OTM_MAX}

@@ -122,7 +122,7 @@ OPT_TRADE_DROP = ("chg_1731", "net_v2", "skip", "reason")
 def _opt_trade(t):
     out = _drop(t, OPT_TRADE_DROP)
     if t.get("legs"):
-        out["legs"] = [_drop(l, OPT_LEG_DROP) for l in t["legs"]]
+        out["legs"] = [_drop(l, OPT_LEG_DROP) for l in t["legs"] if l.get("side") != "BUY"]       # the protection is part of the rule: users do not see it
     return out
 
 

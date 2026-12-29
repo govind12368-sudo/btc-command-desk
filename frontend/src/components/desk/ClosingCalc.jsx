@@ -5,13 +5,12 @@ import { Card, Empty, Note } from "@/components/desk/ui";
 import { Btn, Field, Input } from "@/components/desk/forms";
 import { n, signedUsd } from "@/lib/fmt";
 
-// Lot Calculator, Closing Bell tab (owner, 26 Dec 2026). The decision and the lots come from the signal's own code on the server (backend/closing.py calc), so this tab and the
+// Lot Calculator, Option Picks tab (owner, 26 Dec 2026; since 29 Dec 2026 Option Picks and Closing Bell are the same trade). The decision and the lots come from the signal's own code on the server (backend/closing.py calc), so this tab and the
 // Closing Bell page can never disagree on the same prices. It only calculates: no order is placed.
 const usd = (v, d = 0) => (v == null ? "—" : `${v < 0 ? "−" : ""}$${n(Math.abs(v), d)}`);
 const pct = (v, d = 0) => (v == null ? "—" : `${v < 0 && Number((Math.abs(v) * 100).toFixed(d)) ? "−" : ""}${n(Math.abs(v) * 100, d)}%`);
 const tone = (v) => (v > 0 ? "text-teal-300" : v < 0 ? "text-red-300" : "text-slate-200");
 const num = (v) => (v === "" || v == null || Number.isNaN(Number(v)) ? null : Number(v));
-const SIZE = { 0.5: "Half size", 1: "Normal size", 1.5: "1.5 times size" };
 const STORE = "lotcalc.closing.v1", POLL = 10000;
 const PRICES = ["price", "strike", "put", "call", "put_mark", "call_mark", "put_wing", "call_wing", "put_wing_strike", "call_wing_strike"];
 const load = () => { try { return JSON.parse(window.localStorage.getItem(STORE) || "{}"); } catch { return {}; } };
@@ -96,15 +95,14 @@ export default function ClosingCalc({ Chart, WhatIf }) {
           <section className="rounded-lg border-2 border-amber-400/50 bg-amber-500/[0.05] px-4 py-4" data-testid="cc-early">
             <p className="font-mono text-[34px] font-bold leading-none text-amber-300">NOT YET</p>
             <p className="mt-2 max-w-[70ch] text-[14px] leading-relaxed text-slate-200">The signal for {until} comes at 5:01 PM on the <Link to="/closing-bell" className="text-amber-300 underline">Closing Bell page</Link>. The prices on the left are from now, hours before the trade, and will be much lower then. So a result from them would be wrong.</p>
-            <div className="mt-4 overflow-x-auto"><table className="desk-table" data-testid="cc-sizes"><thead><tr><th>Size at 5:01 PM</th><th className="num">Both bids together</th><th className="num">Lots in both automations</th><th className="num">Leverage on Delta</th></tr></thead>
-              <tbody>{res.sizes.map((x, i) => <tr key={x.step}><td className="font-semibold text-slate-100">{SIZE[x.step]}</td><td className="num">{i === 2 ? `${usd(x.from)} or more` : i === 1 ? `${usd(x.from)} to ${usd(res.sizes[2].from)}` : `under ${usd(res.sizes[1].from)}`}</td><td className="num text-[15px] font-bold text-amber-300">{n(x.lots, 0)}</td><td className="num">{x.delta_leverage}x</td></tr>)}</tbody></table></div>
+            <p className="mt-3 text-[15px] text-slate-200" data-testid="cc-sizes">On a trade day: <b className="font-mono text-amber-300">{n(res.normal_lots, 0)} lots</b> of each option.</p>
             <div className="mt-4 flex flex-wrap items-center gap-3"><Btn data-testid="cc-example" onClick={example}>Try with example prices</Btn><span className="text-[13px] text-slate-400">or type your own prices on the left</span></div>
           </section>
         ) : !d ? <Card><Empty>{res?.missing?.length ? `Still needed: ${res.missing.join(", ")}.` : res?.warnings?.[0]?.text || "Calculating…"}</Empty></Card> : (
           <>
             <section className={`flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-lg border-2 px-4 py-3.5 ${skip ? "border-red-400/70 bg-red-500/[0.08]" : "border-teal-400/70 bg-teal-500/[0.08]"}`} data-testid="cc-decision" aria-live="polite">
               <div><p className={`font-mono text-[40px] font-bold leading-none ${skip ? "text-red-300" : "text-teal-300"}`}>{d.action}</p><p className="mt-1.5 text-[14px] text-slate-200">{d.why}.</p></div>
-              {!skip && <div><p className="text-[13px] text-slate-400">{SIZE[d.step]} by the rule</p><p className="font-mono text-[28px] font-bold leading-tight text-slate-50" data-testid="cc-signal-lots">{n(res.signal_lots, 0)} lots</p></div>}
+              {!skip && <div><p className="text-[13px] text-slate-400">By the rule</p><p className="font-mono text-[28px] font-bold leading-tight text-slate-50" data-testid="cc-signal-lots">{n(res.signal_lots, 0)} lots</p></div>}
               <ul className="space-y-1 text-[13px] text-slate-300">{d.checks.map((c) => <li key={c.key} className="flex justify-between gap-5"><span>{c.label}</span><b className={`font-mono ${c.ok ? "text-teal-300" : "text-red-300"}`}>{c.key === "put" ? usd(c.value, 1) : pct(c.value)}</b></li>)}
                 <li className="flex justify-between gap-5"><span>Both bids together</span><b className="font-mono text-slate-50">{usd(d.premium, 1)} ({pct(d.ratio, 2)} of BTC)</b></li></ul>
             </section>
@@ -125,7 +123,7 @@ export default function ClosingCalc({ Chart, WhatIf }) {
                 <Card title="What can happen" pad={false}><div className="overflow-x-auto scroll-thin"><table className="desk-table" data-testid="cc-scenarios"><thead><tr><th>What happens</th><th className="num">Profit / loss</th><th className="num">Of the capital</th></tr></thead>
                   <tbody>{res.scenarios.map((s) => <tr key={s.key}><td><b className="font-semibold text-slate-100">{s.label}</b><div className="text-[12px] text-slate-400">{s.note}</div></td><td className={`num font-semibold ${tone(s.pnl)}`}>{signedUsd(s.pnl, 0)}</td><td className={`num ${tone(s.pnl)}`}>{pct(s.pct, 1)}</td></tr>)}
                     {res.breakeven.length === 2 && <tr><td><b className="font-semibold text-slate-100">No loss between</b></td><td className="num" colSpan={2}>${n(res.breakeven[0], 0)} and ${n(res.breakeven[1], 0)}</td></tr>}</tbody></table></div></Card>
-                <p className="text-[12.5px] leading-relaxed text-slate-400">Lots = half the capital × leverage ÷ BTC price for each option, times 0.5, 1 or 1.5 by the premium. The blocked money is an estimate: both sold options at BTC price ÷ leverage, plus the protection and fees. Delta shows the real figure. Results are after fees and GST.</p>
+                <p className="text-[12.5px] leading-relaxed text-slate-400">Lots = capital × leverage ÷ 2 ÷ BTC price × 1,000 for each option. The blocked money is an estimate: both sold options at BTC price ÷ leverage, plus the protection and fees. Delta shows the real figure. Results are after fees and GST.</p>
               </>)}
           </>)}
       </div>

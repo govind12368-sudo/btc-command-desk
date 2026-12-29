@@ -3,11 +3,13 @@ import { Link } from "react-router-dom";
 import { useFetch } from "@/hooks/useFetch";
 import { api, errText } from "@/lib/api";
 import { Card, Empty, Note, RuleCard } from "@/components/desk/ui";
-import { Input, Btn } from "@/components/desk/forms";
+import { Btn } from "@/components/desk/forms";
 import { n, signedUsd } from "@/lib/fmt";
 import { LineChart, VIZ } from "@/components/desk/charts";
 import { Growth, MonthMap, Ruler } from "@/components/desk/PageViz";
 import TradeNow from "@/components/desk/TradeNow";
+import TradeCall from "@/components/desk/TradeCall";
+import { OneSizeBar, useOneSize } from "@/components/desk/OneSize";
 import SignalCheck from "@/components/desk/SignalCheck";
 import { qtyFor, sizeRows } from "@/lib/sizing";
 import { SoloDecision } from "@/components/desk/SoloDecision";
@@ -45,53 +47,8 @@ function Tile({ label, value, sub, cls = "text-slate-50", testid }) {
   );
 }
 
-// ---------------------------------------------------------------- "your size": one capital, a leverage for each kind of trade (kept in this browser)
-const SIZE_KEY = "viewsize:solo:10x", OLD_KEY = "viewsize:solo";
-/** The size saved in this browser. One saved before 25 Dec 2026 had the old leverages (5x / 15x / 12x) in it and kept showing the old results after the plan moved to 10x:
- *  its capital is kept, its leverages are not. */
-function savedSize() {
-  try {
-    const old = JSON.parse(localStorage.getItem(OLD_KEY) || "null");
-    if (old) { localStorage.removeItem(OLD_KEY); if (old.cap > 0 && !localStorage.getItem(SIZE_KEY)) localStorage.setItem(SIZE_KEY, JSON.stringify({ cap: old.cap })); }
-    return JSON.parse(localStorage.getItem(SIZE_KEY) || "null");
-  } catch { return null; }
-}
-function useSoloSize(defaults) {
-  const [v, setV] = useState(null);
-  useEffect(() => {
-    if (!defaults) return;
-    const saved = savedSize();
-    setV({ cap: String(saved?.cap ?? defaults.cap), day: String(saved?.day ?? defaults.day), night: String(saved?.night ?? defaults.night), down: String(saved?.down ?? defaults.down) });
-  }, [defaults?.cap, defaults?.day, defaults?.night, defaults?.down]); // eslint-disable-line react-hooks/exhaustive-deps
-  const set = (k, x) => setV((s) => { const nx = { ...s, [k]: x }; try { localStorage.setItem(SIZE_KEY, JSON.stringify({ cap: Number(nx.cap), day: Number(nx.day), night: Number(nx.night), down: Number(nx.down) })); } catch { /* storage may be unavailable */ } return nx; });
-  const reset = () => { try { localStorage.removeItem(SIZE_KEY); } catch { /* ignore */ } if (defaults) setV({ cap: String(defaults.cap), day: String(defaults.day), night: String(defaults.night), down: String(defaults.down) }); };
-  const size = { cap: Number(v?.cap) || 0, day: Number(v?.day) || 0, night: Number(v?.night) || 0, down: Number(v?.down) || 0 };
-  return { v, set, reset, size };
-}
-const levOf = (kind, size) => size[LEV_OF[kind]] || 0;
-
-function SizeBar({ vs, bot, stress }) {
-  if (!vs.v) return null;
-  const hit = (k, m) => (stress?.[k]?.[m] ?? null) == null ? null : stress[k][m] * levOf(k, vs.size);
-  const day = stress ? Math.max(hit("day_up", "0.1") || 0, hit("day_range", "0.1") || 0) : null;
-  const box = (k, label, w = "w-20") => (
-    <label className="flex items-center gap-2 whitespace-nowrap text-[12.5px] text-slate-300">{label}
-      <span className={w}><Input data-testid={`solo-size-${k}`} type="number" min="0" step="any" value={vs.v[k]} onChange={(e) => vs.set(k, e.target.value)} onWheel={(e) => e.currentTarget.blur()} /></span></label>);
-  return (
-    <div className="rounded-lg border border-amber-400/40 bg-amber-500/[0.04] px-4 py-2.5" data-testid="solo-size">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <span className="text-[13px] font-semibold text-amber-200">Your size for every figure on this page</span>
-          {box("cap", "Capital ($)", "w-28")}{box("day", "Day Put (x)")}{box("night", "Night Strangle (x)")}{box("down", "Down Strangle (x)")}
-          <Btn tone="ghost" onClick={vs.reset} data-testid="solo-size-reset">Reset</Btn>
-        </div>
-        <div className={`text-[11.5px] ${bot.cap === vs.size.cap && bot.day === vs.size.day && bot.night === vs.size.night && bot.down === vs.size.down ? "text-slate-400" : "font-semibold text-amber-200"}`} data-testid="solo-size-bot">{bot.cap === vs.size.cap && bot.day === vs.size.day && bot.night === vs.size.night && bot.down === vs.size.down ? "" : "You are looking at another size. "}Paper bot trades at <b className="text-slate-200">${n(bot.cap, 0)} · {n(bot.day, 0)}x / {n(bot.night, 0)}x / {n(bot.down, 0)}x</b>; this bar does not change it.</div>
-      </div>
-      <div className="mt-1 text-[11.5px] text-slate-500">Lots per sold leg = capital × that trade's leverage ÷ sold legs ÷ BTC price at entry, rounded down to 0.001 BTC. Only one trade is open at a time, so each trade can use the whole capital at its own leverage. Compounded: the balance after the previous trade.</div>
-      {stress && <div className="mt-1 text-[11.5px] text-slate-400" data-testid="solo-size-crash">Crash test at these sizes (average of the backtest's trades): BTC 10% lower in the day costs a Day Put about <b className="text-red-300">{n(day * 100, 0)}%</b> of the capital; BTC 10% away overnight costs a Night Strangle about <b className="text-red-300">{n(hit("night", "0.1") * 100, 0)}%</b> and a Down Strangle about <b className="text-red-300">{n(hit("down", "0.1") * 100, 0)}%</b>. More in tab B.</div>}
-    </div>
-  );
-}
+// One leverage for the whole page (owner, 29 Dec 2026): the same on all four trades.
+const levOf = (kind, size) => size.lev || 0;
 
 // ---------------------------------------------------------------- the ticket: the open trade, or the next check that is expected to trade
 function Ticket({ tk, size }) {
@@ -257,7 +214,7 @@ function BacktestTab({ bt, size }) {
   const [kind, setKind] = useState("all");
   const [showAll, setShowAll] = useState(false);
   const maxQty = (bt?.max_lots || 5000) * 0.001;
-  const R = useMemo(() => (bt ? sizeRows(bt.trades, (r, c) => Math.min(qtyFor(c, levOf(r.kind, size), r.nlegs || 1, r.spot), maxQty), size.cap) : null), [bt, size.cap, size.day, size.night, size.down, maxQty]); // eslint-disable-line react-hooks/exhaustive-deps
+  const R = useMemo(() => (bt ? sizeRows(bt.trades, (r, c) => Math.min(qtyFor(c, levOf(r.kind, size), r.nlegs || 1, r.spot), maxQty), size.cap) : null), [bt, size.cap, size.lev, maxQty]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!bt || !R) return <Empty>The backtest is not on this server yet.</Empty>;
   const years = R.years.map((y) => y.year);
   const rows = R.rows.filter((r) => (year === "all" || r.day.startsWith(year)) && (kind === "all" || r.kind === kind)).reverse();
@@ -276,7 +233,7 @@ function BacktestTab({ bt, size }) {
         <Tile label="At Delta's real traded prices" value={signedUsd(realNet, 0)} sub={`${n(realShare * 100, 0)}% of the entries had a real trade; the rest at the backtest price`} cls={tone(realNet)} />
         <Tile label="Checks that made no trade" value={`${n(bt.skipped_seat.length, 0)} + ${n(bt.skipped_fall.length, 0)}`} sub="seat taken + after a 2% fall in 24 hours" />
       </div>
-      <Note tone="slate">Delta Exchange India, 1 Feb 2024 to 21 Dec 2026 (first trade {bt.from}, last {bt.to}). Delta's fees, 18% GST and slippage are included.</Note>
+      <Note tone="slate">Delta Exchange India at real traded prices, 1 Apr 2024 to 28 Dec 2026 (first trade {bt.from}, last {bt.to}). Delta's fees, 18% GST and 2% worse prices are included.</Note>
       {bt.summary?.note && <Note tone="amber">{bt.summary.note}</Note>}
       <Card title="Account balance" sub={`From $${n(size.cap, 0)} · fixed size (the starting capital sizes every trade) and compounded (the running balance sizes the next trade)`} testid="solo-bt-chart">
         <LineChart series={[{ name: "Fixed $", color: VIZ.s1, points: R.rows.map((r) => ({ t: r.day, v: Math.round(r.balance) })) }, { name: "Compounded $", color: VIZ.s2, points: R.rows.map((r) => ({ t: r.day, v: Math.round(r.balance_c) })) }]} xFmt={(v) => v} yFmt={(v) => n(v, 0)} unit=" $" height={160} />
@@ -349,29 +306,14 @@ function Zones({ d, now }) {
   );
 }
 
-function BotSettings({ s, onSaved }) {
-  const [v, setV] = useState({ capital: String(s.capital), lev_day: String(s.lev_day), lev_night: String(s.lev_night), lev_down: String(s.lev_down) });
+function BotSwitch({ s, onSaved }) {
   const [msg, setMsg] = useState(null);
-  useEffect(() => { setV({ capital: String(s.capital), lev_day: String(s.lev_day), lev_night: String(s.lev_night), lev_down: String(s.lev_down) }); }, [s.capital, s.lev_day, s.lev_night, s.lev_down]);
-  const save = async (patch) => {
-    setMsg(null);
-    try { onSaved((await api.post("/solo/settings", patch)).data); setMsg({ ok: true, text: patch.enabled === undefined ? "Saved. Used from the next check." : "" }); }
-    catch (e) { setMsg({ ok: false, text: errText(e) }); }
-  };
-  const changed = ["capital", "lev_day", "lev_night", "lev_down"].some((k) => Number(v[k]) !== s[k]);
-  const box = (k, label, w = "w-20") => (
-    <label className="flex items-center gap-2 whitespace-nowrap text-[12.5px] text-slate-300">{label}
-      <span className={w}><Input data-testid={`solo-bot-${k}`} type="number" min="0" step="any" value={v[k]} onChange={(e) => setV((x) => ({ ...x, [k]: e.target.value }))} onWheel={(e) => e.currentTarget.blur()} /></span></label>);
+  const save = async () => { setMsg(null); try { onSaved((await api.post("/solo/settings", { enabled: !s.enabled })).data); } catch (e) { setMsg(errText(e)); } };
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-panel/60 px-4 py-2.5" data-testid="solo-bot">
-      <div className="flex flex-wrap items-center gap-3">
-        <span className="text-[12.5px] font-semibold text-slate-200">Paper bot</span>
-        {box("capital", "Capital ($)", "w-28")}{box("lev_day", "Day Put (x)")}{box("lev_night", "Night Strangle (x)")}{box("lev_down", "Down Strangle (x)")}
-        <Btn data-testid="solo-bot-save" onClick={() => save({ capital: Number(v.capital), lev_day: Number(v.lev_day), lev_night: Number(v.lev_night), lev_down: Number(v.lev_down) })}>{changed ? "Save" : "Saved"}</Btn>
-        {msg?.text && <span className={`text-[12px] ${msg.ok ? "text-teal-300" : "text-red-300"}`}>{msg.text}</span>}
-      </div>
-      <button type="button" data-testid="solo-bot-toggle" onClick={() => save({ enabled: !s.enabled })}
-        className={`rounded-sm border px-2 py-0.5 font-mono text-[11px] ${s.enabled ? "border-teal-400/50 bg-teal-500/10 text-teal-300" : "border-amber-400/50 bg-amber-500/10 text-amber-300"}`}>{s.enabled ? "Paper ON" : "Paper PAUSED · start"}</button>
+    <div className="flex flex-wrap items-center gap-3 rounded-lg border border-line bg-panel/60 px-4 py-2.5" data-testid="solo-bot">
+      <span className="text-[13px] font-semibold text-slate-200">Practice trading</span>
+      <button type="button" data-testid="solo-bot-toggle" onClick={save} className={`rounded-sm border px-2.5 py-1 text-[12.5px] font-semibold ${s.enabled ? "border-teal-400/50 bg-teal-500/10 text-teal-300" : "border-amber-400/50 bg-amber-500/10 text-amber-300"}`}>{s.enabled ? "On, click to pause" : "Paused, click to start"}</button>
+      {msg && <span className="text-[12.5px] text-red-300">{msg}</span>}
     </div>
   );
 }
@@ -401,8 +343,7 @@ function RulesTab({ d, onSaved }) {
             <tr key={p.when}><td className="align-top font-semibold text-slate-100 sm:whitespace-nowrap">{p.when}</td><td className="align-top text-[12.5px] text-teal-100">{p.do}</td><td className="align-top text-[12.5px] text-red-200">{p.dont}</td></tr>))}</tbody>
         </table></div>
       </Card>
-      <BotSettings s={d.settings} onSaved={onSaved} />
-      <p className="text-[11.5px] text-slate-500">These are the paper bot's own numbers: what it trades on paper, from its next check. The "Your size" bar at the top only changes how the figures on this page are shown.</p>
+      <BotSwitch s={d.settings} onSaved={onSaved} />
       <Card title="Decision log" sub="every check: which trade, or why none" pad={false} testid="solo-events">
         <ul className="max-h-[360px] divide-y divide-line overflow-y-auto scroll-thin text-[12px]">
           {d.events.length ? d.events.map((e, i) => (
@@ -421,7 +362,7 @@ export default function SoloPlan() {
   const { data: bt } = useFetch("/solo/backtest", 0, { topic: null });
   useEffect(() => { if (data) setD(data); }, [data]);
   const st = d?.settings;
-  const vs = useSoloSize(st ? { cap: st.capital, day: st.lev_day, night: st.lev_night, down: st.lev_down } : null);
+  const vs = useOneSize("solo", st ? { cap: st.capital, lev: st.lev_day } : null, reload);
   const tk = d?.ticket;
   const fast = !!tk && tk.state === "next" && tk.matches && tk.seconds_left < 900;
   useEffect(() => { if (!fast) return undefined; const t = setInterval(() => { if (document.visibilityState === "visible") reload(); }, 10000); return () => clearInterval(t); }, [fast]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -434,7 +375,7 @@ export default function SoloPlan() {
   const openRows = (d.open || []).map((o) => { const q = qty({ kind: o.kind, nlegs: o.nlegs, spot: o.spot }, size.cap); return { ...o, my_qty: q, my_pnl: o.pnl_now_btc != null ? o.pnl_now_btc * q : null }; });
   const openPnl = openRows.reduce((a, o) => a + (o.my_pnl || 0), 0);
   const btn = (on) => `rounded px-3 py-1.5 text-xs font-semibold ${on ? "bg-amber-500 text-slate-950" : "border border-line text-slate-300 hover:text-white"}`;
-  const sameSize = st.capital === size.cap && st.lev_day === size.day && st.lev_night === size.night && st.lev_down === size.down;
+  const sameSize = st.capital === size.cap && st.lev_day === size.lev && st.lev_night === size.lev && st.lev_down === size.lev;
   const openKind = (d.open || [])[0]?.kind || null;
   const nextRow = (d.decision?.rows || []).find((x) => x.state === "run");
   const next = nextRow ? { kind: nextRow.pick, sure: !nextRow.seat_note } : null;
@@ -450,20 +391,21 @@ export default function SoloPlan() {
         </div>
       </div>
       {!st.enabled && <Note tone="amber">Paper trading is paused: no check is traded until you start it again (tab C).</Note>}
-      <PlanRule trades={d.trades} size={st} next={next} openKind={openKind} />
+      <TradeCall s="solo" />
+      <OneSizeBar s="solo" vs={vs} forms={[["Day Put", 1], ["Night Strangle or Down Strangle", 2]]} />
+      <PlanRule trades={d.trades} size={{ ...st, capital: size.cap, lev_day: size.lev, lev_night: size.lev, lev_down: size.lev }} next={next} openKind={openKind} />
       <Zones d={d} now={m} />
       <SignalCheck s="solo" />
       <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
         <TradeNow s="solo" />
-        {months.length > 0 && <div className="min-w-0 space-y-3"><MonthMap title="Every month since 2024" sub={`backtest at your size, $${n(size.cap, 0)}, after costs`} months={months} testid="solo-months" />
+        {months.length > 0 && <div className="min-w-0 space-y-3"><MonthMap title="Every month since April 2024" sub={`backtest at your size, $${n(size.cap, 0)}, after costs`} months={months} testid="solo-months" />
           <Growth title="Balance" sub="same backtest, same size every trade" points={curve} start={size.cap} drop color="#f3e0b5" height={150} testid="solo-growth" /></div>}
       </div>
       <SoloDecision s={d.decision} />
-      <SizeBar vs={vs} bot={{ cap: st.capital, day: st.lev_day, night: st.lev_night, down: st.lev_down }} stress={bt?.stress} />
       <Ticket tk={tk} size={size} />
       <div className="flex flex-wrap gap-2" data-testid="solo-tabs">
         <button className={btn(tab === "A")} onClick={() => setTab("A")} data-testid="solo-tab-A">A · Paper trading{s.trades ? ` · ${s.trades} closed` : ""}</button>
-        <button className={btn(tab === "B")} onClick={() => setTab("B")} data-testid="solo-tab-B">B · Backtest 2024 → today</button>
+        <button className={btn(tab === "B")} onClick={() => setTab("B")} data-testid="solo-tab-B">B · Backtest since April 2024</button>
         <button className={btn(tab === "C")} onClick={() => setTab("C")} data-testid="solo-tab-C">C · Rules & bot{st.enabled ? "" : " · PAUSED"}</button>
       </div>
       {tab === "A" && <PaperTab d={d} P={P} openRows={openRows} openPnl={openPnl} size={size} sameSize={sameSize} />}

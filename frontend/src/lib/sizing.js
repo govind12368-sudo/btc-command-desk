@@ -93,3 +93,8 @@ export function satflyAtSize(trades, qtyOf, capital) {
   stats.net_c = balC - cap; stats.final_equity_c = balC; stats.max_dd_c = ddC; stats.max_dd_pct_c = ddpC;
   return { rows, stats, yearly, monthly, curve: rows.map((r) => ({ t: r.day, v: r.equity })) };
 }
+
+/** The leverage to type on Delta for a position of `total` times the capital: the next step at which the margin of the sold options takes at most 90% of the
+ *  capital, so the protection and the fees can still be paid. The same steps as backend/satpaper.py type_leverage (tests/test_tradecall.py compares them). */
+export const TYPE_STEPS = [5, 10, 12, 15, 20, 25, 30, 40, 50, 75, 100, 150, 200];
+export const typeLeverage = (total) => TYPE_STEPS.find((x) => Number(total) / x <= 0.9 + 1e-9) || 200;

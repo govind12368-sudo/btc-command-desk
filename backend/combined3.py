@@ -2,7 +2,7 @@
 (its slot each day; its rules never take a Saturday expiry) and Saturday Fly (Friday 21:30 -> Saturday 17:30), in time order.
 
 A backtest journal only: no paper or live orders, no keys, nothing here trades. Every trade is stored per 1 BTC per leg from the
-three strategies' own history files (optpicks_history.json, mtplan_history.json, satfly_history.json) and sized in the browser
+three strategies' own history files as they were before 29 Dec 2026 (optpicks_history.json: SSTR_1706, mtplan_history.json, satfly_history_half.json) and sized in the browser
 from the capital and leverage the admin chooses (fixed and compounded), the same arithmetic as the owner's workbook
 "Three strategies together on 5000 USD.xlsx" of 14 Dec 2026.
 
@@ -61,12 +61,12 @@ def _load(name):
 def build_rows():
     """Every trade of the three strategies in the shared window, per 1 BTC per leg, in time order."""
     import optpicks as op
-    opt, mtp, sat = _load("optpicks_history.json"), _load("mtplan_history.json"), _load("satfly_history.json")
+    opt, mtp, sat = _load("optpicks_history.json"), _load("mtplan_history.json"), _load("satfly_history_half.json")
     mtp_days = [t["day"] for t in mtp["trades"]]
     d0 = max(opt.get("from") or "2024-01-01", min(mtp_days), sat.get("from") or "2024-01-01")
     d1 = min(opt.get("to") or "2099-01-01", max(mtp_days), sat.get("to") or "2099-01-01")
     rows, dropped = [], {"op_saturday": 0, "op_rule_skips": 0}
-    for t in opt["trades"].get("SSTR", []):
+    for t in opt["trades"].get("SSTR_1706", []):
         if not (d0 <= t["day"] <= d1):
             continue
         if t.get("skip"):
