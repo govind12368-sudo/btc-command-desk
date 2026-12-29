@@ -374,7 +374,7 @@ WING = 0.015
 def skip_rule(t):
     """The three checks on the facts of a finished day: the sale prices against Delta's marks."""
     import closing
-    s = {l["type"]: l for l in t.get("legs") or [] if l["side"] == "SELL"}
+    s = {l.get("type") or l["sym"][0]: l for l in t.get("legs") or [] if l["side"] == "SELL"}      # days stored in November 2026 have no "type"
     if set(s) != {"P", "C"}:
         return None
     d = closing.decide(s["P"]["fill"], s["C"]["fill"], s["P"]["mark"], s["C"]["mark"], t.get("price"))
@@ -383,7 +383,7 @@ def skip_rule(t):
 
 def apply_rules(key, rows):
     """Re-checks stored facts with today's rules (days stored before 27 Nov 2026 can carry the old +2% skip)."""
-    if STRATS[key]["kind"] != "stop":
+    if STRATS[key]["kind"] != "held":                     # the three checks belong to pick 5 only; the switched-off picks keep what was stored
         return rows
     return [{**r, "skip": skip_rule(r)} if r.get("legs") else r for r in rows]
 

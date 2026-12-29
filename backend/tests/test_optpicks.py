@@ -371,6 +371,19 @@ def test_journal_a_is_the_history_file_then_the_servers_own_days_and_there_is_no
     run(go())
 
 
+def test_old_server_days_without_a_leg_type_do_not_stop_the_page(op, monkeypatch):
+    """29 Dec 2026, live: days stored in November hold the switched-off picks with legs that have no "type". The page's calculation stopped on them."""
+    old = lambda *syms: {"day": "2026-11-23", "entry_ist": "2026-11-23 16:00", "price": 60000.0, "settle": 60000.0, "skip": None, "legs": [{"side": "SELL", "sym": x, "k": 60000.0, "mark": 50.0, "fill": 49.0, "exit": "Settle", "exit_price": 0.0} for x in syms]}
+
+    async def go():
+        await op.db.opt_backtest.insert_many([{"_id": "2026-11-23", "trades": {"SP16": old("P-BTC-60000-231126"), "IFLY": old("P-BTC-60000-231126", "C-BTC-60000-231126"), "SSTR": old("P-BTC-60000-231126", "C-BTC-60000-231126")}, "skips": {}},
+                                              {"_id": "2026-12-29", "trades": {"SSTR": {**old("P-BTC-60000-291226", "C-BTC-60000-291226"), "day": "2026-12-29", "entry_ist": "2026-12-29 17:03"}}, "skips": {}, "sstr_rule": op.SSTR_RULE}])
+        await op.compute()
+        d = await op.dashboard()
+        assert d["error"] is None and d["backtest"]["SSTR"]["stats"]["trades"] == 495 and len(op.beside(dict(op.SIZING_DEFAULT))["compounded_view"]["yearly"]) == 4
+    run(go())
+
+
 def test_server_backfill_runs_only_the_enabled_pick_on_history_days(op, monkeypatch):
     calls = []
 
