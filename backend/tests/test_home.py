@@ -64,7 +64,7 @@ def test_summary_for_users_has_no_paper_bots_and_no_hidden_pages(monkeypatch):
 def test_the_one_trade_plan_card(monkeypatch):
     import solo
     bt = home._one_trade_backtest(dict(solo.DEFAULTS))                              # the bot's own sizes: the figures of its page
-    assert bt["trades"] == 981 and abs(bt["net"] - 11755.15) < 0.01 and abs(bt["win_rate"] - 873 / 981) < 1e-9 and bt["since"] == "2024-04-01" and bt["size"] == "$4,000 × 10x / 10x / 10x · fixed"
+    assert bt["trades"] == 981 and abs(bt["net"] - 11757.39) < 0.01 and abs(bt["win_rate"] - 873 / 981) < 1e-9 and bt["since"] == "2024-04-01" and bt["size"] == "$4,000 × 10x / 10x / 10x · fixed"
     async def dash(light=False):
         assert light
         return {"summary": {"trades": 3, "wins": 2, "net": 41.5}, "market_now": {"market": "Down", "chg30": -0.23, "btc": 47000.0}, "settings": dict(solo.DEFAULTS),

@@ -22,6 +22,7 @@ KEYS = ("solo", "optpicks", "fly", "flush")
 NAMES = {"solo": "One Trade Plan", "optpicks": "Option Picks", "fly": "Saturday Fly", "flush": "Flush Short v3"}
 LINKS = {"solo": "/solo-plan", "optpicks": "/option-picks", "fly": "/saturday-sl2x?tab=paper", "flush": "/flush-short"}
 RULES = [                                         # newest first: (day, strategy, what changed)
+    ("2026-12-29", "solo", "The Down Strangle's last close moved from 17:04 to 16:55. The plan is over before 16:57, so it no longer blocks Option Picks"),
     ("2026-12-29", "optpicks", "Entry 17:03 with three price checks and protection 1.5% away, no stop, held to 17:30. It replaced 17:06 with a 2x stop"),
     ("2026-12-29", "solo", "Day Put: Up is sold 0.5% below BTC instead of at BTC's price"),
     ("2026-12-29", "fly", "No trade when BTC's 30-day volatility is above 55.2%, instead of half size. The leverage counts the put and the call together"),
@@ -52,8 +53,9 @@ def timetable(day):
     import mtplan as mp
     import optpicks as op
     import satpaper as sp
+    import solo
     st = mp.expiry_ts(day)
-    return {"solo_day": mp.close_ts(day), "solo": mp.late_ts(day), "fly": sp.times(day)[1] - sp.LATE, "entry": op.entry_t("SSTR", day), "fill": op.live_entry_t("SSTR", day), "settle": st}
+    return {"solo_day": mp.close_ts(day), "solo": solo.late_ts(day), "fly": sp.times(day)[1] - sp.LATE, "entry": op.entry_t("SSTR", day), "fill": op.live_entry_t("SSTR", day), "settle": st}
 
 
 def rule_checks(day=None):
@@ -77,10 +79,13 @@ def rule_checks(day=None):
     out.append(_c("Option Picks price checks", "OK" if len(set(ps.values())) == 1 and lim else "FAIL", f"put ${op.PUT_MIN:g} or more, buyers {closing.SHARE_MIN:.0%}, cheaper option {closing.BALANCE_MIN:.0%}: the same in Option Picks, Closing Bell and the signal check"
                   if len(set(ps.values())) == 1 and lim else ", ".join(f"{k} ${v[0]:g}" for k, v in ps.items()) + f"; limits {'equal' if lim else 'differ'}"))
     out.append(_c("Volatile week of the Saturday Fly", "OK" if sp.VOL_SHARE == 0 and not any(x["rv30"] > sp.VOL_LINE for x in satfly.history().get("trades") or []) else "FAIL", f"no trade above {sp.VOL_LINE:.1%}, in the practice bot and in the backtest"))
-    ends = {_hm(t["solo"]), _hm(t["fly"]), solo.LAST, mp.LATE_EXIT.split()[-1], sp.CLOSED.split()[-1]}
-    out.append(_c("Last close of the two other strategies", "OK" if len(ends) == 1 else "FAIL", f"One Trade Plan and Saturday Fly both close at {_hm(t['solo'])}" if len(ends) == 1 else f"different times are in use: {', '.join(sorted(ends))}"))
-    late = [n for n, x in (("the Saturday Fly", t["fly"]), ("a Down Strangle", t["solo"])) if x > closing.times(day)["buy"]]
-    out.append(_c("No two trades at the same time", "OK" if callable(getattr(closing, "busy", None)) else "FAIL", f"Option Picks is skipped on a day {' or '.join(late)} is still open at 17:01" if late else "the others are closed before Option Picks"))
+    ends = [{_hm(t["solo"]), solo.LAST, solo.LATE_EXIT.split()[-1]}, {_hm(t["fly"]), mp.LATE_EXIT.split()[-1], sp.CLOSED.split()[-1]}]
+    good = all(len(x) == 1 for x in ends)
+    out.append(_c("Last close of the two other strategies", "OK" if good else "FAIL", f"One Trade Plan by {_hm(t['solo'])}, Saturday Fly at {_hm(t['fly'])}" if good else f"different times are in use: {', '.join(sorted(set().union(*ends)))}"))
+    first = closing.times(day)["signal"] - 240                          # 16:57: the owner's limit for the One Trade Plan (29 Dec 2026)
+    free = t["solo"] < first and all(solo.close_at(k, day) <= t["solo"] for k in solo.KINDS)
+    out.append(_c("No two trades at the same time", "OK" if free and callable(getattr(closing, "busy", None)) else "FAIL", f"One Trade Plan is closed by {_hm(t['solo'])}, before {_hm(first)}. On a Saturday with the Saturday Fly open, Option Picks is skipped" if free else
+                  f"One Trade Plan can still be open at {_hm(first)}"))
     F, S, P = satfly.history().get("trades") or [], (solo.backtest_data() or {}).get("trades") or [], op.history().get("trades", {}).get("SSTR") or []
     bad = []
     if not F or any(x["exit_ist"][-5:] != _hm(t["fly"]) for x in F):
@@ -95,20 +100,20 @@ def rule_checks(day=None):
 
 
 async def open_trade_check(now_ts):
-    """An open paper trade of the One Trade Plan or the Saturday Fly must end at 17:04 at the latest on its expiry day; Option Picks is skipped on such a day."""
+    """An open paper trade must end at its strategy's own last close: the One Trade Plan by 16:55, the Saturday Fly at 17:04."""
     import satpaper as sp
     import solo
     rows, late = [], []
     async for d in db[solo.COLL].find({"status": "open"}):
-        rows.append((d.get("name") or solo.SOLO, d["expiry"], solo.end_ts(d)))
+        rows.append((d.get("name") or solo.SOLO, d["expiry"], solo.end_ts(d), "solo"))
     async for d in db[sp.COLL].find({"status": {"$in": ["open", "settling"]}}):
-        rows.append((NAMES["fly"], d["expiry"], d.get("close") or sp.times(date.fromisoformat(d["expiry"]))[1]))
-    for n, exp, end in rows:
-        if end > timetable(date.fromisoformat(exp))["entry"] and end > timetable(date.fromisoformat(exp))["solo"]:
+        rows.append((NAMES["fly"], d["expiry"], d.get("close") or sp.times(date.fromisoformat(d["expiry"]))[1], "fly"))
+    for n, exp, end, k in rows:
+        if end > timetable(date.fromisoformat(exp))[k]:
             late.append(f"{n} ends {_hm(end)}")
     if not rows:
         return _c("Open trades end in time", "OK", "no trade is open now")
-    return _c("Open trades end in time", "FAIL" if late else "OK", f"{', '.join(late)}: later than its rule" if late else ", ".join(f"{n} ends {_hm(e)} on {date.fromisoformat(x):%-d %b}" for n, x, e in rows))
+    return _c("Open trades end in time", "FAIL" if late else "OK", f"{', '.join(late)}: later than its rule" if late else ", ".join(f"{n} ends {_hm(e)} on {date.fromisoformat(x):%-d %b}" for n, x, e, _ in rows))
 
 
 # ---------------------------------------------------------------- the four strategies
@@ -136,12 +141,11 @@ def backtests():
 
 
 def rule_now():
-    import mtplan as mp
     import optpicks as op
     import satpaper as sp
     import solo
     d = date(2026, 12, 25)
-    return {"solo": f"23:30, 09:30 or 12:30 · target: Night Strangle {solo.KINDS['night']['take']:.0%}, Down Strangle {solo.KINDS['down']['take']:.0%}, Day Put none · no stop · closed by {_hm(mp.late_ts(d))}", "optpicks": f"17:03 every day when three price checks pass · protection {op.WING:.1%} away · no target, no stop, settles at 17:30",
+    return {"solo": f"23:30, 09:30 or 12:30 · target: Night Strangle {solo.KINDS['night']['take']:.0%}, Down Strangle {solo.KINDS['down']['take']:.0%}, Day Put none · no stop · closed by {_hm(solo.late_ts(d))}", "optpicks": f"17:03 every day when three price checks pass · protection {op.WING:.1%} away · no target, no stop, settles at 17:30",
             "fly": f"Friday 21:30 to Saturday {_hm(sp.times(d)[1] - sp.LATE)} · not in a volatile week · no target, no stop, the wings limit the loss", "flush": "SHORT breakdowns, only in a Down market · target 1.25R, stop 1R"}
 
 

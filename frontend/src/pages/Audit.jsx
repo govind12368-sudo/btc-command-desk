@@ -64,7 +64,7 @@ function Afternoon({ t }) {
         <text x={X(t.from) + 6} y={H - 8} fontSize="12" fill="#9aa4b0">One Trade Plan{fly ? " · Saturday Fly" : ""}</text><text x={X(fill.ts) + 2} y={H - 8} fontSize="12" fill="#9aa4b0">Option Picks</text>
         {now > t.from && now < t.to && <><line x1={X(now)} x2={X(now)} y1="26" y2={H - 22} stroke="#e8ebef" strokeDasharray="3 3" /><circle cx={X(now)} cy="26" r="3" fill="#e8ebef" /></>}
       </svg></div>
-      <p className="mt-1 text-[12.5px] leading-snug text-slate-400">Day trades close at {hm(dayEnd.ts)}. A Down Strangle{fly ? " and the Saturday Fly are" : " is"} closed by {hm(last.ts)}. Option Picks needs the money at 17:02, so it is skipped on a day when one of them is still open.</p>
+      <p className="mt-1 text-[12.5px] leading-snug text-slate-400">Day trades close at {hm(dayEnd.ts)}. A Down Strangle is closed by {hm(soloEnd.ts)}, so the money is free for Option Picks at 17:02.{fly ? ` The Saturday Fly closes at ${hm(fly.ts)}: when it is open, Option Picks is skipped today.` : ""}</p>
     </Card>
   );
 }

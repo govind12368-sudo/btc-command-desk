@@ -7,7 +7,7 @@ import { n } from "@/lib/fmt";
 // $0.10 step. Same arithmetic as backend/solo.py order_price(). It shows prices only: nothing is sent to Delta.
 export const orderPrice = (sell, take) => (sell > 0 && take ? Math.max(0.1, Math.floor(sell * (1 - take) * 10 + 1e-6) / 10) : null);
 
-/** sold: [{type: "P"/"C", k, price}] · take: 0.8 or 0.5 · close: "17:04" · open: the trade is running (else prices now) */
+/** sold: [{type: "P"/"C", k, price}] · take: 0.8 or 0.5 · close: "16:55" · open: the trade is running (else prices now) */
 export default function TargetOrders({ sold, take, close, open }) {
   const key = (sold || []).map((l) => `${l.type}${l.k}`).join("-");
   const [mine, setMine] = useState({});

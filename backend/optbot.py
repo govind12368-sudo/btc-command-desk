@@ -825,11 +825,11 @@ async def follow(t, now_ts, cfg):
         if p.get("status") == "closed" and "Settle" not in str(r.get("exit")):
             return await leave(t, b, str(r.get("exit")), exit_ts=r.get("exit_ts"))
         ends = p.get("close_at") or p.get("close")
-        if t.get("close_ts") and ends and ends < t["close_ts"]:         # the rule's last buy-back was moved earlier while the trade is open (25 Dec 2026: 17:09 -> 17:04): the bot follows it
+        if t.get("close_ts") and ends and ends < t["close_ts"]:         # the rule's last buy-back was moved earlier while the trade is open (29 Dec 2026: 17:04 -> 16:55): the bot follows it
             t["close_ts"] = ends
             await save(t)
-        if t.get("close_ts") and now_ts >= t["close_ts"]:               # 17:04 is a time, not a price: the bot does not wait for the paper bot, as the rule says
-            return await leave(t, b, mp.LATE_EXIT, exit_ts=t["close_ts"])
+        if t.get("close_ts") and now_ts >= t["close_ts"]:               # the last close (16:55, the Saturday Fly 17:04) is a time, not a price: the bot does not wait for the paper bot, as the rule says
+            return await leave(t, b, mp.late_exit(t["close_ts"]), exit_ts=t["close_ts"])
         if not t["hold"] and not t.get("close_ts") and now_ts > tc + 240:                         # the paper bot should have closed it at 16:45: do not wait for it
             return await leave(t, b, "Close 16:45 (safety: the paper bot was late)", exit_ts=tc)
         if time.time() - t.get("recon_ts", 0) >= RECON:

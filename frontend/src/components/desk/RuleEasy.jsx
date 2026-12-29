@@ -64,7 +64,8 @@ export function PlanRule({ trades, size, next, openKind }) {
           </dl>
           <p className="mt-1.5 text-[11.5px] text-slate-400">Backtest: {n(t.bt.trades, 0)} trades, {n(t.bt.win * 100, 1)}% won</p>
         </div>); })}</div>
-      <Always items={["One trade at a time. If a trade is still open, the next check is skipped.", "No stop. The option you buy limits the loss, so never sell without it.",
+      <Always items={["One trade at a time. If a trade is still open, the next check is skipped.", "No stop. On a Day Put the option you buy limits the loss fully. On a strangle it covers only part of the lots on many nights, so a very big BTC move can lose more. Never sell without it.",
+        "Every trade is closed before 16:57, so the money is free for Option Picks at 17:02.",
         `Size: ${same ? `${n(lev(trades[0]), 0)}x the capital on every trade` : "the capital times the leverage of the trade"}. With $${n(size.capital, 0)} at ${n(lev(trades[0]), 0)}x you sell options on $${n(size.capital * lev(trades[0]), 0)} of BTC.`,
         "Never on a Saturday expiry: that day belongs to the Saturday Fly."]} />
     </Frame>

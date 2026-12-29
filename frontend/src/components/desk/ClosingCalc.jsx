@@ -28,10 +28,10 @@ function Tile({ label, value, sub, cls = "text-slate-50", testid }) {
 
 export default function ClosingCalc({ Chart, WhatIf }) {
   const saved = useRef(load()).current;
-  const [v, setV] = useState({ capital: saved.capital ?? "", leverage: saved.leverage ?? "", lots: saved.lots ?? "" });
+  const [v, setV] = useState({ capital: saved.capital ?? "", leverage: saved.leverage ?? "", lots: saved.lots ?? "" }), page = useRef(saved.page);      // page: the size of the Option Picks page that was taken last
   const [mode, setMode] = useState(saved.mode === "own" ? "own" : "signal"), [live, setLive] = useState(true), [q, setQ] = useState(null), [busy, setBusy] = useState(false), [res, setRes] = useState(null), [err, setErr] = useState(null);
   const set = (k, typed) => (e) => { const x = e.target.value; setV((s) => ({ ...s, [k]: x })); if (typed) setLive(false); };
-  useEffect(() => { try { window.localStorage.setItem(STORE, JSON.stringify({ capital: v.capital, leverage: v.leverage, lots: v.lots, mode })); } catch { /* private mode */ } }, [v.capital, v.leverage, v.lots, mode]);
+  useEffect(() => { try { window.localStorage.setItem(STORE, JSON.stringify({ capital: v.capital, leverage: v.leverage, lots: v.lots, mode, page: page.current })); } catch { /* private mode */ } }, [v.capital, v.leverage, v.lots, mode]);
 
   const seq = useRef(0);
   const pull = async () => {
@@ -40,7 +40,9 @@ export default function ClosingCalc({ Chart, WhatIf }) {
       const r = (await api.get("/closing/calc/live")).data;
       if (id !== seq.current) return;
       setQ(r);
-      setV((s) => ({ ...s, capital: s.capital === "" ? String(r.settings.capital) : s.capital, leverage: s.leverage === "" ? String(r.settings.leverage) : s.leverage,
+      const size = `${r.settings.capital}x${r.settings.leverage}`, take = page.current !== size;      // the page's size is new: use it. A number typed here stays until then
+      page.current = size;
+      setV((s) => ({ ...s, capital: take || s.capital === "" ? String(r.settings.capital) : s.capital, leverage: take || s.leverage === "" ? String(r.settings.leverage) : s.leverage,
         ...(r.ok ? Object.fromEntries(PRICES.map((k) => [k, String(Math.round(r[k] * 100) / 100)])) : r.price ? { price: String(r.price) } : {}) }));
     } catch (e) { if (id === seq.current) setQ({ ok: false, note: `Delta did not answer: ${errText(e)}` }); }
     if (id === seq.current) setBusy(false);

@@ -1037,7 +1037,7 @@ def rules_text(sizing):
     return [
         {"label": "When", "text": f"Every day, for the options that expire at 17:30. The page says TRADE or SKIP at 17:01. Protection at 17:02, sale at {s['live_entry_ist']}, after one more look."},
         {"label": "TRADE only if", "text": "All three price checks pass: put buyers pay $10 or more; both buyers pay 85% or more of Delta's price; the cheaper option is 15% or more of both. "
-                                           "And the money is free: skip the day when the Saturday Fly or a Down Strangle is still open, they use it until 17:04."},
+                                           "And the money is free: skip a Saturday when the Saturday Fly is open, it uses the money until 17:04. One Trade Plan is always closed by 16:55."},
         {"label": "Buy and sell", "text": "17:02: buy one put about 1.5% below BTC and one call about 1.5% above. 17:03: sell the put and the call at the strike nearest BTC. The same lots on all four."},
         {"label": "Exit", "text": "No stop and no target. Delta settles everything at 17:30. The bought put and call limit the loss."},
         {"label": "Lots", "text": f"Capital × leverage ÷ 2 ÷ BTC price × 1,000 for each option. Now ${z['capital']:,.0f} × {z['leverage']:g}x."},

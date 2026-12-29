@@ -317,16 +317,16 @@ def test_history_uses_the_pages_own_backtests_at_the_paper_bots_sizes(fm, monkey
     assert len(f) == 112 and abs(sum(x["net"] for x in f) - 7804.83) < 1                          # one size for the page, the practice bot and the fund: $4,000 at 10x, the put and the call together
     twice = fm.solo_history({**solo.DEFAULTS, "capital": 8000.0})
     assert abs(sum(x["net"] for x in twice) / sum(x["net"] for x in s) - 2) < 0.02
-    # the money rule behind the pool: no two trades of the three strategies are ever open at the same time, and each is closed by 17:04 on its expiry day
+    # the money rule behind the pool: no two trades of the three strategies are ever open at the same time, and each is closed by 17:04 (the One Trade Plan by 16:55) on its expiry day
     from datetime import date as _d
     import optpicks
     monkeypatch.setitem(optpicks.STATE, "rows", {"SSTR": optpicks.price_seq("SSTR", optpicks.history()["trades"]["SSTR"], dict(optpicks.SIZING_DEFAULT))})
     monkeypatch.setitem(optpicks.STATE, "sizing", dict(optpicks.SIZING_DEFAULT))
     picks = [x for x in fm.history_trades() if x["strat"] == "optpicks"]
-    assert len(picks) == 494 - 35 and round(sum(x["net"] for x in picks)) == 10789                  # "All trades together" in the Excel: 35 days skipped, the Fly or a Down Strangle runs to 17:04
+    assert len(picks) == 494 - 25 and round(sum(x["net"] for x in picks)) == 11508                  # "All trades together" in the Excel, with the One Trade Plan closed by 16:55 (owner, 29 Dec 2026): only the 25 Saturdays of the Fly are skipped
     al = sorted(s + f + picks, key=lambda x: x["entry_t"])
     assert all(a["exit_t"] <= b["entry_t"] for a, b in zip(al, al[1:]))
-    assert {datetime.fromtimestamp(x["exit_t"], IST).strftime("%H:%M") for x in f} == {"17:04"} and max(datetime.fromtimestamp(x["exit_t"], IST).strftime("%H:%M") for x in s if x["label"] != "Night Strangle" and datetime.fromtimestamp(x["exit_t"], IST).hour < 20) == "17:04"
+    assert {datetime.fromtimestamp(x["exit_t"], IST).strftime("%H:%M") for x in f} == {"17:04"} and max(datetime.fromtimestamp(x["exit_t"], IST).strftime("%H:%M") for x in s if x["label"] != "Night Strangle" and datetime.fromtimestamp(x["exit_t"], IST).hour < 20) == "16:55"
 
 
 def test_signal_checks_of_the_two_new_strategies(fm):

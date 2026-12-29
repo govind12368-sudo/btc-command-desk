@@ -69,7 +69,7 @@ def test_end_times():
     hm = lambda ts: datetime.fromtimestamp(ts, mp.IST).strftime("%H:%M")
     assert hm(r[("Option Picks", None)]["end_ts"]) == "17:30"
     assert hm(r[("One Trade Plan", "night")]["end_ts"]) == "16:45"                                 # Night Strangle is bought back
-    assert hm(next(x for x in merged(btc=94000.0) if x.get("check") == "night")["end_ts"]) == "17:04"      # a Down Strangle runs to 17:04 at the latest
+    assert hm(next(x for x in merged(btc=94000.0) if x.get("check") == "night")["end_ts"]) == "16:55"      # a Down Strangle runs to 16:55 at the latest (owner, 29 Dec 2026)
 
 
 def test_time_bar_window():

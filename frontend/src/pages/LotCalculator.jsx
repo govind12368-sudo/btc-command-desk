@@ -473,7 +473,7 @@ const SOLO_WHEN = { night: "23:30 the evening before, in a Range market", down: 
 const SOLO_LEV = { night: "10", down: "10", day_up: "10", day_range: "10" };      // the sizes the paper bot opens on
 
 /** One Trade Plan: the rule of the chosen trade, its lots by Delta's margin rule, the credit and the largest loss. Server: backend/solocalc.py. */
-function SoloCalc({ v, setV, asked }) {
+function SoloCalc({ v, setV, asked, page }) {
   const [live, setLive] = useState(true);
   const [q, setQ] = useState(null);
   const [res, setRes] = useState(null);
@@ -540,7 +540,7 @@ function SoloCalc({ v, setV, asked }) {
             <div className="grid grid-cols-2 gap-x-3 gap-y-2.5">
               <Field label="Capital ($)"><NumIn data-testid="solo-capital" value={v.capital} onChange={set("capital")} /></Field>
               <Field label="Keep free ($)"><NumIn data-testid="solo-keep" value={v.keep_free} onChange={set("keep_free")} /></Field>
-              <Field label="Leverage (x)" hint={`the paper bot uses ${SOLO_LEV[trade]}x for this trade`}><NumIn data-testid="solo-leverage" value={lev} onChange={(e) => { const x = e.target.value; setV((s) => ({ ...s, levs: { ...(s.levs || {}), [trade]: x } })); }} /></Field>
+              <Field label="Leverage (x)" hint={`One Trade Plan page: ${page?.levs?.[trade] ?? SOLO_LEV[trade]}x`}><NumIn data-testid="solo-leverage" value={lev} onChange={(e) => { const x = e.target.value; setV((s) => ({ ...s, levs: { ...(s.levs || {}), [trade]: x } })); }} /></Field>
               <Field label="BTC price ($)" hint={live ? "live from Delta" : "typed by you"}><NumIn data-testid="solo-price" value={v.price} onChange={set("price", true)} /></Field>
             </div>
           </Card>
@@ -762,11 +762,19 @@ export default function LotCalculator() {
   // Delta's listed strikes stay in use while the BTC price in the box is still the live one (within 0.5%); a "what if" price gets rounded strikes
   const nearLive = !!(q?.ok && q.price && num(f.price) && Math.abs(num(f.price) / q.price - 1) < 0.005);
 
+  // the capital and the leverage of each strategy's own page (owner, 29 Dec 2026: one size everywhere). Taken when they are new; a number typed here stays until then
+  const page = useRef(saved.page);
+  useEffect(() => {
+    if (!meta?.sizes || page.current === JSON.stringify(meta.sizes)) return;
+    page.current = JSON.stringify(meta.sizes);
+    const { solo: a, saturday: b } = meta.sizes, str = String;
+    setForms((s) => ({ ...s, saturday: { ...s.saturday, capital: str(b.capital), leverage: str(b.leverage), keep_free: "0" }, solo: { ...s.solo, capital: str(a.capital), keep_free: "0", levs: Object.fromEntries(Object.entries(a.levs).map(([k, x]) => [k, str(x)])) } }));
+  }, [meta]);
   // remember only the owner's own choices; prices always come fresh
   useEffect(() => {
     const own = (x) => ({ capital: x.capital, keep_free: x.keep_free, leverage: x.leverage });
     save({ strategy: calcKey, picks: { ...own(forms.picks), table: forms.picks.table }, saturday: { ...own(forms.saturday), size_mode: forms.saturday.size_mode }, mtplan: { ...own(forms.mtplan), slot: forms.mtplan.slot, wing: forms.mtplan.wing, wing_pct: forms.mtplan.wing_pct, wing_rule_v1: true },
-      solo: { capital: forms.solo.capital, keep_free: forms.solo.keep_free, trade: forms.solo.trade, levs10: forms.solo.levs } });
+      solo: { capital: forms.solo.capital, keep_free: forms.solo.keep_free, trade: forms.solo.trade, levs10: forms.solo.levs }, page: page.current });
   }, [strategy, calcKey, forms]);
 
   // the open trade: asked once on arrival (it opens on that tab), then refreshed while that tab is in front
@@ -827,7 +835,7 @@ export default function LotCalculator() {
   }, [strategy, f, keep, live, q, nearLive, sizeKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const sat = calcKey === "saturday";
-  const levs = (meta?.leverages || [1, 2, 3, 5, 10, 15, 20, 25]).map((x) => ({ value: String(x), label: `${x}x` }));
+  const levs = [...new Set([...(meta?.leverages || [1, 2, 3, 5, 10, 15, 20, 25]), ...(num(f.leverage) ? [num(f.leverage)] : [])])].sort((a, b) => a - b).map((x) => ({ value: String(x), label: `${x}x` }));
   const ok = res?.ok && res.strategy === calcKey;
   const strikeOf = { put: q?.strike, call: q?.strike, put_wing: q?.put_wing_strike, call_wing: q?.call_wing_strike };
   const bidOf = { put: q?.put_bid, call: q?.call_bid };
@@ -837,7 +845,7 @@ export default function LotCalculator() {
         right={<Seg testid="calc-strategy" value={strategy} onChange={setStrategy} options={[...(open?.active ? [["open", "My open trade"]] : []), ["picks", "Option Picks"], ["saturday", "Saturday Fly"], ...(PLAN_ON ? [["mtplan", "Market Plan"]] : []), ["solo", ONE]]} />} />
       {strategy === "open" && open?.active && <OpenTrade t={open} onSaved={setOpen} />}
       {PLAN_ON && strategy === "mtplan" && <MtPlanCalc v={forms.mtplan} setV={(fn) => setForms((s) => ({ ...s, mtplan: fn(s.mtplan) }))} levs={levs} />}
-      {strategy === "solo" && <SoloCalc v={forms.solo} setV={(fn) => setForms((s) => ({ ...s, solo: fn(s.solo) }))} asked={askedTrade} />}
+      {strategy === "solo" && <SoloCalc v={forms.solo} setV={(fn) => setForms((s) => ({ ...s, solo: fn(s.solo) }))} asked={askedTrade} page={meta?.sizes?.solo} />}
       {strategy === "picks" && <ClosingCalc Chart={Payoff} WhatIf={WhatIf} />}
       <div className={`grid gap-3 xl:grid-cols-[330px_minmax(0,1fr)] ${strategy === "open" || strategy === "mtplan" || strategy === "solo" || strategy === "picks" ? "hidden" : ""}`}>
         {/* ---------------- left: the few numbers the owner changes */}

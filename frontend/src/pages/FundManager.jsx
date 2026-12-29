@@ -20,7 +20,7 @@ const namesOf = (d) => Object.fromEntries((d.strategies || []).map((s) => [s.key
 const GROUPS = [["solo", "One Trade Plan"], ["optpicks", "Option Picks 17:03"], ["fly", "Saturday Fly"], ["flush", "Flush Short v3"], ["server", "Server and data feed"]];
 const POOL = ["solo", "optpicks", "fly"];
 // When each one can have money in a trade, in hours after 18:00 IST. Flush Short has no fixed hour.
-const HOURS = { solo: [[5.5, 23.067, "Night trade 23:30 to 17:04 at the latest, or a day trade from 09:30 or 12:30 to 16:45"]], optpicks: [[23.05, 23.5, "17:03 to 17:30, when its three checks pass"]], fly: [[3.5, 23.067, "Friday 21:30 to Saturday 17:04"]], flush: [[0, 24, "Any time, only in a falling market, 6 hours at most"]] };
+const HOURS = { solo: [[5.5, 22.917, "Night trade 23:30 to 16:55 at the latest, or a day trade from 09:30 or 12:30 to 16:45"]], optpicks: [[23.05, 23.5, "17:03 to 17:30, when its three checks pass"]], fly: [[3.5, 23.067, "Friday 21:30 to Saturday 17:04"]], flush: [[0, 24, "Any time, only in a falling market, 6 hours at most"]] };
 
 // One pool for three strategies, one trade at a time; Flush Short's own money; the part that always stays free (owner, 24 Dec 2026).
 function Money({ d }) {
@@ -51,7 +51,7 @@ function Money({ d }) {
         ))}
         {d.is_admin && <div className="hidden grid-cols-[190px_minmax(0,1fr)_200px] gap-x-4 lg:grid"><span /><div className="flex justify-between font-mono text-[10.5px] text-slate-500">{["18:00", "00:00", "06:00", "12:00", "18:00"].map((x, i) => <span key={i}>{x}</span>)}</div><span /></div>}
       </div>
-      {d.is_admin && <p className="mt-2 text-[12px] text-slate-400">White line: 17:03, when Option Picks sells. It is skipped on a day the Saturday Fly or a Down Strangle runs to 17:04. The One Trade Plan never trades a Saturday expiry, so it never meets the Saturday Fly.</p>}
+      {d.is_admin && <p className="mt-2 text-[12px] text-slate-400">White line: 17:03, when Option Picks sells. The One Trade Plan is always closed by 16:55, so its money is free. On a Saturday when the Saturday Fly is open, Option Picks is skipped.</p>}
     </Card>
   );
 }

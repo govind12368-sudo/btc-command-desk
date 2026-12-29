@@ -1068,8 +1068,13 @@ async def saturday_sl2x_get(u=Depends(viewer.page("/saturday-sl2x"))):
 @api.get("/lot-calculator")
 async def lot_calculator_meta(u=Depends(admin_user)):
     """Capital & Lot Calculator (admin only): the fixed choices. The page only calculates; nothing here places an order."""
+    import closing
+    import satpaper
+    import solo
     rate, cap = lotcalc.fee_rates()
-    return {"strategies": [{"key": k, "name": v, "default_leverage": lotcalc.DEFAULT_LEVERAGE[k]} for k, v in lotcalc.NAMES.items()], "leverages": lotcalc.LEVERAGES,
+    p, s, f = await closing.settings(), await solo.settings(), await satpaper.settings()
+    sizes = {"picks": {"capital": p["capital"], "leverage": p["leverage"]}, "solo": {"capital": s["capital"], "levs": {k: s[solo.KINDS[k]["lev"]] for k in solo.KINDS}}, "saturday": {"capital": f["capital"], "leverage": f["leverage"]}}
+    return {"sizes": sizes, "strategies": [{"key": k, "name": v, "default_leverage": lotcalc.DEFAULT_LEVERAGE[k]} for k, v in lotcalc.NAMES.items()], "leverages": lotcalc.LEVERAGES,
             "fee_rate": rate, "fee_cap": cap, "gst": lotcalc.GST, "lot": lotcalc.LOT, "sl_mult": lotcalc.SL_MULT, "buffer": lotcalc.BUFFER}
 
 

@@ -50,8 +50,9 @@ COLL, EVENTS, STATE = "mtplan_trades", "mtplan_events", "mtplan_state"
 DEFAULTS = {"enabled": True, "capital": 4000.0, "leverage": 10.0}
 FIRST_DAY = date(2026, 12, 9)                 # first expiry traded: its down check is 8 Dec 23:29 IST
 STEP = 900                                    # 15-minute mark candles, as the backtest
-LATE = 1560                                   # 17:04 IST = expiry - 26 minutes (owner, 25 Dec 2026; 17:09 for one day before it): the One Trade Plan's Down Strangle and the Saturday Fly are closed then, so their money is free for Option Picks at 17:06. The Market Plan itself does not use it.
+LATE = 1560                                   # 17:04 IST = expiry - 26 minutes: the Saturday Fly's close (owner, 25 Dec 2026). The One Trade Plan's own last close is solo.LATE (16:55 since 29 Dec 2026). The Market Plan itself does not use either.
 LATE_EXIT = "Close 17:04"
+late_exit = lambda close: f"Close {_ist(close, '%H:%M')}"      # the words of a timed close, from its own time
 CLOSE = 2700                                  # 16:45 IST = expiry - 45 minutes: the last target check (older trades and Night Strangle: the buy-back)
 HOLD = True                                   # no buy-back at 16:45: held to the 17:30 settlement (owner, 22 Dec 2026)
 RETIRED = True                                # owner, 23 Dec 2026: the Market Plan is off the site (the One Trade Plan took its place). Its paper bot
@@ -356,7 +357,7 @@ def run(day, slot, legs, spot, series, prods, now_ts, qty=None, wings=None, take
     """The trade from public 15-minute mark candles up to now_ts (only completed candles count). Per 1 BTC per leg, and in dollars with qty.
     wings: [{"sym", "k", "type", "qty", "taker", "cap"}] bought at the entry (insurance wing); their share of the sold lots is qty / the sold qty.
     hold: no buy-back at 16:45; a trade not at its target by then settles at 17:30 at Delta's settlement price (`settle`, None until it is known).
-    close: a later buy-back than 16:45 (17:04: LATE), at the 1-minute marks `late` ({sym: mark}); the target is still checked every 15 minutes to 16:45.
+    close: a later buy-back than 16:45 (its own time), at the 1-minute marks `late` ({sym: mark}); the target is still checked every 15 minutes to 16:45.
     Until the marks are in, the trade stays open; five minutes after the close the last 15-minute marks are used."""
     te, tc, tx = entry_ts(day, slot), close_ts(day), expiry_ts(day)
     t_end = close or (tx if hold else tc)
@@ -391,9 +392,9 @@ def run(day, slot, legs, spot, series, prods, now_ts, qty=None, wings=None, take
     if kind is None and close and now_ts >= close:
         need = [s for s, _, _ in legs] + [w["sym"] for w in wings]
         if late and all(s in late for s in need):
-            kind, xt, xm, wlast = LATE_EXIT, close, [late[s] for s, _, _ in legs], [late[w["sym"]] for w in wings]
+            kind, xt, xm, wlast = late_exit(close), close, [late[s] for s, _, _ in legs], [late[w["sym"]] for w in wings]
         elif now_ts >= close + 300:
-            kind, xt, xm = LATE_EXIT, close, last
+            kind, xt, xm = late_exit(close), close, last
     if kind is None and hold and now_ts >= tx and settle is not None:
         kind, xt, xm = SETTLED, tx, [intr(typ, k) for _, k, typ in legs]
     base = {"marks": m0, "fills": [m - slip(m) for m in m0], "credit": credit, "fees_in": fees_in, "entry_ts": te, "close_ts": t_end, "hold": hold,

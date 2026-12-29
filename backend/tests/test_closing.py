@@ -137,7 +137,7 @@ def test_the_second_look_stops_the_sale(bot):
 
 
 def test_no_trade_while_the_money_is_used(bot):
-    """One account: the Saturday Fly and a Down Strangle close at 17:04, after the protection has to be bought."""
+    """One account: the Saturday Fly closes at 17:04, after the protection has to be bought. The One Trade Plan is over by 16:55."""
     async def go():
         T = cb.times(D)
         await bot["db"].satpaper_trades.insert_one({"_id": D.isoformat(), "status": "open", "close": T["settle"] - 1560})
@@ -147,7 +147,11 @@ def test_no_trade_while_the_money_is_used(bot):
         await bot["db"].satpaper_trades.update_one({"_id": D.isoformat()}, {"$set": {"status": "closed"}})
         assert await cb.busy(D, 0) is None
         await bot["db"].solo_trades.insert_one({"_id": "a", "expiry": D.isoformat(), "status": "open", "name": "Down Strangle", "close_at": T["settle"] - 1560})
-        assert "Down Strangle" in await cb.busy(D, 0)
+        assert await cb.busy(D, 0) == "The Down Strangle still uses the money until 17:04"                          # a trade kept under an older close: the words name its own time
+        import solo
+        await bot["db"].solo_trades.update_one({"_id": "a"}, {"$set": {"close_at": solo.close_at("down", D)}})      # the plan's last close since 29 Dec 2026: 16:55, never in the way
+        assert await cb.busy(D, 0) is None
+        await bot["db"].solo_trades.update_one({"_id": "a"}, {"$set": {"close_at": T["settle"] - 1560}})
         await bot["db"].solo_trades.update_one({"_id": "a"}, {"$set": {"close_at": T["settle"] - 2700}})          # a trade that ends at 16:45 does not block
         assert await cb.busy(D, 0) is None
     run(go())

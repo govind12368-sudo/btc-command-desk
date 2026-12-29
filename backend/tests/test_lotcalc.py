@@ -1,6 +1,7 @@
 """Capital & Lot Calculator, rebuilt 4 Dec 2026: every figure equals the owner's workbook sheet "Lot calculator"
 (Lot_and_capital_calculator_Option_Picks_Saturday_SL2x.xlsx: $4,000 capital, $400 kept free, 25x, BTC 50,900),
 and the margin rule reproduces the owner's seven Delta order tickets."""
+import os
 from datetime import date, datetime
 
 import lotcalc as lc
@@ -250,3 +251,13 @@ def test_market_plan_is_held_to_the_settlement():
     o = lc.calc({"strategy": "mtplan", "slot": "up", "capital": 4000, "keep_free": 0, "leverage": 10, "price": 100000.0, "put": 40.0}, D)
     text = str(o["scenarios"]) + o["sl_note"]
     assert "17:30" in text and "at 16:45 IST." not in text and "by 16:45" not in str([s["label"] for s in o["scenarios"]])
+
+
+def test_the_calculator_opens_with_the_size_of_each_page():
+    """Owner, 29 Dec 2026: one capital and one leverage per strategy. The calculator takes them from the strategy's own page; it kept old numbers in the browser before."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    srv = open(os.path.join(here, "..", "server.py")).read(); i = srv.index("async def lot_calculator_meta")
+    assert '"sizes": sizes' in srv[i:i + 1600] and all(w in srv[i:i + 1600] for w in ("closing.settings()", "solo.settings()", "satpaper.settings()"))
+    src = os.path.join(here, "..", "..", "frontend", "src")
+    page, calc = open(os.path.join(src, "pages", "LotCalculator.jsx")).read(), open(os.path.join(src, "components", "desk", "ClosingCalc.jsx")).read()
+    assert "meta.sizes" in page and "page.current = JSON.stringify(meta.sizes)" in page and "r.settings.capital}x${r.settings.leverage}" in calc

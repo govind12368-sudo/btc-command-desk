@@ -7,7 +7,7 @@ differ. Its first rule of its own (two checks and half, normal or 1.5 times size
 
 The rule, for the BTC options that expire at 17:30 IST the same day:
   3 checks     the put bid is at least $10; both bids together are at least 85% of Delta's two mark prices; the cheaper option is at least 15% of both bids
-  money        no trade while the Saturday Fly or a Down Strangle still holds the money (they close at 17:04)
+  money        no trade while another trade still holds the money at 17:02: the Saturday Fly closes at 17:04. The One Trade Plan is always closed by 16:55 (owner, 29 Dec 2026)
   size         capital x leverage / 2 / BTC price for each option, whole lots, the same every day
   protection   the put nearest 1.5% below BTC and the call nearest 1.5% above, same lots
   sale         the put and the call at the strike nearest BTC. No stop: everything settles at 17:30
@@ -346,15 +346,16 @@ async def called(d):
 
 
 async def busy(d, now_ts):
-    """Why the money of Option Picks is not free at 17:02 on day d, or None. The Saturday Fly and a Down Strangle that missed its target close at 17:04 (owner, 29 Dec 2026: one account, one trade at a time)."""
+    """Why the money of Option Picks is not free at 17:02 on day d, or None. One account, one trade at a time (owner, 29 Dec 2026). The Saturday Fly closes at 17:04; the One Trade Plan is over by 16:55, so only a trade kept under an older rule could block here."""
     T = times(d)
     try:
         fly = await db.satpaper_trades.find_one({"_id": d.isoformat(), "status": "open"})
         if fly and (fly.get("close") or T["settle"]) > T["buy"]:
             return "The Saturday Fly still uses the money until 17:04"
         async for x in db.solo_trades.find({"expiry": d.isoformat(), "status": "open"}):
-            if (T["settle"] if x.get("hold") else x.get("close_at") or 0) > T["buy"]:
-                return f"The {x.get('name') or 'Down Strangle'} still uses the money until 17:04"
+            end = T["settle"] if x.get("hold") else x.get("close_at") or 0
+            if end > T["buy"]:
+                return f"The {x.get('name') or 'Down Strangle'} still uses the money until {_hm(end)[:5]}"
     except Exception as e:
         log.warning("closing busy: %s", e)
     return None
@@ -509,7 +510,7 @@ async def loop():
 RULES = [
     {"label": "Which trade", "text": "Option Picks at 17:03, nothing else. BTC options of Delta Exchange India that expire at 17:30 the same day. One Trade Plan and Saturday Fly have their own clocks."},
     {"label": "17:01, the call", "text": "TRADE only when all three checks pass: put buyers pay $10 or more; both buyers pay 85% or more of Delta's price; the cheaper option is 15% or more of both. If one fails: SKIP the day."},
-    {"label": "Money", "text": "SKIP also when the Saturday Fly or a Down Strangle is still open. They close at 17:04, too late for this trade."},
+    {"label": "Money", "text": "SKIP also on a Saturday when the Saturday Fly is open: it closes at 17:04, too late for this trade. One Trade Plan is always closed by 16:55, so it never blocks this trade."},
     {"label": "17:02, protection", "text": "Buy one put about 1.5% below BTC and one call about 1.5% above, with the same lots."},
     {"label": "17:03, look again", "text": "The three checks are read once more. Still TRADE: sell the put and the call at the strike nearest BTC. Now SKIP: do not sell; the protection alone costs a few dollars."},
     {"label": "Exit", "text": "No stop. Everything settles at 17:30 at Delta's settlement price. The protection limits the loss."},

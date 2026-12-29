@@ -120,7 +120,7 @@ async def picks(now_ts):
 # ---------------------------------------------------------------- One Trade Plan and Saturday Fly: from the Strategy Board's rows
 DO = {
     "night": ["Buy back both sold options when together they cost half of what you got for them. Not reached: buy them back at 16:45"],
-    "down": ["Buy back both sold options when together they cost 20% of what you got for them. Not reached: buy them back at 17:04, and skip Option Picks that day"],
+    "down": ["Buy back both sold options when together they cost 20% of what you got for them. Not reached: buy them back at 16:55. Be done before 16:57, Option Picks needs the money at 17:02"],
     "day_up": ["Buy the sold put back at 16:45 and sell the other one"], "day_range": ["Buy the sold put back at 16:45 and sell the other one"], "fly": ["Saturday 17:04: close all four options. Skip Option Picks that day"],
 }
 

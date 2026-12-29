@@ -224,7 +224,7 @@ async def _build():
             jobs.append((x, asyncio.ensure_future(safe(c, x["name"] + " figures"))))
     for x, j in jobs:
         x["figures"] = await j
-    # a Down Strangle that missed its target is closed at 17:04 (owner, 25 Dec 2026): on such a day it is still open when Option Picks needs the money at 17:02
+    # the One Trade Plan is closed by 16:55 (owner, 29 Dec 2026), so this is only true for a trade that kept an older, later close
     held = next((r for r in running if r["name"] == SOLO and r["expiry"] == d0.isoformat() and r["end_ts"] > _at(d0, 17, 2)), None)
     skipped = next((t.get("reason") or t["status"].lower() for t in opd.get("live") or [] if t.get("day") == d0.isoformat() and t.get("status") in ("SKIPPED", "MISSED")), None)
     return {"now_ts": round(now_ts, 1), "market": {"type": mn.get("market"), "chg30": mn.get("chg30"), "btc": btc}, "vol": vol, "running": running, "coming": up, "next": next((x for x in up if x["state"] == "run"), None),
