@@ -27,31 +27,31 @@ function Money({ d }) {
   const X = (h) => `${(h / 24) * 100}%`, f = d.fund, by = Object.fromEntries(d.strategies.map((s) => [s.key, s])), holder = d.strategies.find((s) => s.pool && s.open_trades), short = f.pool < f.pool_max - 0.5;
   const total = Math.max(1, f.pool + f.flush + f.keep_free), W = (v) => `${(v / total) * 100}%`;
   return (
-    <Card title="Where the money is" sub="one trade of the three uses the shared money at a time" testid="fund-money" right={<span className="text-[12px] text-slate-400">now <b className={`font-mono ${holder ? "text-amber-300" : "text-teal-300"}`}>{holder ? holder.name : "free"}</b></span>}>
+    <Card title="Where the money is" sub="one trade of the three uses the shared money at a time" testid="fund-money" right={<span className="text-[13px] text-slate-400">now <b className={`font-mono ${holder ? "text-amber-300" : "text-teal-300"}`}>{holder ? holder.name : "free"}</b></span>}>
       <div className="flex h-14 gap-[3px] overflow-hidden rounded-sm" role="img" aria-label={`${usd0(f.pool)} shared by ${POOL.map((k) => by[k]?.name).join(", ")}; ${usd0(f.flush)} Flush Short; ${usd0(f.keep_free)} always free`}>
         <div className="grid min-w-0 place-items-center text-center" style={{ width: W(f.pool), background: holder ? COLOR[holder.key] : `linear-gradient(90deg, ${COLOR.solo} 0 33%, ${COLOR.optpicks} 33.4% 66.4%, ${COLOR.fly} 66.8%)` }}>
-          <span className="rounded-sm bg-black/70 px-2 py-0.5 font-mono text-[15px] font-bold text-white">{usd0(f.pool)} <span className="text-[11px] font-normal">{holder ? "in use" : "for one of three"}</span></span></div>
-        <div className="grid min-w-[38px] place-items-center font-mono text-[11.5px] font-bold text-black/80" style={{ width: W(f.flush), background: COLOR.flush }}>{usd0(f.flush)}</div>
-        <div className="grid min-w-[38px] place-items-center border border-dashed border-line2 font-mono text-[11.5px] text-slate-300" style={{ width: W(f.keep_free) }}>{usd0(f.keep_free)}</div>
+          <span className="rounded-sm bg-black/70 px-2 py-0.5 font-mono text-[15px] font-bold text-white">{usd0(f.pool)} <span className="text-[12px] font-normal">{holder ? "in use" : "for one of three"}</span></span></div>
+        <div className="grid min-w-[38px] place-items-center font-mono text-[12px] font-bold text-black/80" style={{ width: W(f.flush), background: COLOR.flush }}>{usd0(f.flush)}</div>
+        <div className="grid min-w-[38px] place-items-center border border-dashed border-line2 font-mono text-[12px] text-slate-300" style={{ width: W(f.keep_free) }}>{usd0(f.keep_free)}</div>
       </div>
-      <div className="mt-1 flex justify-between gap-3 text-[11.5px] text-slate-400"><span>shared: {POOL.map((k) => by[k]?.name).join(", ")}</span><span className="shrink-0">Flush Short · always free</span></div>
-      {short && <p className="mt-2 text-[12.5px] text-amber-300">After losses the shared money is {usd0(f.pool)} instead of {usd0(f.pool_max)}. It grows back as the fund recovers.</p>}
+      <div className="mt-1 flex justify-between gap-3 text-[12px] text-slate-400"><span>shared: {POOL.map((k) => by[k]?.name).join(", ")}</span><span className="shrink-0">Flush Short · always free</span></div>
+      {short && <p className="mt-2 text-[13px] text-amber-300">After losses the shared money is {usd0(f.pool)} instead of {usd0(f.pool_max)}. It grows back as the fund recovers.</p>}
       <div className="mt-3 space-y-2">
         {d.strategies.map((s) => (
           <div key={s.key} className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 border-t border-line/60 pt-2 ${d.is_admin ? "lg:grid-cols-[190px_minmax(0,1fr)_200px]" : ""}`} data-testid={`fund-money-${s.key}`}>
-            <div className="min-w-0"><div className="flex items-center gap-2 text-[13px] font-semibold text-slate-100"><i className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: COLOR[s.key] }} />{s.to ? <Link to={s.to} className="truncate hover:text-amber-300">{s.name}</Link> : <span className="truncate">{s.name}</span>}</div>
-              <div className="pl-[18px] font-mono text-[11.5px] text-slate-400">{s.pool ? "up to " : ""}{usd0(s.capital)}{s.open_trades ? <span className="text-amber-300"> in a trade</span> : s.paused ? <span className="text-red-300"> paused</span> : null}</div></div>
+            <div className="min-w-0"><div className="flex items-center gap-2 text-[13.5px] font-semibold text-slate-100"><i className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: COLOR[s.key] }} />{s.to ? <Link to={s.to} className="truncate hover:text-amber-300">{s.name}</Link> : <span className="truncate">{s.name}</span>}</div>
+              <div className="pl-[18px] font-mono text-[12px] text-slate-400">{s.pool ? "up to " : ""}{usd0(s.capital)}{s.open_trades ? <span className="text-amber-300"> in a trade</span> : s.paused ? <span className="text-red-300"> paused</span> : null}</div></div>
             {d.is_admin && <div className="relative order-3 col-span-2 h-5 rounded-sm bg-panel2 lg:order-none lg:col-span-1">
               {HOURS[s.key].map(([a, b, t]) => <div key={a} title={t} className="absolute inset-y-0 rounded-sm" style={{ left: X(a), width: `max(4px, ${X(b - a)})`, ...(s.key === "flush" ? { background: `repeating-linear-gradient(135deg, ${COLOR.flush}66 0 5px, transparent 5px 10px)` } : { background: COLOR[s.key] }) }} />)}
               {s.pool && <i className="absolute inset-y-0 w-px bg-white/70" style={{ left: X(23.05) }} title="17:03" />}
             </div>}
-            <div className="text-right"><div className={`font-mono text-[14px] font-semibold ${tone(s.net)}`}>{signedUsd(s.net, 0)}<span className="ml-1 text-[11px] font-normal text-slate-500">{s.joined ? "since it joined" : "since start"}</span></div>
-              {s.next && <div className="truncate text-[11.5px] text-slate-400" title={s.next}>next {s.next.split(",")[0]}</div>}</div>
+            <div className="text-right"><div className={`font-mono text-[14px] font-semibold ${tone(s.net)}`}>{signedUsd(s.net, 0)}<span className="ml-1 text-[12px] font-normal text-slate-500">{s.joined ? "since it joined" : "since start"}</span></div>
+              {s.next && <div className="truncate text-[12px] text-slate-400" title={s.next}>next {s.next.split(",")[0]}</div>}</div>
           </div>
         ))}
-        {d.is_admin && <div className="hidden grid-cols-[190px_minmax(0,1fr)_200px] gap-x-4 lg:grid"><span /><div className="flex justify-between font-mono text-[10.5px] text-slate-500">{["18:00", "00:00", "06:00", "12:00", "18:00"].map((x, i) => <span key={i}>{x}</span>)}</div><span /></div>}
+        {d.is_admin && <div className="hidden grid-cols-[190px_minmax(0,1fr)_200px] gap-x-4 lg:grid"><span /><div className="flex justify-between font-mono text-[12px] text-slate-500">{["18:00", "00:00", "06:00", "12:00", "18:00"].map((x, i) => <span key={i}>{x}</span>)}</div><span /></div>}
       </div>
-      {d.is_admin && <p className="mt-2 text-[12px] text-slate-400">White line: 17:03, when Option Picks sells. The One Trade Plan is always closed by 16:55, so its money is free. On a Saturday when the Saturday Fly is open, Option Picks is skipped.</p>}
+      {d.is_admin && <p className="mt-2 text-[13px] text-slate-400">White line: 17:03, when Option Picks sells. The One Trade Plan is always closed by 16:55, so its money is free. On a Saturday when the Saturday Fly is open, Option Picks is skipped.</p>}
     </Card>
   );
 }
@@ -65,7 +65,7 @@ function UseBar({ d }) {
         {d.strategies.filter((s) => s.in_use > 0).map((s) => <div key={s.key} title={`${s.name}: $${n(s.in_use, 0)}`} style={{ width: `${(s.in_use / cap) * 100}%`, background: COLOR[s.key], marginRight: 2 }} />)}
         <div className="absolute -inset-y-1 w-px bg-amber-400" style={{ left: `${d.fund.max_use_pct}%` }} title={`utilisation cap ${d.fund.max_use_pct}%`} />
       </div>
-      <div className="mt-1 flex flex-wrap justify-between gap-x-4 font-mono text-[10.5px] text-slate-500">
+      <div className="mt-1 flex flex-wrap justify-between gap-x-4 font-mono text-[12px] text-slate-500">
         <span>in use {usd0(d.fund.in_use)} ({n(d.fund.in_use_pct, 1)}%)</span>
         <span className="flex flex-wrap gap-x-3">{d.strategies.map((s) => <span key={s.key}><span style={{ color: COLOR[s.key] }}>■</span> {s.name}</span>)}</span>
         <span>most {d.fund.max_use_pct}% · free {usd0(d.fund.free)}</span>
@@ -83,12 +83,12 @@ function Overview({ d, act, busy }) {
       <Money d={d} />
       <Card title="This month" sub={`Target ${f.month.target_pct}% of the fund · ${f.month.days_left} days left`} testid="fund-month">
         <div className="grid items-start gap-x-6 gap-y-4 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
-          <div><MonthPath year={yy} month={mm} rows={closed} target={f.month.target} loss={f.month.loss_limit} now={Date.now() / 1000} /><p className="mt-1 text-[11.5px] text-slate-500">Solid line: this month's closed trades. Dotted line: the steady way to the target. Green zone: target reached. Red zone: the month is stopped.</p></div>
+          <div><MonthPath year={yy} month={mm} rows={closed} target={f.month.target} loss={f.month.loss_limit} now={Date.now() / 1000} /><p className="mt-1 text-[12px] text-slate-500">Solid line: this month's closed trades. Dotted line: the steady way to the target. Green zone: target reached. Red zone: the month is stopped.</p></div>
           <div className="space-y-4">
             {d.is_admin && <Fuel label="Whole fund, loss from its peak" used={-f.dd} limit={f.dd_limit} text={`${usd0(-f.dd)} of ${usd0(f.dd_limit)}`} />}
             {d.is_admin && d.strategies.map((s) => <Fuel key={s.key} label={s.name} used={-s.dd} limit={s.dd_limit} text={`${usd0(-s.dd)} of ${usd0(s.dd_limit)}`} sub={s.paused ? `Paused: ${s.paused}` : null} />)}
             <Fuel label="Money in use" used={f.in_use_pct} limit={f.max_use_pct} text={`${n(f.in_use_pct, 0)}% of ${f.max_use_pct}%`} color="#38bdf8" />
-            <p className="text-[11.5px] text-slate-500">Each bar fills as a limit is used up.{d.is_admin ? " When a loss bar is full, that strategy stops." : ""}</p>
+            <p className="text-[12px] text-slate-500">Each bar fills as a limit is used up.{d.is_admin ? " When a loss bar is full, that strategy stops." : ""}</p>
           </div>
         </div>
       </Card>
@@ -97,7 +97,7 @@ function Overview({ d, act, busy }) {
           {d.decisions.map((x) => (
             <div key={x.key} className="flex items-start gap-3 px-3 py-1.5">
               <span className="w-[92px] shrink-0 pt-0.5"><Chip status={x.status} /></span>
-              <span className="min-w-0 text-[12.5px] leading-relaxed text-slate-200">{x.text}</span>
+              <span className="min-w-0 text-[13px] leading-relaxed text-slate-200">{x.text}</span>
             </div>
           ))}
         </div>
@@ -110,8 +110,8 @@ function Overview({ d, act, busy }) {
             <tbody>
               {d.strategies.map((s) => (
                 <tr key={s.key}>
-                  <td>{s.to ? <Link to={s.to} className="font-semibold text-slate-100 hover:text-amber-300">{s.name}</Link> : <span className="font-semibold text-slate-100">{s.name}</span>}<div className="text-[11px] text-slate-500">{s.what}</div></td>
-                  <td className="num whitespace-nowrap">{usd0(s.capital)}{s.pool && <span className="text-[10.5px] text-slate-500"> shared</span>}</td><td className="num">{usd0(s.position)}</td>
+                  <td>{s.to ? <Link to={s.to} className="font-semibold text-slate-100 hover:text-amber-300">{s.name}</Link> : <span className="font-semibold text-slate-100">{s.name}</span>}<div className="text-[12px] text-slate-500">{s.what}</div></td>
+                  <td className="num whitespace-nowrap">{usd0(s.capital)}{s.pool && <span className="text-[12px] text-slate-500"> shared</span>}</td><td className="num">{usd0(s.position)}</td>
                   <td className="num">{usd0(s.in_use)}</td><td className={`num ${tone(s.open_net)}`}>{signedUsd(s.open_net)}</td><td className={`num ${tone(s.month_net)}`}>{signedUsd(s.month_net)}</td>
                   <td className={`num font-semibold ${tone(s.net)}`}>{signedUsd(s.net)}</td>{d.is_admin && <td className="num">{usd0(s.dd)} / {usd0(-s.dd_limit)}</td>}
                   <td><Chip status={s.paused ? "PAUSED" : s.capital <= 0 ? "OFF" : s.open_trades ? "IN TRADE" : "ACTIVE"} /></td>
@@ -132,14 +132,14 @@ function Overview({ d, act, busy }) {
         <div className="border-t border-line px-3 py-2"><UseBar d={d} /></div>
       </Card>
       {d.is_admin && d.exchange && !d.exchange.error && (
-        <Card title="Delta account" sub="Read-only balance check. The paper fund does not use this money." testid="fund-exchange">
+        <Card title="Delta account" sub="Read-only balance check. The practice fund does not use this money." testid="fund-exchange">
           <div className="grid gap-2 sm:grid-cols-2">
             {["TESTNET", "LIVE"].map((m) => { const x = d.exchange[m] || {}; return (
               <div key={m} className="flex items-center justify-between gap-3 rounded-sm border border-line bg-panel2 px-2.5 py-1.5">
-                <div><div className="font-mono text-[10.5px] text-slate-500">{m === "LIVE" ? "Live key (real money)" : "Testnet key (practice)"}</div>
+                <div><div className="font-mono text-[12px] text-slate-500">{m === "LIVE" ? "Live key (real money)" : "Testnet key (practice)"}</div>
                   <div className="font-mono text-[14px] text-slate-100">{x.connected ? (x.balance_inr != null ? `₹${n(x.balance_inr, 0)} ≈ $${n(x.balance_usd, 0)}` : "connected") : "not connected"}</div>
-                  {x.error && <div className="text-[11.5px] text-red-300">{x.error}</div>}</div>
-                <span className="font-mono text-[10.5px] text-slate-500">{x.connected && x.checked_at ? `checked ${ago(x.checked_at)}` : ""}</span>
+                  {x.error && <div className="text-[12px] text-red-300">{x.error}</div>}</div>
+                <span className="font-mono text-[12px] text-slate-500">{x.connected && x.checked_at ? `checked ${ago(x.checked_at)}` : ""}</span>
               </div>); })}
           </div>
         </Card>
@@ -152,13 +152,13 @@ function Checks({ integ }) {
   if (!integ) return <Empty>The first signal check runs a few minutes after a restart.</Empty>;
   return (
     <div className="space-y-3" data-testid="fund-checks">
-      <Note tone="plain">Checked again every 4 minutes on this server: candle data without gaps, every candle close scanned, live signals against the rules run again, paper results against the backtest. Last check {ago(integ.summary?.at)}.</Note>
+      <Note tone="plain">Checked again every 4 minutes on this server: candle data without gaps, every candle close scanned, live signals against the rules run again, practice results against the backtest. Last check {ago(integ.summary?.at)}.</Note>
       {GROUPS.map(([g, title]) => (
-        <Card key={g} title={title} right={<span className="font-mono text-[11px] text-slate-400">{(integ[g] || []).filter((c) => c.status === "OK").length} of {(integ[g] || []).length} pass</span>} pad={false} testid={`fund-checks-${g}`}>
+        <Card key={g} title={title} right={<span className="font-mono text-[12px] text-slate-400">{(integ[g] || []).filter((c) => c.status === "OK").length} of {(integ[g] || []).length} pass</span>} pad={false} testid={`fund-checks-${g}`}>
           <div className="overflow-x-auto scroll-thin"><table className="desk-table">
             <tbody>{(integ[g] || []).map((c) => (
               <tr key={c.name} title={c.more || ""}><td className="w-[250px] text-slate-200">{c.name}</td><td className="w-[72px]"><Chip status={c.status === "WAIT" ? "PENDING" : c.status} label={c.status === "WAIT" ? "WAITING" : undefined} /></td>
-                <td className="whitespace-normal text-[12px] text-slate-300">{c.detail}{c.more && <div className="text-[11px] text-slate-500">{c.more}</div>}</td></tr>))}
+                <td className="whitespace-normal text-[13px] text-slate-300">{c.detail}{c.more && <div className="text-[12px] text-slate-500">{c.more}</div>}</td></tr>))}
             </tbody>
           </table></div>
         </Card>
@@ -176,7 +176,7 @@ function History({ h, names }) {
     <div className="space-y-3" data-testid="fund-history">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Tabs testid="fund-view" value={view} onChange={setView} items={[["rules", "With the fund's rules"], ["plain", "Every trade, no rules"], ["stress", "Worse option fills"]]} />
-        <span className="font-mono text-[11px] text-slate-500">backtest {h.from} → {h.to} · {s.months} months · not live results</span>
+        <span className="font-mono text-[12px] text-slate-500">backtest {h.from} → {h.to} · {s.months} months · not live results</span>
       </div>
       <KpiStrip testid="fund-history-kpi" items={[
         { label: "Average month", value: pc(s.avg_pct), cls: tone(s.avg_pct), sub: `median ${pc(s.median_pct)}` },
@@ -194,7 +194,7 @@ function History({ h, names }) {
               <tbody>{[...v.months].reverse().map((m) => (
                 <tr key={m.month}><td className="font-mono">{m.month}</td><td className={`num font-semibold ${tone(m.pct)}`}>{pc(m.pct)}</td><td className={`num ${tone(m.net)}`}>{signedUsd(m.net, 0)}</td>
                   {KEYS.map((k) => <td key={k} className={`num ${tone(m.by[k])}`}>{signedUsd(m.by[k], 0)}</td>)}
-                  <td className="num">{m.taken}</td><td className="num">{m.skipped || ""}</td><td className="whitespace-normal text-[11.5px] text-slate-400">{(m.stops || []).join(" ")}</td></tr>))}
+                  <td className="num">{m.taken}</td><td className="num">{m.skipped || ""}</td><td className="whitespace-normal text-[12px] text-slate-400">{(m.stops || []).join(" ")}</td></tr>))}
               </tbody>
             </table>
           </div>
@@ -239,7 +239,7 @@ function Journal({ d }) {
             <thead><tr><th>Entry (IST)</th><th>Strategy</th><th>Trade</th><th>Decision</th><th className="num">Size</th><th className="num">Margin</th><th>Exit (IST)</th><th className="num">Net for the fund</th></tr></thead>
             <tbody>{rows.map((r) => (
               <tr key={r.id} title={r.reason || ""}><td className="font-mono">{r.entry_ist}</td><td className="whitespace-nowrap"><i className="mr-1.5 inline-block h-2 w-2 rounded-full" style={{ background: COLOR[r.strat] }} />{r.name}</td><td className="whitespace-nowrap">{r.label}</td>
-                <td><Chip status={r.decision} />{r.reason && <div className="max-w-[260px] whitespace-normal text-[11px] text-slate-500">{r.reason}</div>}</td>
+                <td><Chip status={r.decision} />{r.reason && <div className="max-w-[260px] whitespace-normal text-[12px] text-slate-500">{r.reason}</div>}</td>
                 <td className="num">{n(r.k, 2)}×</td><td className="num">{r.decision === "TAKEN" ? usd0(r.margin) : "—"}</td><td className="font-mono">{r.exit_ist || (r.status === "OPEN" ? "open" : "—")}</td>
                 <td className={`num font-semibold ${tone(r.net)}`}>{r.net == null ? "—" : `${signedUsd(r.net)}${r.status === "OPEN" ? " open" : ""}`}</td></tr>))}
             </tbody>
@@ -249,7 +249,7 @@ function Journal({ d }) {
         </div>
       </Card>
       <Card title="Decision log" sub="Starts, trades taken or not, stops, resumes and setting changes" testid="fund-events">
-        <div className="max-h-[460px] overflow-auto scroll-thin text-[12px]">
+        <div className="max-h-[460px] overflow-auto scroll-thin text-[13px]">
           {(d.events || []).map((e, i) => <div key={i} className={`border-b border-line/60 py-1 ${e.level === "error" ? "text-red-300" : e.level === "warn" ? "text-amber-300" : "text-slate-300"}`}><span className="font-mono text-slate-500">{ist(e.at)}</span> {e.text}</div>)}
         </div>
       </Card>
@@ -278,7 +278,7 @@ function Settings({ d, reload, act, busy }) {
   const F = ({ k, label, hint }) => <Field label={label} hint={hint}><Input type="number" value={v[k] ?? ""} onChange={(e) => setV({ ...v, [k]: e.target.value })} data-testid={`fund-set-${k}`} /></Field>;
   return (
     <div className="space-y-3" data-testid="fund-settings">
-      <Card title="Plan" sub="Paper fund. A change applies to new trades; trades already decided keep their size.">
+      <Card title="Plan" sub="Practice fund. A change applies to new trades; trades already decided keep their size.">
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {F({ k: "capital", label: "Fund capital ($)" })}
           {F({ k: "pool", label: "Shared by the three ($)", hint: "one trade at a time" })}
@@ -298,8 +298,8 @@ function Settings({ d, reload, act, busy }) {
             </tbody>
           </table>
         </div>
-        <label className="mt-3 flex items-center gap-2 text-[12.5px] text-slate-300"><input type="checkbox" checked={!!v.lock_at_target} onChange={(e) => setV({ ...v, lock_at_target: e.target.checked })} data-testid="fund-set-lock" /> When the monthly target is reached, take no new trades until next month</label>
-        <div className="mt-3 flex flex-wrap items-center gap-2"><Btn disabled={saving || over} onClick={save} data-testid="fund-save">{saving ? "Saving…" : "Save plan"}</Btn>{over && <span className="text-[12px] text-red-300">Shared + Flush Short + free is {usd0(sum)}: more than the fund.</span>}</div>
+        <label className="mt-3 flex items-center gap-2 text-[13px] text-slate-300"><input type="checkbox" checked={!!v.lock_at_target} onChange={(e) => setV({ ...v, lock_at_target: e.target.checked })} data-testid="fund-set-lock" /> When the monthly target is reached, take no new trades until next month</label>
+        <div className="mt-3 flex flex-wrap items-center gap-2"><Btn disabled={saving || over} onClick={save} data-testid="fund-save">{saving ? "Saving…" : "Save plan"}</Btn>{over && <span className="text-[13px] text-red-300">Shared + Flush Short + free is {usd0(sum)}: more than the fund.</span>}</div>
         <Note tone="plain" className="mt-2">{d.why_defaults}</Note>
       </Card>
       <Card title="Controls">
@@ -311,7 +311,7 @@ function Settings({ d, reload, act, busy }) {
           <Input className="!w-36" placeholder="type RESTART" value={word} onChange={(e) => setWord(e.target.value)} data-testid="fund-restart-word" />
           <Btn tone="ghost" disabled={busy || word.trim().toUpperCase() !== "RESTART"} onClick={() => { act({ action: "restart", confirm: word }, "New fund book started"); setWord(""); }} data-testid="fund-restart">Start a new fund book</Btn>
         </div>
-        <Note tone="plain" className="mt-2">Stop all and Pause only stop the fund from taking new trades; the strategy pages keep their own paper journals. A new fund book sets P&L, peaks and stops back to zero from now and keeps the plan.</Note>
+        <Note tone="plain" className="mt-2">Stop all and Pause only stop the fund from taking new trades; the strategy pages keep their own practice journals. A new fund book sets P&L, peaks and stops back to zero from now and keeps the plan.</Note>
       </Card>
     </div>
   );
@@ -334,7 +334,7 @@ export default function FundManager() {
   return (
     <div className="space-y-3" data-testid="fund-page">
       <PageHead title="Fund Manager"
-        sub={`One paper fund over One Trade Plan, Option Picks 17:03, Saturday Fly and Flush Short v3: the first three share one pool and trade one at a time, Flush Short has its own money, a part always stays free; it stops a strategy or the whole fund at its loss limits and tracks the monthly target. It follows the strategies' paper trades and never sends an order. Started ${ist(f.start)} · updated ${ist(d.computed_at)}.`}
+        sub={`One practice fund over One Trade Plan, Option Picks 17:03, Saturday Fly and Flush Short v3: the first three share one pool and trade one at a time, Flush Short has its own money, a part always stays free; it stops a strategy or the whole fund at its loss limits and tracks the monthly target. It follows the strategies' practice trades and never sends an order. Started ${ist(f.start)} · updated ${ist(d.computed_at)}.`}
         right={<span className="flex items-center gap-2"><Chip status="PAPER" testid="fund-mode" /><Chip status={f.stop_all || f.month.stopped ? "STOPPED" : "ACTIVE"} testid="fund-status" /></span>} />
       {d.error && <Note tone="red">Last update failed: {d.error}</Note>}
       <KpiStrip testid="fund-kpi" items={[

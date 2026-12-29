@@ -22,9 +22,9 @@ export default function SkipDays() {
       <div className="mt-4 overflow-x-auto scroll-thin"><table className="desk-table"><thead><tr><th>Last days</th><th>Decision</th><th className="num">Result if traded</th><th className="num">Put price</th><th className="num">Call price</th><th>Why skipped</th></tr></thead>
         <tbody>{days.map((r) => (
           <tr key={r.day}><td className="whitespace-nowrap font-mono">{dmy(r.day)}</td><td className={`whitespace-nowrap font-semibold ${CALL[r.call][1]}`}>{CALL[r.call][0]}</td><td className={`num font-semibold ${tone(r.net)}`}>{r.net == null ? "—" : signedUsd(r.net)}</td><td className="num">{usd(r.put)}</td><td className="num">{usd(r.call_price)}</td>
-            <td className="min-w-[17rem] whitespace-normal text-[13px] text-slate-200">{r.why.length ? r.why.map((w) => <div key={w.key}>{w.label}: <b className="font-mono text-red-300">{w.now}</b> {w.need !== "Yes" && <span className="text-slate-400">needs {w.need}</span>}</div>) : r.note || "—"}</td>
+            <td className="min-w-[17rem] whitespace-normal text-[13.5px] text-slate-200">{r.why.length ? r.why.map((w) => <div key={w.key}>{w.label}: <b className="font-mono text-red-300">{w.now}</b> {w.need !== "Yes" && <span className="text-slate-400">needs {w.need}</span>}</div>) : r.note || "—"}</td>
           </tr>))}</tbody></table></div>
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-3"><p className="text-[13px] text-slate-400">A single skipped day can win. Together they lose, that is why the rule skips them. Days up to {dmy(s.to)} are from the backtest, later days from the live prices.</p>
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-3"><p className="text-[13.5px] text-slate-400">A single skipped day can win. Together they lose, that is why the rule skips them. Days up to {dmy(s.to)} are from the backtest, later days from the live prices.</p>
         <Btn tone="ghost" onClick={() => setAll(!all)}>{all ? "Show 7 days" : `Show ${d.days.length} days`}</Btn></div>
     </Card>
   );

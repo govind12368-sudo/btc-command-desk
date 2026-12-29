@@ -40,14 +40,14 @@ export default class PageError extends React.Component {
     const missing = isMissingScript(error);
     return (
       <div role="alert" data-testid="page-error" className={full ? "grid min-h-screen place-items-center bg-[#0a0d11] p-4" : "grid min-h-[50vh] place-items-center"}>
-        <div className="w-full max-w-md rounded-sm border border-amber-500/40 bg-amber-500/[0.06] p-4 text-[13px] leading-relaxed text-slate-200">
+        <div className="w-full max-w-md rounded-sm border border-amber-500/40 bg-amber-500/[0.06] p-4 text-[13.5px] leading-relaxed text-slate-200">
           <div className="flex items-center gap-2 text-[14px] font-semibold text-amber-200"><AlertTriangle size={16} />{missing ? "The site was updated" : "This page could not be shown"}</div>
           <p className="mt-2 text-slate-300">{missing
             ? "This tab still has the previous version. Reload to get the new one."
             : "Something on this page failed. Your data and the trading bots are not affected: they run on the server. Reload the page; if it happens again, the other pages still work from the menu."}</p>
-          {detail && !missing && <p className="mt-2 break-words rounded-sm border border-line bg-black/30 px-2 py-1 font-mono text-[11px] text-slate-400">{String(error?.message || error).slice(0, 300)}</p>}
+          {detail && !missing && <p className="mt-2 break-words rounded-sm border border-line bg-black/30 px-2 py-1 font-mono text-[12px] text-slate-400">{String(error?.message || error).slice(0, 300)}</p>}
           <button type="button" onClick={() => window.location.reload()} data-testid="page-error-reload"
-            className="mt-3 inline-flex items-center gap-1.5 rounded-sm border border-amber-500/50 px-2.5 py-1 text-[12.5px] font-semibold text-amber-200 hover:bg-amber-500/10"><RefreshCw size={13} /> Reload</button>
+            className="mt-3 inline-flex items-center gap-1.5 rounded-sm border border-amber-500/50 px-2.5 py-1 text-[13px] font-semibold text-amber-200 hover:bg-amber-500/10"><RefreshCw size={13} /> Reload</button>
         </div>
       </div>
     );

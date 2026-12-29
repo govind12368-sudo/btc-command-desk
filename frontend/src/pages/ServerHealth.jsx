@@ -34,9 +34,9 @@ function Trend({ rows, get, max, warn, fmt, color = C1, label, height = 92 }) {
 
 function Part({ title, value, share, warn, bad, text, children, testid }) {
   return (
-    <Card title={title} testid={testid} right={<span className="text-[12px] font-semibold" style={{ color: level(share, warn, bad) }}>{word(share, warn, bad)}</span>}>
-      <div className="flex items-baseline gap-2"><span className="font-mono text-[24px] font-bold leading-none text-slate-50">{pct(share)}</span><span className="text-[12.5px] text-slate-400">{value}</span></div>
-      <p className="mb-2 mt-1 min-h-[34px] text-[12.5px] leading-snug text-slate-400">{text}</p>{children}
+    <Card title={title} testid={testid} right={<span className="text-[13px] font-semibold" style={{ color: level(share, warn, bad) }}>{word(share, warn, bad)}</span>}>
+      <div className="flex items-baseline gap-2"><span className="font-mono text-[24px] font-bold leading-none text-slate-50">{pct(share)}</span><span className="text-[13px] text-slate-400">{value}</span></div>
+      <p className="mb-2 mt-1 min-h-[34px] text-[13px] leading-snug text-slate-400">{text}</p>{children}
     </Card>
   );
 }
@@ -44,9 +44,9 @@ function Part({ title, value, share, warn, bad, text, children, testid }) {
 function Stack({ title, rows, total, fmt }) {
   const used = rows.reduce((a, r) => a + (r.v || 0), 0), all = [...rows, { name: "Free", v: Math.max(0, total - used), color: "#1b2129" }];
   return (
-    <div><div className="mb-1.5 text-[12.5px] font-semibold text-slate-200">{title}</div>
+    <div><div className="mb-1.5 text-[13px] font-semibold text-slate-200">{title}</div>
       <div className="flex h-5 gap-[2px] overflow-hidden rounded-[3px]" aria-hidden="true">{all.map((r) => <span key={r.name} style={{ width: `${((r.v || 0) / total) * 100}%`, background: r.color }} />)}</div>
-      <ul className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1.5 sm:grid-cols-4">{all.map((r) => <li key={r.name} className="min-w-0"><span className="flex items-center gap-1.5 text-[12px] text-slate-400"><i className="h-2.5 w-2.5 shrink-0 rounded-[3px] border border-line2" style={{ background: r.color }} />{r.name}</span><span className="font-mono text-[13.5px] font-semibold text-slate-100">{fmt(r.v)}</span></li>)}</ul></div>
+      <ul className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1.5 sm:grid-cols-4">{all.map((r) => <li key={r.name} className="min-w-0"><span className="flex items-center gap-1.5 text-[13px] text-slate-400"><i className="h-2.5 w-2.5 shrink-0 rounded-[3px] border border-line2" style={{ background: r.color }} />{r.name}</span><span className="font-mono text-[13.5px] font-semibold text-slate-100">{fmt(r.v)}</span></li>)}</ul></div>
   );
 }
 
@@ -67,13 +67,13 @@ export default function ServerHealth() {
       <div className="grid gap-4 lg:grid-cols-2">
         <Answer testid="server-answer" dial={<Dial value={up(s.uptime_sec).split(" ")[0]} label={s.uptime_sec >= 86400 ? "days up" : "hours up"} share={problems.length ? 0.35 : 1} color={problems.length ? WATCH : GOOD} />} head={problems.length ? "Something needs attention" : "The server is fine"}
           sub={problems.length ? `Now ${problems.join("; ")}.` : "Processor, memory and disk all have room. You need no bigger server."} foot={`Read ${ago(s.at)}, again every 30 seconds`}>
-          <ul className="space-y-2 text-[13px]"><li className="flex gap-2.5"><span className="mt-0.5"><Mark status={d.backup?.status || "WAIT"} /></span><span className="text-slate-400"><b className="font-semibold text-slate-200">Backup</b>: {d.backup?.detail}</span></li>
+          <ul className="space-y-2 text-[13.5px]"><li className="flex gap-2.5"><span className="mt-0.5"><Mark status={d.backup?.status || "WAIT"} /></span><span className="text-slate-400"><b className="font-semibold text-slate-200">Backup</b>: {d.backup?.detail}</span></li>
             <li className="flex gap-2.5"><span className="mt-0.5"><Mark status="OK" /></span><span className="text-slate-400"><b className="font-semibold text-slate-200">Last update of the site</b>: {ist(d.started_at)}</span></li></ul>
         </Answer>
         <Card title="When do you need a bigger server?" sub="only when one of these passes its line" testid="server-limits">
-          <ul className="space-y-4 py-1">{bigger.map(([name, v, lim, what, f]) => <li key={name}><div className="flex justify-between gap-3 text-[13px]"><span className="text-slate-200">{name} <span className="text-slate-500">{what}</span></span><span className="font-mono text-slate-100">{f(v)} <span className="text-slate-500">of {lim}%</span></span></div>
+          <ul className="space-y-4 py-1">{bigger.map(([name, v, lim, what, f]) => <li key={name}><div className="flex justify-between gap-3 text-[13.5px]"><span className="text-slate-200">{name} <span className="text-slate-500">{what}</span></span><span className="font-mono text-slate-100">{f(v)} <span className="text-slate-500">of {lim}%</span></span></div>
             <div className="relative mt-1.5 h-2.5 rounded-full bg-line"><span className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${Math.min(100, v || 0)}%`, background: v >= lim ? BAD : v >= lim * 0.88 ? WATCH : GOOD }} /><span className="absolute -inset-y-1 w-[2px] bg-slate-300" style={{ left: `${lim}%` }} /></div></li>)}</ul>
-          <p className="mt-3 border-t border-line pt-2.5 text-[12.5px] leading-snug text-slate-400">{bigger.some(([, v, lim]) => v >= lim) ? "One of them passed its line. Think of a larger plan at your hosting company." : "All three are under their line, so a larger plan would change nothing."}</p>
+          <p className="mt-3 border-t border-line pt-2.5 text-[13px] leading-snug text-slate-400">{bigger.some(([, v, lim]) => v >= lim) ? "One of them passed its line. Think of a larger plan at your hosting company." : "All three are under their line, so a larger plan would change nothing."}</p>
         </Card>
       </div>
       <div className="grid gap-4 lg:grid-cols-3">
@@ -81,16 +81,16 @@ export default function ServerHealth() {
         <Part testid="meter-mem" title="Memory" share={mem} warn={82} bad={92} value={`${size(s.mem_used)} of ${size(s.mem_total)}`} text={s.swap_used > 64 * MB ? (swapBusy ? `${size(s.swap_used)} moved to the disk, and it moves all the time: this slows the site.` : `${size(s.swap_used)} that nothing uses is parked on the disk. That is normal and costs no speed.`) : "Nothing had to move to the disk."}><Trend rows={hist} get={(r) => (r.mem_used / r.mem_total) * 100} max={100} warn={92} fmt={(v) => pct(v)} label="Memory use" /></Part>
         <Part testid="meter-disk" title="Disk" share={disk} warn={70} bad={85} value={`${size(s.disk_used)} of ${size(s.disk_total)}`} text={!g ? "How fast it fills shows after a day of samples." : daysLeft && daysLeft < 3650 ? `At this pace it is full in about ${daysLeft > 730 ? `${n(daysLeft / 365, 0)} years` : `${n(daysLeft, 0)} days`}. The database grows ${size(g.database)} a day.` : `It is not filling up. The database grows only ${size(g.database)} a day.`}><Trend rows={hist} get={(r) => (r.disk_used / r.disk_total) * 100} max={100} warn={85} fmt={(v) => pct(v, 1)} label="Disk use" /></Part>
       </div>
-      <Card title="Who uses it" testid="mem-share" right={<span className="text-[12px] text-slate-400">the site answers in <b className="font-mono text-slate-100">{n(lag, 1)} ms</b></span>}>
+      <Card title="Who uses it" testid="mem-share" right={<span className="text-[13px] text-slate-400">the site answers in <b className="font-mono text-slate-100">{n(lag, 1)} ms</b></span>}>
         <div className="grid gap-6 lg:grid-cols-2">
           <Stack title="Memory" total={s.mem_total} fmt={size} rows={[{ name: "Site and bots", v: be.rss, color: C1 }, { name: "Database", v: mg.resident, color: C2 }, { name: "Linux and the rest", v: other, color: REST }]} />
           <Stack title={`Processor, average of ${range === "24h" ? "24 hours" : "7 days"}`} total={100} fmt={(v) => pct(v, 1)} rows={[{ name: "Site and bots", v: sm.be_cpu.avg, color: C1 }, { name: "Database", v: sm.mg_cpu.avg, color: C2 }, { name: "Linux and the rest", v: Math.max(0, (sm.host_cpu.avg || 0) - (sm.be_cpu.avg || 0) - (sm.mg_cpu.avg || 0)), color: REST }]} />
         </div></Card>
-      <Card title="Database" testid="db-collections" sub={`${n(mg.objects, 0)} records, ${size((mg.storage_size || 0) + (mg.index_size || 0))} on the disk`} right={<button type="button" onClick={() => setMore(!more)} className="text-[12px] text-amber-300 hover:underline">{more ? "Hide the tables" : "Show the largest tables"}</button>}>
+      <Card title="Database" testid="db-collections" sub={`${n(mg.objects, 0)} records, ${size((mg.storage_size || 0) + (mg.index_size || 0))} on the disk`} right={<button type="button" onClick={() => setMore(!more)} className="text-[13px] text-amber-300 hover:underline">{more ? "Hide the tables" : "Show the largest tables"}</button>}>
         {more ? <div className="overflow-x-auto scroll-thin"><table className="desk-table"><thead><tr><th>Table</th><th className="num">Records</th><th className="num">On the disk</th></tr></thead><tbody>{d.collections.map((c) => <tr key={c.name}><td className="font-mono">{c.name}</td><td className="num">{n(c.count, 0)}</td><td className="num">{size(c.disk)}</td></tr>)}</tbody></table>
-          <p className="mt-3 text-[12px] text-slate-500">MongoDB {mg.version || "—"}, Linux {d.os.kernel}, {be.tasks} tasks, {be.open_files} open files. Load {s.load.join(" / ")}. Old prices, news and logs are cleaned up by the site every 6 hours; your trades never are.</p></div>
-          : <p className="text-[12.5px] text-slate-400">Old prices, news and logs are cleaned up by the site every 6 hours. Your trades are never deleted.</p>}
-        {mg.error && <div className="mt-2 text-[12px] text-amber-300">Part of the database figures are missing: {mg.error}</div>}
+          <p className="mt-3 text-[13px] text-slate-500">MongoDB {mg.version || "—"}, Linux {d.os.kernel}, {be.tasks} tasks, {be.open_files} open files. Load {s.load.join(" / ")}. Old prices, news and logs are cleaned up by the site every 6 hours; your trades never are.</p></div>
+          : <p className="text-[13px] text-slate-400">Old prices, news and logs are cleaned up by the site every 6 hours. Your trades are never deleted.</p>}
+        {mg.error && <div className="mt-2 text-[13px] text-amber-300">Part of the database figures are missing: {mg.error}</div>}
       </Card>
     </div>
   );

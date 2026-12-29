@@ -22,7 +22,7 @@ export default function AuthShell({ title, sub, children, wide = false, below = 
           <Logo size={38} />
           <div className="leading-tight">
             <div className="text-[15px] font-bold tracking-tight">{APP_NAME}</div>
-            <DevCredit light={light} className="text-[11px] sm:text-xs" />
+            <DevCredit light={light} className="text-[12px] sm:text-xs" />
           </div>
         </div>
         <button data-testid="theme-toggle" onClick={() => setTheme(light ? "dark" : "light")} aria-label="Toggle light or dark mode"
@@ -35,7 +35,7 @@ export default function AuthShell({ title, sub, children, wide = false, below = 
         <div className={`auth-card mx-auto w-full lg:w-[420px] xl:w-[440px] ${wide ? "max-w-[520px]" : "max-w-[440px]"} ${light ? "auth-card-light" : ""}`} data-testid="auth-card">
           <div className="mb-5 flex justify-center"><FreeBadge light={light} /></div>
           <h1 className="text-center text-2xl font-bold tracking-tight sm:text-[28px]">{title}</h1>
-          {sub && <p className={`mt-1.5 text-center text-sm ${light ? "text-slate-600" : "text-slate-400"}`}>{sub}</p>}
+          {sub && <p className={`mt-1.5 text-center text-sm ${light ? "text-slate-500" : "text-slate-400"}`}>{sub}</p>}
           <div className="mt-6">{typeof children === "function" ? children(light) : children}</div>
         </div>
       </main>
@@ -47,12 +47,12 @@ export default function AuthShell({ title, sub, children, wide = false, below = 
 
 export function AuthError({ children }) {
   if (!children) return null;
-  return <div role="alert" data-testid="auth-error" className="rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-[13px] text-red-500">{children}</div>;
+  return <div role="alert" data-testid="auth-error" className="rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-[13.5px] text-red-500">{children}</div>;
 }
 
 export function AuthOk({ children }) {
   if (!children) return null;
-  return <div role="status" data-testid="auth-success" className="rounded-lg border border-teal-500/40 bg-teal-500/10 px-3 py-2 text-[13px] text-teal-500">{children}</div>;
+  return <div role="status" data-testid="auth-success" className="rounded-lg border border-teal-500/40 bg-teal-500/10 px-3 py-2 text-[13.5px] text-teal-500">{children}</div>;
 }
 
 export function Spinner() {
@@ -60,5 +60,5 @@ export function Spinner() {
 }
 
 export function AuthLabel({ children, light }) {
-  return <label className={`mb-1.5 block text-[12.5px] font-medium ${light ? "text-slate-700" : "text-slate-300"}`}>{children}</label>;
+  return <label className={`mb-1.5 block text-[13px] font-medium ${light ? "text-slate-700" : "text-slate-300"}`}>{children}</label>;
 }

@@ -17,9 +17,9 @@ const dmy = (iso) => (iso ? new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-
 function Stat({ label, value, sub, cls = "text-slate-50", testid }) {
   return (
     <div className="rounded-lg border border-line bg-panel2/60 px-3 py-2.5" data-testid={testid}>
-      <div className="text-[11.5px] text-slate-400">{label}</div>
+      <div className="text-[12px] text-slate-400">{label}</div>
       <div className={`font-mono text-lg font-bold ${cls}`}>{value}</div>
-      {sub && <div className="text-[11px] text-slate-500">{sub}</div>}
+      {sub && <div className="text-[12px] text-slate-500">{sub}</div>}
     </div>
   );
 }
@@ -115,7 +115,7 @@ function Journal({ trades }) {
     return order === "new" ? [...f].reverse() : f;
   }, [trades, order, only]);
   const [shown, footer] = usePaged(list, 50, order + only);
-  const pill = (on) => `rounded-sm border px-2 py-1 text-[11.5px] ${on ? "border-amber-400/60 bg-amber-500/15 text-amber-300" : "border-line text-slate-400 hover:text-slate-100"}`;
+  const pill = (on) => `rounded-sm border px-2 py-1 text-[12px] ${on ? "border-amber-400/60 bg-amber-500/15 text-amber-300" : "border-line text-slate-400 hover:text-slate-100"}`;
   const filters = [["all", "All"], ["picks", "Option Picks"], ["sat", "Saturday SL 2x"], ["win", "Wins"], ["loss", "Losses"]];
   return (
     <Card title="Journal: every trade" sub={`${list.length} of ${trades.length} trades · ${order === "new" ? "newest first" : "oldest first"}`} testid="cmb-journal" pad={false}
@@ -132,10 +132,10 @@ function Journal({ trades }) {
           <tbody>{shown.map((r) => (
             <tr key={r.n} className={r.net <= 0 ? "bg-red-500/[0.06]" : ""}>
               <td className="num text-slate-500">{r.n}</td>
-              <td className={`whitespace-nowrap text-[12px] ${r.strategy === "Saturday SL 2x" ? "text-amber-300" : "text-slate-300"}`}>{r.strategy}</td>
+              <td className={`whitespace-nowrap text-[13px] ${r.strategy === "Saturday SL 2x" ? "text-amber-300" : "text-slate-300"}`}>{r.strategy}</td>
               <td className="whitespace-nowrap font-mono" title={`Expiry ${r.day} 17:30 IST`}>{r.entry_ist.slice(2)}</td>
               <td className="num">{n(r.price, 0)}</td><td className="num" title={r.wing_put ? `Wings bought: ${n(r.wing_put, 0)} / ${n(r.wing_call, 0)}` : undefined}>{n(r.strike, 0)}</td>
-              <td className="num">{r.qty.toFixed(3)}</td><td className="num">{usd2(r.credit_usd)}</td><td className="whitespace-nowrap text-[12px] text-slate-400">{ended(r)}</td>
+              <td className="num">{r.qty.toFixed(3)}</td><td className="num">{usd2(r.credit_usd)}</td><td className="whitespace-nowrap text-[13px] text-slate-400">{ended(r)}</td>
               <td className={`num ${tone(r.gross)}`}>{signedUsd(r.gross)}</td><td className="num">{signedUsd(-r.fees)}</td><td className={`num font-semibold ${tone(r.net)}`}>{signedUsd(r.net)}</td>
               <td className={r.net > 0 ? "text-teal-300" : "text-red-300"}>{r.result}</td>
               <td className={`num ${tone(r.cumulative)}`}>{signedUsd(r.cumulative, 0)}</td><td className="num">{usd0(r.equity)}</td>
@@ -161,7 +161,7 @@ export default function Combined10k() {
       <RiskReward rr={d.risk_reward} parts={d.by_strategy} s={s} />
       <Yearly rows={d.yearly} capital={d.capital} />
       <Journal trades={d.trades} />
-      <p className="text-[11.5px] text-slate-500" data-testid="cmb-counts">
+      <p className="text-[12px] text-slate-500" data-testid="cmb-counts">
         In the journal: {c.picks_traded} Option Picks days and {c.saturday_traded} Saturdays. Left out: {c.picks_saturday_expiry_skipped} Option Picks days that expire on a Saturday (combination rule),
         and {c.picks_no_real_trade} Option Picks days and {c.saturday_no_real_trade} Saturdays on which a leg did not really trade on Delta.
       </p>

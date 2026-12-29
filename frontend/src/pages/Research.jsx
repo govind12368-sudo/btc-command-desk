@@ -73,11 +73,11 @@ function Verdict({ r }) {
   const why = r.status_why || [];
   return (
     <div>
-      <span className={`inline-block rounded-sm border px-2 py-0.5 text-[12px] font-semibold ${VERDICT_TONE[r.status] || "border-line text-slate-300"}`}>
+      <span className={`inline-block rounded-sm border px-2 py-0.5 text-[13px] font-semibold ${VERDICT_TONE[r.status] || "border-line text-slate-300"}`}>
         {r.status === "Proven" ? "✓ Proven" : r.status}
       </span>
-      {why.length > 0 && <div className="mt-0.5 text-[11px] text-slate-500">{why.join(" · ")}</div>}
-      {r.stage && <div className="text-[11px] text-slate-500">{r.stage.toLowerCase().startsWith("paper") ? `in ${r.stage.charAt(0).toLowerCase()}${r.stage.slice(1)}` : r.stage}</div>}
+      {why.length > 0 && <div className="mt-0.5 text-[12px] text-slate-500">{why.join(" · ")}</div>}
+      {r.stage && <div className="text-[12px] text-slate-500">{r.stage.toLowerCase().startsWith("paper") ? `in ${r.stage.charAt(0).toLowerCase()}${r.stage.slice(1)}` : r.stage}</div>}
     </div>
   );
 }
@@ -88,18 +88,18 @@ function KeptRow({ r }) {
     <tr className={dim ? "opacity-60" : ""}>
       <td className="min-w-[220px] max-w-[300px] whitespace-normal">
         {r.page ? <Link to={r.page} className="text-slate-100 hover:text-amber-300">{r.strategy}</Link> : r.strategy}
-        {dim && <div className="mt-0.5 text-[11px] font-semibold text-amber-300/90">Not added to the total: {r.same_as}</div>}
-        {r.source && <div className="text-[11px] font-normal text-slate-400">Found in: {r.source}</div>}
-        {r.note && <div className="text-[11px] font-normal text-slate-500">{r.note}</div>}
+        {dim && <div className="mt-0.5 text-[12px] font-semibold text-amber-300/90">Not added to the total: {r.same_as}</div>}
+        {r.source && <div className="text-[12px] font-normal text-slate-400">Found in: {r.source}</div>}
+        {r.note && <div className="text-[12px] font-normal text-slate-500">{r.note}</div>}
       </td>
-      <td className="whitespace-nowrap font-mono text-[11.5px]">{day(r.from)}<div className="text-slate-500">→ {day(r.to)}</div></td>
+      <td className="whitespace-nowrap font-mono text-[12px]">{day(r.from)}<div className="text-slate-500">→ {day(r.to)}</div></td>
       <td className="num">{r.years ? r.years : "—"}</td>
       <td className="num">{int(r.trades)}</td>
       <td className={`num font-semibold ${r.win_rate >= 0.5 ? "text-teal-300" : "text-slate-200"}`}>{pctTxt(r.win_rate)}</td>
       <td className={`num font-semibold ${pnlTone(r.net)}`}>{signedUsd(r.net, 0)}</td>
       <td className="num">{r.capital ? `$${Math.round(r.capital).toLocaleString("en-US")}` : "—"}</td>
       <td className={`num font-semibold ${pnlTone(r.return)}`}>{retTxt(r.return)}</td>
-      <td className={`num ${pnlTone(r.per_year)}`}>{retTxt(r.per_year)}{r.compound && r.per_year != null && <div className="text-[10.5px] font-normal text-slate-500">growth rate</div>}</td>
+      <td className={`num ${pnlTone(r.per_year)}`}>{retTxt(r.per_year)}{r.compound && r.per_year != null && <div className="text-[12px] font-normal text-slate-500">growth rate</div>}</td>
       <td className="min-w-[130px]"><Verdict r={r} /></td>
     </tr>
   );
@@ -123,15 +123,15 @@ function KeptTable({ rows, combined }) {
         </tr></thead>
         {groups.map((g, gi) => (
           <tbody key={g.idea || gi}>
-            {g.name && <tr className="bg-panel2/60"><td colSpan={10} className="py-1.5 text-[12px] font-semibold text-amber-200">Idea {gi + 1} · {g.name}</td></tr>}
+            {g.name && <tr className="bg-panel2/60"><td colSpan={10} className="py-1.5 text-[13px] font-semibold text-amber-200">Idea {gi + 1} · {g.name}</td></tr>}
             {g.rows.map((r) => <KeptRow key={r.strategy} r={r} />)}
           </tbody>))}
         {combined && <tbody>
           <tr className="border-t-2 border-amber-500/50 bg-amber-500/5 font-semibold" data-testid="research-combined">
             <td className="whitespace-normal">{combined.strategy}
-              <div className="text-[11px] font-normal text-slate-400">Adds up: {combined.includes.join(" + ")}</div>
+              <div className="text-[12px] font-normal text-slate-400">Adds up: {combined.includes.join(" + ")}</div>
             </td>
-            <td className="whitespace-nowrap font-mono text-[11.5px]">{day(combined.from)}<div className="text-slate-500">→ {day(combined.to)}</div></td>
+            <td className="whitespace-nowrap font-mono text-[12px]">{day(combined.from)}<div className="text-slate-500">→ {day(combined.to)}</div></td>
             <td className="num">{combined.years}</td>
             <td className="num">{int(combined.trades)}</td>
             <td className={`num ${combined.win_rate >= 0.5 ? "text-teal-300" : "text-slate-200"}`}>{pctTxt(combined.win_rate)}</td>
@@ -152,10 +152,10 @@ function Steps({ steps }) {
     <ol className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3" data-testid="research-steps">
       {steps.map((s, i) => (
         <li key={s.title} className="flex gap-3 rounded-sm border border-line bg-panel2/50 px-3 py-2.5">
-          <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-amber-500/50 font-mono text-[12px] text-amber-300">{i + 1}</span>
+          <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-amber-500/50 font-mono text-[13px] text-amber-300">{i + 1}</span>
           <div>
-            <div className="text-[13px] font-semibold text-slate-100">{s.title}</div>
-            <div className="text-[12px] leading-relaxed text-slate-400">{s.text}</div>
+            <div className="text-[13.5px] font-semibold text-slate-100">{s.title}</div>
+            <div className="text-[13px] leading-relaxed text-slate-400">{s.text}</div>
           </div>
         </li>))}
     </ol>
@@ -180,13 +180,13 @@ export default function Research() {
         <Card title="From every rule tested to the few we kept" testid="research-viz-funnel"><Funnel rows={d.funnel || []} tested={t.tested || 0} kept={t.kept || 0} /></Card>
         <Card title="What the kept strategies made, year by year" sub="backtest, net after fees ÷ capital" testid="research-viz-years">
           {counted.length ? <YearHeat rows={counted.map((r) => ({ name: r.strategy.replace(" · fixed size", ""), yearly: r.yearly, capital: r.capital }))} /> : <Empty>The results appear once each page has computed them.</Empty>}
-          <p className="mt-2 text-[11.5px] leading-snug text-slate-500">Green is a profit, red a loss; a stronger colour is a bigger result. Each strategy uses its own capital and leverage, so compare the colours along a row, not down a column.</p>
+          <p className="mt-2 text-[12px] leading-snug text-slate-500">Green is a profit, red a loss; a stronger colour is a bigger result. Each strategy uses its own capital and leverage, so compare the colours along a row, not down a column.</p>
         </Card>
       </div>
       <KpiStrip testid="research-kpis" items={[
         { label: "Price history loaded", value: `${t.years} years`, sub: t.since ? `longest series since ${day(t.since)}` : null },
         kept.length ? { label: "Proven", value: `${proven} of ${profitable}`, sub: "profitable strategies meet every bar (no repeats)", cls: "text-teal-300" } : null,
-        comb ? { label: "All together, no repeats", value: signedUsd(comb.net, 0), sub: `${int(comb.trades)} trades · ${pctTxt(comb.win_rate)} won · ${comb.ideas} ideas`, cls: pnlTone(comb.net) } : null,
+        comb ? { label: "The strategies added up", value: signedUsd(comb.net, 0), sub: `${int(comb.trades)} trades · ${pctTxt(comb.win_rate)} won. On one account a few days overlap and are skipped`, cls: pnlTone(comb.net) } : null,
       ]} />
       <Card title="Data loaded" sub="Real exchange data, each value as it was known at the time" testid="research-data-card"><DataTable rows={d.data || []} /></Card>
       <Card title="Every search, and what passed" sub="One version = one rule set on one timeframe, with one exit and one direction · searches that kept nothing are not listed" testid="research-funnel-card">

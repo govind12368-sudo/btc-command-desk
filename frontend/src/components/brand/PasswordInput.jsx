@@ -30,7 +30,7 @@ export function StrengthMeter({ value, light }) {
   return (
     <div data-testid="password-strength" className="mt-1.5">
       <div className="flex gap-1">{RULES.map((_, i) => <span key={i} className={`h-1 flex-1 rounded-full transition-colors duration-300 ${i < n ? col : light ? "bg-slate-200" : "bg-line"}`} />)}</div>
-      <div className="mt-1 flex flex-wrap gap-x-3 text-[10.5px]">
+      <div className="mt-1 flex flex-wrap gap-x-3 text-[12px]">
         {RULES.map(([f, l]) => <span key={l} className={f(value) ? "text-teal-500" : light ? "text-slate-500" : "text-slate-500"}>{f(value) ? "✓" : "•"} {l}</span>)}
       </div>
     </div>

@@ -34,7 +34,7 @@ function PlanPanel({ isAdmin }) {
       <Card title="Plan archive" sub="Expired, invalidated, consumed or cancelled — fixed snapshots preserved" testid="plan-archive">
         {!data?.archive?.length ? <Empty>No archived plans yet.</Empty> : (
           <div className="overflow-x-auto scroll-thin"><table className="desk-table"><thead><tr><th>Plan</th><th>Status</th><th>Entry/Stop/Target</th><th>Captured</th><th>Archived</th><th>Reason</th></tr></thead>
-            <tbody>{data.archive.map((p) => <tr key={p.id}><td className="font-mono">{p.plan_id}</td><td><Chip status={p.status} /></td><td className="font-mono">{n(p.entry, 1)} / {n(p.stop, 1)} / {n(p.target, 1)}</td><td className="font-mono text-[11px]">{ist(p.captured_at)}</td><td className="font-mono text-[11px]">{ist(p.archived_at)}</td><td className="text-xs text-slate-400">{p.status_reason}</td></tr>)}</tbody></table></div>
+            <tbody>{data.archive.map((p) => <tr key={p.id}><td className="font-mono">{p.plan_id}</td><td><Chip status={p.status} /></td><td className="font-mono">{n(p.entry, 1)} / {n(p.stop, 1)} / {n(p.target, 1)}</td><td className="font-mono text-[12px]">{ist(p.captured_at)}</td><td className="font-mono text-[12px]">{ist(p.archived_at)}</td><td className="text-xs text-slate-400">{p.status_reason}</td></tr>)}</tbody></table></div>
         )}
       </Card>
     </>
@@ -69,8 +69,8 @@ export default function StrategyPage({ strat }) {
             <KV k="F35 · net payoff" v={`${n(lv.net_r, 3)} R after costs`} />
             <KV k="F36 · distance / ATR" v={`${n(Math.abs(lv.entry - lv.close), 1)} / ${n(lv.atr, 1)} USD`} />
             <KV k="F37 · quantity" v={`${n(lv.qty_btc, 6)} BTC (${lv.contracts ?? "—"} contracts)`} />
-            <p className="mt-2 font-mono text-[10.5px] text-slate-500">Quote {ist(lv.quote_time)} · {lv.quote_source || "venue quote"}{lv.bar_close ? ` · completed bar ${ist(new Date(lv.bar_close * 1000).toISOString())}` : ""}</p>
-            <p className="mt-1 text-[11px] text-slate-500">{lv.note}</p>
+            <p className="mt-2 font-mono text-[12px] text-slate-500">Quote {ist(lv.quote_time)} · {lv.quote_source || "venue quote"}{lv.bar_close ? ` · completed bar ${ist(new Date(lv.bar_close * 1000).toISOString())}` : ""}</p>
+            <p className="mt-1 text-[12px] text-slate-500">{lv.note}</p>
           </div>)}
         </div>
       </Card>}

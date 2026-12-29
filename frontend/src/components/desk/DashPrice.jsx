@@ -67,5 +67,5 @@ export default function DashPrice({ bars, tf, step, live, marks, lines }) {
     if (c.livePx) c.livePx.applyOptions(o); else c.livePx = c.candles.createPriceLine(o);
   }, [live]);
 
-  return <div ref={box} className="h-full min-h-[400px] w-full" data-testid="dash-price" role="img" aria-label={`BTC ${tf} candles with volume, EMA 20 and 50 and the paper trades`} />;
+  return <div ref={box} className="h-full min-h-[400px] w-full" data-testid="dash-price" role="img" aria-label={`BTC ${tf} candles with volume, EMA 20 and 50 and the practice trades`} />;
 }

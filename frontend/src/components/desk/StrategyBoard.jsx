@@ -47,7 +47,7 @@ function TimeBar({ bar, now }) {
   return (
     <div className="mt-3" data-testid="board-bar">
       <div className="grid grid-cols-[88px_minmax(0,1fr)] gap-x-2 sm:grid-cols-[104px_minmax(0,1fr)]">
-        <div>{LANES.map((k) => <div key={k} className={`flex h-[18px] items-center whitespace-nowrap text-[11px] ${STRATS[k].text}`}>{k}</div>)}<div className="h-4" /></div>
+        <div>{LANES.map((k) => <div key={k} className={`flex h-[18px] items-center whitespace-nowrap text-[12px] ${STRATS[k].text}`}>{k}</div>)}<div className="h-4" /></div>
         <div className="relative">
           {LANES.map((k) => (
             <div key={k} className="relative h-[18px] border-b border-line/60">
@@ -56,11 +56,11 @@ function TimeBar({ bar, now }) {
                   className={`absolute top-1 h-[10px] min-w-[5px] rounded-[2px] ${b.state === "next" ? `border border-dashed ${STRATS[k].line}` : STRATS[k].bar} ${b.state === "done" ? "opacity-35" : ""}`}
                   style={{ left: x(b.from), width: `${((b.to - b.from) / span) * 100}%` }} />))}
             </div>))}
-          <div className="relative h-4">{ticks.map((t, i) => <span key={t} className={`${i % 2 ? "hidden sm:inline" : ""} absolute top-0.5 -translate-x-1/2 font-mono text-[10px] text-slate-500`} style={{ left: x(t) }}>{hm(t)}</span>)}</div>
+          <div className="relative h-4">{ticks.map((t, i) => <span key={t} className={`${i % 2 ? "hidden sm:inline" : ""} absolute top-0.5 -translate-x-1/2 font-mono text-[12px] text-slate-500`} style={{ left: x(t) }}>{hm(t)}</span>)}</div>
           <div className="pointer-events-none absolute bottom-4 top-0 w-px bg-slate-100" style={{ left: x(now) }} data-testid="board-now" />
         </div>
       </div>
-      <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 pl-[96px] text-[10.5px] text-slate-500 sm:pl-[112px]">
+      <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 pl-[96px] text-[12px] text-slate-500 sm:pl-[112px]">
         <span className="inline-flex items-center gap-1.5"><span className="h-3 w-px bg-slate-100" />now</span>
         <span className="inline-flex items-center gap-1.5"><span className="h-2 w-4 rounded-[2px] bg-slate-400 opacity-35" />closed</span>
         <span className="inline-flex items-center gap-1.5"><span className="h-2 w-4 rounded-[2px] bg-slate-400" />running</span>
@@ -78,13 +78,13 @@ function Running({ r, now }) {
         <Link to={r.to} className={`text-[14px] font-semibold ${s.text}`}>{r.name}</Link>
         <span className={`font-mono text-[17px] font-bold ${pnlTone(r.pnl)}`}>{r.pnl == null ? "—" : signedUsd(r.pnl)}</span>
       </div>
-      <div className="text-[12.5px] text-slate-200">{r.title} <span className="text-slate-400">{r.lots ? `${n(r.lots, 0)} lots a leg` : ""}</span></div>
-      <p className="mt-1 max-w-[72ch] text-[12.5px] leading-snug text-slate-300">{r.do}.</p>
+      <div className="text-[13px] text-slate-200">{r.title} <span className="text-slate-400">{r.lots ? `${n(r.lots, 0)} lots a leg` : ""}</span></div>
+      <p className="mt-1 max-w-[72ch] text-[13px] leading-snug text-slate-300">{r.do}.</p>
       {r.legs?.some((l) => l.stop) && <StopPrices legs={r.legs} className="mt-2" />}
       {r.progress != null && (
-        <div className="mt-1.5 flex items-center gap-2 text-[11px] text-slate-400"><span>To the target</span>
+        <div className="mt-1.5 flex items-center gap-2 text-[12px] text-slate-400"><span>To the target</span>
           <span className="h-1.5 w-28 overflow-hidden rounded-full bg-line"><span className={`block h-full ${s.bar}`} style={{ width: `${r.progress * 100}%` }} /></span><span className="font-mono">{n(r.progress * 100, 0)}%</span></div>)}
-      <div className="mt-1 text-[11.5px] text-slate-500">Since {hm(r.since_ts)}, {r.end_word === "settles" ? "settles" : "buy-back"} at {hm(r.end_ts)}{r.end_ts > now ? <> in <span className="font-mono text-slate-300">{left(r.end_ts - now)}</span></> : null}</div>
+      <div className="mt-1 text-[12px] text-slate-500">Since {hm(r.since_ts)}, {r.end_word === "settles" ? "settles" : "buy-back"} at {hm(r.end_ts)}{r.end_ts > now ? <> in <span className="font-mono text-slate-300">{left(r.end_ts - now)}</span></> : null}</div>
     </div>
   );
 }
@@ -97,21 +97,21 @@ function Next({ x, now }) {
         <span className="text-[14px] font-semibold"><Link to={x.to} className={s.text}>{x.name}</Link> <span className="font-normal text-slate-300">{x.time} {x.day}</span></span>
         <span className="font-mono text-[17px] font-bold text-slate-50">{left(x.ts - now)}</span>
       </div>
-      <div className="text-[12.5px] text-slate-200">{x.title}</div>
+      <div className="text-[13px] text-slate-200">{x.title}</div>
       {g.lines?.length ? (
-        <table className="mt-1.5 w-full max-w-[460px] text-[12.5px]"><tbody>{g.lines.map((l, i) => (
+        <table className="mt-1.5 w-full max-w-[460px] text-[13px]"><tbody>{g.lines.map((l, i) => (
           <tr key={i} className="border-b border-line/50">
             <td className={`py-1 pr-2 font-semibold ${l.side === "SELL" ? "text-amber-300" : "text-teal-300"}`}>{l.side === "SELL" ? "Sell" : "Buy"}</td>
             <td className="whitespace-nowrap py-1 pr-2 text-slate-100"><span className="font-mono">{n(l.strike, 0)}</span> {l.type.toLowerCase()}</td>
             <td className="py-1 pr-2 text-right font-mono text-slate-100">{money(l.price)}</td>
             <td className="whitespace-nowrap py-1 text-right font-mono text-slate-300">{n(l.lots, 0)} lots</td></tr>))}</tbody></table>) : null}
-      {g.credit != null && <div className="mt-1 text-[12px] text-slate-300">Credit about <span className="font-mono text-teal-300">{money(g.credit, 2)}</span>{g.premium ? <>, premium is <span className={g.premium.color === "green" ? "text-teal-300" : g.premium.color === "red" ? "text-red-300" : "text-slate-100"}>{g.premium.level.toLowerCase()}</span></> : null}. {g.target}.</div>}
-      {g.warn && <div className="mt-1 text-[12px] text-red-300">{g.warn}.</div>}
-      {x.cond && <div className="mt-1 text-[12px] text-slate-400">Trades only with {x.cond} at {hm(x.ts - 60)}.</div>}
-      {x.seat_note && <div className="mt-1 text-[12px] text-amber-200/90">{x.seat_note}.</div>}
-      {g.note && <div className="mt-1 text-[11.5px] text-slate-500">{g.note}.</div>}
-      <ol className="mt-1.5 list-decimal space-y-0.5 pl-4 text-[12px] leading-snug text-slate-400">{x.steps.map((t) => <li key={t}>{t}</li>)}</ol>
-      {g.size && <div className="mt-1.5 text-[11.5px] text-slate-500">Paper bot size {g.size}.{s.calc ? <> <Link to={`/lot-calculator?s=${s.calc}${x.name === ONE && x.pick ? `&trade=${x.pick}` : ""}`} className="text-amber-400">Work out your own lots</Link></> : null}</div>}
+      {g.credit != null && <div className="mt-1 text-[13px] text-slate-300">Credit about <span className="font-mono text-teal-300">{money(g.credit, 2)}</span>{g.premium ? <>, premium is <span className={g.premium.color === "green" ? "text-teal-300" : g.premium.color === "red" ? "text-red-300" : "text-slate-100"}>{g.premium.level.toLowerCase()}</span></> : null}. {g.target}.</div>}
+      {g.warn && <div className="mt-1 text-[13px] text-red-300">{g.warn}.</div>}
+      {x.cond && <div className="mt-1 text-[13px] text-slate-400">Trades only with {x.cond} at {hm(x.ts - 60)}.</div>}
+      {x.seat_note && <div className="mt-1 text-[13px] text-amber-200/90">{x.seat_note}.</div>}
+      {g.note && <div className="mt-1 text-[12px] text-slate-500">{g.note}.</div>}
+      <ol className="mt-1.5 list-decimal space-y-0.5 pl-4 text-[13px] leading-snug text-slate-400">{x.steps.map((t) => <li key={t}>{t}</li>)}</ol>
+      {g.size && <div className="mt-1.5 text-[12px] text-slate-500">Practice bot size {g.size}.{s.calc ? <> <Link to={`/lot-calculator?s=${s.calc}${x.name === ONE && x.pick ? `&trade=${x.pick}` : ""}`} className="text-amber-400">Work out your own lots</Link></> : null}</div>}
     </div>
   );
 }
@@ -123,12 +123,12 @@ function Rules({ rows, now }) {
   return (
     <ul className="divide-y divide-line/70 border-y border-line/70" data-testid="board-rules">{rows.map((x) => { const [w0, c] = STATE[x.state] || STATE.unknown, w = x.name === ONE && x.state === "no" ? "No trade" : w0; return (
       <li key={x.name + x.ts + (x.slot || "")} className={`grid grid-cols-[76px_minmax(0,1fr)_auto] gap-x-3 py-1.5 ${x.state === "run" ? "" : "opacity-75"}`}>
-        <div><div className="font-mono text-[13px] text-slate-100">{x.time}</div><div className="text-[11px] text-slate-500">{x.day}</div></div>
+        <div><div className="font-mono text-[13.5px] text-slate-100">{x.time}</div><div className="text-[12px] text-slate-500">{x.day}</div></div>
         <div className="min-w-0">
-          <div className="text-[13px]"><Link to={x.to} className={`font-semibold ${styleOf(x.name).text}`}>{x.name}</Link>{x.name === ONE ? <span className="ml-1.5 text-[11.5px] text-slate-400">{x.label}</span> : null}</div>
-          <div className="text-[11.5px] leading-snug text-slate-400">{x.why}</div>
+          <div className="text-[13.5px]"><Link to={x.to} className={`font-semibold ${styleOf(x.name).text}`}>{x.name}</Link>{x.name === ONE ? <span className="ml-1.5 text-[12px] text-slate-400">{x.label}</span> : null}</div>
+          <div className="text-[12px] leading-snug text-slate-400">{x.why}</div>
         </div>
-        <div className="text-right"><div className={`whitespace-nowrap text-[12.5px] font-semibold ${c}`}>{w}</div><div className="font-mono text-[11px] text-slate-500">{left(x.ts - now)}</div></div>
+        <div className="text-right"><div className={`whitespace-nowrap text-[13px] font-semibold ${c}`}>{w}</div><div className="font-mono text-[12px] text-slate-500">{left(x.ts - now)}</div></div>
       </li>); })}</ul>
   );
 }
@@ -145,7 +145,7 @@ export function StrategyBoard() {
     const seen = new Set();
     return { up: coming.filter((x) => x.state === "run" && x.figures && !seen.has(x.name) && seen.add(x.name)), rules: Object.values(pick).sort((a, b) => a.ts - b.ts) };
   }, [d]);
-  if (!d) return <section className="rounded-lg border border-line2 bg-panel/70 px-4 py-6 text-center text-[13px] text-slate-400" data-testid="strategy-board">{error ? `The strategy board could not load: ${error}` : "Loading the strategy board…"}</section>;
+  if (!d) return <section className="rounded-lg border border-line2 bg-panel/70 px-4 py-6 text-center text-[13.5px] text-slate-400" data-testid="strategy-board">{error ? `The strategy board could not load: ${error}` : "Loading the strategy board…"}</section>;
   const m = d.market || {}, nx = up.find((x) => x.ts > now) || d.next;
   const run = d.running || [], names = run.map((r) => r.name);
   const arcs = [...run.filter((r) => KEY[r.name]).map((r) => ({ s: KEY[r.name], name: r.name, from: Math.max(r.since_ts, now - 43200), to: Math.min(r.end_ts, now + 43200), state: "open" })),
@@ -154,14 +154,14 @@ export function StrategyBoard() {
     <section className="rounded-lg border border-line2 bg-panel/70 px-3 py-3 sm:px-4" data-testid="strategy-board">
       <div className="grid items-center gap-x-8 gap-y-3 lg:grid-cols-[290px_minmax(0,1fr)]">
         <div><DayDial arcs={arcs} now={now} next={nx ? { s: KEY[nx.name], name: nx.name, ts: nx.ts } : null} />
-          <div className="mt-1 flex justify-center gap-3 text-[11.5px]">{LANES.map((k) => <span key={k} className={STRATS[k].text}><i className={`mr-1 inline-block h-2 w-2 rounded-full ${STRATS[k].bar}`} />{k}</span>)}</div></div>
+          <div className="mt-1 flex justify-center gap-3 text-[12px]">{LANES.map((k) => <span key={k} className={STRATS[k].text}><i className={`mr-1 inline-block h-2 w-2 rounded-full ${STRATS[k].bar}`} />{k}</span>)}</div></div>
         <div className="min-w-0">
       <div>
         <div className="min-w-0">
-          <div className="text-[12.5px] text-slate-400">{inIst(now, { weekday: "long", day: "numeric", month: "long" })}, India time</div>
+          <div className="text-[13px] text-slate-400">{inIst(now, { weekday: "long", day: "numeric", month: "long" })}, India time</div>
           <div className="mt-0.5 text-[21px] font-semibold text-slate-50" data-testid="board-headline">{names.length ? `${names.join(" and ")} ${names.length > 1 ? "are" : "is"} running` : "No strategy is running now"}</div>
-          <div className="mt-1 flex flex-wrap items-center gap-2 text-[12.5px] text-slate-300">
-            <span className={`rounded-full border px-2 py-0.5 text-[12px] font-semibold ${MKT[m.type] || "border-line2 text-slate-400"}`}>{m.type ? `${m.type} market` : "Market type not known"}</span>
+          <div className="mt-1 flex flex-wrap items-center gap-2 text-[13px] text-slate-300">
+            <span className={`rounded-full border px-2 py-0.5 text-[13px] font-semibold ${MKT[m.type] || "border-line2 text-slate-400"}`}>{m.type ? `${m.type} market` : "Market type not known"}</span>
             {m.btc != null && <span>BTC <span className="font-mono text-slate-100">{money(m.btc, 0)}</span></span>}
             {m.chg30 != null && <span className={`font-mono ${pnlTone(m.chg30)}`}>{m.chg30 > 0 ? "+" : "−"}{Math.abs(m.chg30 * 100).toFixed(1)}% <span className="font-sans text-slate-400">in 30 days</span></span>}
           </div>
@@ -169,26 +169,26 @@ export function StrategyBoard() {
       </div>
       {d.advice?.length > 0 && (
         <ul className="mt-3 space-y-1 border-t border-line pt-2.5" data-testid="board-advice">{d.advice.map((a) => (
-          <li key={a.text} className="flex gap-2 text-[12.5px] leading-snug text-slate-200"><span className={`mt-[6px] h-1.5 w-1.5 shrink-0 rounded-full ${TONE[a.tone] || "bg-slate-400"}`} /><span className="max-w-[110ch]">{a.text}</span></li>))}</ul>)}
+          <li key={a.text} className="flex gap-2 text-[13px] leading-snug text-slate-200"><span className={`mt-[6px] h-1.5 w-1.5 shrink-0 rounded-full ${TONE[a.tone] || "bg-slate-400"}`} /><span className="max-w-[110ch]">{a.text}</span></li>))}</ul>)}
       {d.bar && <TimeBar bar={d.bar} now={now} />}
         </div>
       </div>
       {d.solo && <div className="mt-4"><SoloDecision s={d.solo} links testid="board-solo" /></div>}
       <div className="mt-4 grid gap-x-8 gap-y-4 lg:grid-cols-2 lg:grid-rows-[auto_1fr]">
         <div>
-          <h3 className="mb-2 text-[13px] font-semibold text-slate-100">Running now</h3>
-          <div className="space-y-3">{run.length ? run.map((r) => <Running key={r.name + r.since_ts} r={r} now={now} />) : <p className="text-[12.5px] text-slate-400">No paper trade is open.{nx ? ` The next one is ${nx.name} at ${nx.time} ${nx.day}.` : ""}</p>}</div>
+          <h3 className="mb-2 text-[13.5px] font-semibold text-slate-100">Running now</h3>
+          <div className="space-y-3">{run.length ? run.map((r) => <Running key={r.name + r.since_ts} r={r} now={now} />) : <p className="text-[13px] text-slate-400">No practice trade is open.{nx ? ` The next one is ${nx.name} at ${nx.time} ${nx.day}.` : ""}</p>}</div>
         </div>
         <div className="lg:col-start-2 lg:row-span-2 lg:row-start-1">
-          <h3 className="mb-2 text-[13px] font-semibold text-slate-100">Coming next</h3>
-          <div className="space-y-4">{up.length ? up.slice(0, 4).map((x) => <Next key={x.name + x.ts} x={x} now={now} />) : <p className="text-[12.5px] text-slate-400">No entry applies in the next hours at today's market type.</p>}</div>
+          <h3 className="mb-2 text-[13.5px] font-semibold text-slate-100">Coming next</h3>
+          <div className="space-y-4">{up.length ? up.slice(0, 4).map((x) => <Next key={x.name + x.ts} x={x} now={now} />) : <p className="text-[13px] text-slate-400">No entry applies in the next hours at today's market type.</p>}</div>
         </div>
         <div>
-          <h3 className="mb-2 text-[13px] font-semibold text-slate-100">Which rule applies</h3>
+          <h3 className="mb-2 text-[13.5px] font-semibold text-slate-100">Which rule applies</h3>
           <Rules rows={rules} now={now} />
         </div>
       </div>
-      <p className="mt-3 text-[11.5px] text-slate-500">Paper trades and live Delta prices, updated every {fast ? "7" : "20"} seconds. The market type is decided one minute before each entry, so a coming trade can still change. Nothing here places an order.</p>
+      <p className="mt-3 text-[12px] text-slate-500">Practice trades and live Delta prices, updated every {fast ? "7" : "20"} seconds. The market type is decided one minute before each entry, so a coming trade can still change. Nothing here places an order.</p>
     </section>
   );
 }

@@ -36,10 +36,10 @@ export const isActive = (f) => Boolean(f.day || f.action || f.level);
 function Group({ label, opts, value, onChange, testid }) {
   return (
     <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={label}>
-      <span className="w-[88px] shrink-0 text-[11.5px] text-slate-500">{label}</span>
+      <span className="w-[88px] shrink-0 text-[12px] text-slate-500">{label}</span>
       {opts.map(([k, l]) => (
         <button key={k || "all"} type="button" aria-pressed={value === k} data-testid={`${testid}-${k || "all"}`} onClick={() => onChange(k)}
-          className={`rounded border px-2.5 py-1 text-[11.5px] font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${value === k ? "border-amber-500/60 bg-amber-500/10 text-amber-300" : "border-line text-slate-400 hover:border-slate-500 hover:text-slate-200"}`}>{l}</button>
+          className={`rounded border px-2.5 py-1 text-[12px] font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${value === k ? "border-amber-500/60 bg-amber-500/10 text-amber-300" : "border-line text-slate-400 hover:border-slate-500 hover:text-slate-200"}`}>{l}</button>
       ))}
     </div>
   );
@@ -60,7 +60,7 @@ export function FilterSummary({ f, setF, shown, total, what, trades, wins, net, 
   if (!isActive(f)) return null;
   const rate = trades ? `${Math.round((wins / trades) * 100)}%` : "—";
   return (
-    <p className="mb-3 text-[12.5px] text-slate-300" data-testid="dayfilter-summary">
+    <p className="mb-3 text-[13px] text-slate-300" data-testid="dayfilter-summary">
       Showing <b className="text-slate-50">{shown}</b> of {total} {what}. {trades != null && <>Closed trades in this view: <b className="font-mono text-slate-50">{trades}</b> · win rate <b className="font-mono text-slate-50">{rate}</b> · net <b className={`font-mono ${(net || 0) >= 0 ? "text-teal-300" : "text-red-300"}`}>{signedUsd(net)}</b>{basis ? ` (${basis})` : ""}. </>}
       {trades != null && trades < 20 && <span className="text-slate-500">Only {trades} trade{trades === 1 ? "" : "s"}: too few to judge. </span>}
       <button type="button" onClick={() => setF(EMPTY)} className="font-semibold text-amber-400 underline-offset-2 hover:underline" data-testid="dayfilter-clear">Clear filter</button>
@@ -72,9 +72,9 @@ export function FilterSummary({ f, setF, shown, total, what, trades, wins, net, 
 export function SupportLine({ sup, playbook }) {
   const [open, setOpen] = useState(false);
   if (playbook !== "PLAN_A" && playbook !== "FOLLOW") return null;
-  if (!sup?.level) return <span className="block text-[10.5px] text-slate-600">Support: not recorded</span>;
+  if (!sup?.level) return <span className="block text-[12px] text-slate-500">Support: not recorded</span>;
   return (
-    <span className="block text-[10.5px]">
+    <span className="block text-[12px]">
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className={`font-semibold underline decoration-dotted underline-offset-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${LEVEL_INK[sup.level]}`}>Support: {LEVEL_NAME[sup.level]} {sup.passed} of {sup.of}</button>
       {open && <span className="mt-1 block min-w-[230px] max-w-[300px] whitespace-normal rounded border border-line bg-chrome p-2 text-left leading-snug">
         {(sup.checks || []).map((c) => <span key={c.key} className={`block ${c.ok ? "text-slate-200" : "text-slate-500"}`}>{c.ok == null ? "—" : c.ok ? "✓" : "✗"} <b>{c.name}.</b> {c.text}</span>)}

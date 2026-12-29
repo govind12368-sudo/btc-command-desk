@@ -74,14 +74,14 @@ function Actual({ isAdmin }) {
         {!data?.items?.length ? <Empty>No actual fills recorded. Candle touches never become fills — add your real Delta executions here.</Empty> : (
           <div className="overflow-x-auto scroll-thin"><table className="desk-table"><thead><tr><th>Entry (IST)</th><th>Strategy</th><th>Dir</th><th>Entry</th><th>Qty BTC</th><th>Exit</th><th>Gross</th><th>Fees</th><th>Funding</th><th>Net</th><th>R</th><th>Unrealized</th><th>Exch ID</th><th /></tr></thead>
             <tbody>{data.items.map((x) => (
-              <tr key={x.id}><td className="font-mono text-[11px]">{ist(x.entry_time)}</td><td>{x.strategy}</td><td><Chip status={x.direction} /></td><td className="font-mono">{n(x.entry_price, 1)}</td><td className="font-mono">{x.qty_btc}</td>
+              <tr key={x.id}><td className="font-mono text-[12px]">{ist(x.entry_time)}</td><td>{x.strategy}</td><td><Chip status={x.direction} /></td><td className="font-mono">{n(x.entry_price, 1)}</td><td className="font-mono">{x.qty_btc}</td>
                 <td className="font-mono">{x.exit_price ? n(x.exit_price, 1) : <Chip status="MONITOR" label="OPEN" />}</td><td className={`font-mono ${tone(x.pnl.gross)}`}>{usd(x.pnl.gross)}</td>
                 <td className="font-mono">{x.fees_usd ?? "unknown"}</td><td className="font-mono">{x.funding_usd ?? "unknown"}</td><td className={`font-mono ${tone(x.pnl.net)}`}>{x.pnl.net_known ? usd(x.pnl.net) : x.exit_price ? "unknown" : "—"}</td>
-                <td className="font-mono">{n(x.pnl.r_multiple, 2)}</td><td className={`font-mono ${tone(x.pnl.unrealized)}`}>{usd(x.pnl.unrealized)}</td><td className="font-mono text-[11px]">{x.exchange_id || "—"}</td>
+                <td className="font-mono">{n(x.pnl.r_multiple, 2)}</td><td className={`font-mono ${tone(x.pnl.unrealized)}`}>{usd(x.pnl.unrealized)}</td><td className="font-mono text-[12px]">{x.exchange_id || "—"}</td>
                 <td>{isAdmin && <div className="flex gap-1"><Btn tone="ghost" data-testid={`fill-edit-${x.id}`} onClick={() => setMode(x)}>Edit</Btn><Btn tone="red" data-testid={`fill-del-${x.id}`} onClick={() => del(x.id)}>Archive</Btn></div>}</td></tr>
             ))}</tbody></table></div>
         )}
-        {st?.by_strategy && Object.keys(st.by_strategy).length > 0 && <div className="mt-3 flex flex-wrap gap-4 font-mono text-[11px] text-slate-400">{Object.entries(st.by_strategy).map(([k, v]) => <span key={k}>{k}: {v.trades} trades, {v.wins} wins, net {usd(v.net)}</span>)}</div>}
+        {st?.by_strategy && Object.keys(st.by_strategy).length > 0 && <div className="mt-3 flex flex-wrap gap-4 font-mono text-[12px] text-slate-400">{Object.entries(st.by_strategy).map(([k, v]) => <span key={k}>{k}: {v.trades} trades, {v.wins} wins, net {usd(v.net)}</span>)}</div>}
       </Card>
       {isAdmin && <Card title="CSV import" sub="Columns: exchange_id,strategy,direction,entry_time,entry_price,qty_btc,exit_time,exit_price,fees_usd,funding_usd,stop_price,notes (times ISO 8601 with timezone). Duplicate exchange IDs are skipped." testid="csv-import">
         <Area data-testid="csv-text" value={csv} onChange={(e) => setCsv(e.target.value)} placeholder="exchange_id,strategy,direction,entry_time,entry_price,qty_btc,..." />
@@ -112,24 +112,24 @@ function Signals({ isAdmin }) {
             return (<React.Fragment key={x.id}>
             <tr>
               <SignalCell id={x.signal_id} captured={ist(x.captured_at).replace(" IST", "")} extra={`${x.qty_btc} BTC`} />
-              <td><Chip status={x.direction} /><span className="mt-0.5 block text-[10.5px] text-slate-500">{x.strategy}</span></td>
-              <td><DayChip type={x.day_type} /><span className="block text-[10.5px] text-slate-500">{PLAYBOOK_NAME[x.playbook] || ""}</span><SupportLine sup={sup[x.signal_id]} playbook={x.playbook} /></td>
+              <td><Chip status={x.direction} /><span className="mt-0.5 block text-[12px] text-slate-500">{x.strategy}</span></td>
+              <td><DayChip type={x.day_type} /><span className="block text-[12px] text-slate-500">{PLAYBOOK_NAME[x.playbook] || ""}</span><SupportLine sup={sup[x.signal_id]} playbook={x.playbook} /></td>
               <PriceCell v={x.entry} />
               <PriceCell v={x.stop} />
               <PriceCell v={scalp ? x.follow_target ?? x.target : x.target} sub={oldTarget ? `signal: ${n(x.target, 1)}` : null} />
-              <td className="whitespace-nowrap"><Chip status={x.fill_status === "MISSED" ? "FAIL" : x.fill_status === "WAITING FILL" ? "PENDING" : "PASS"} label={x.fill_status || "FILLED"} /><span className="mt-0.5 block font-mono text-[10.5px] text-slate-500">{x.entry_type === "POST-ONLY LIMIT" ? "limit" : "market"}{x.filled_at ? ` · ${ist(x.filled_at).replace(" IST", "")}` : ""}</span></td>
+              <td className="whitespace-nowrap"><Chip status={x.fill_status === "MISSED" ? "FAIL" : x.fill_status === "WAITING FILL" ? "PENDING" : "PASS"} label={x.fill_status || "FILLED"} /><span className="mt-0.5 block font-mono text-[12px] text-slate-500">{x.entry_type === "POST-ONLY LIMIT" ? "limit" : "market"}{x.filled_at ? ` · ${ist(x.filled_at).replace(" IST", "")}` : ""}</span></td>
               <ResultCell result={x.follow_result} exit={x.follow_exit_ist} />
               <NetCell v={x.follow_result ? x.follow_net : null} />
               <WhyCell why={!scalp ? "Swing signal: not part of the 1:2 scalp results." : x.follow_why || (x.follow_result ? null : "No trade: the entry price was not reached in time.")} context={x.context} />
               <td><Btn tone="ghost" onClick={() => setOpen(open === x.id ? null : x.id)}>Checks</Btn></td>
             </tr>
             {open === x.id && <tr><td colSpan={11}>
-              <div className="mb-1.5 flex flex-wrap gap-x-4 gap-y-1 text-[11.5px] text-slate-300">
+              <div className="mb-1.5 flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-slate-300">
                 <span>Quantity <b className="font-mono">{x.qty_btc} BTC</b></span><span>Planned net R <b className="font-mono">{n(x.net_r, 2)}</b></span>
-                <span>Closed-candle observation <Chip status={x.observation} /> <span className="font-mono text-[10.5px] text-slate-500">{x.observed_at ? ist(x.observed_at) : ""}</span></span>
+                <span>Closed-candle observation <Chip status={x.observation} /> <span className="font-mono text-[12px] text-slate-500">{x.observed_at ? ist(x.observed_at) : ""}</span></span>
               </div>
-              <div className="grid gap-1 font-mono text-[11px] sm:grid-cols-2">{x.checks.map((c) => <span key={c.id}>{c.id} {c.status} — {c.detail}</span>)}</div>
-              <div className="mt-1 font-mono text-[10.5px] text-slate-500">quote {x.quote_source} {ist(x.quote_time)} · candles retrieved {ist(x.candle_retrieved)}</div>
+              <div className="grid gap-1 font-mono text-[12px] sm:grid-cols-2">{x.checks.map((c) => <span key={c.id}>{c.id} {c.status} — {c.detail}</span>)}</div>
+              <div className="mt-1 font-mono text-[12px] text-slate-500">quote {x.quote_source} {ist(x.quote_time)} · candles retrieved {ist(x.candle_retrieved)}</div>
             </td></tr>}
           </React.Fragment>); })}</tbody></table></div>
       )}
@@ -148,7 +148,7 @@ function TopPanel() {
       <Card title="Scalp signals traded in their own direction, 1:2" sub="Each signal's own direction, entry and stop; target = 2 × stop distance for every signal (signals before 14 Nov were captured with 1.5×). Same rules as Plan A: 10-minute entry, one trade at a time, 6-hour exit, same fees."
         right={<PeriodSwitch value={period} onChange={setPeriod} sinceDate={data?.books?.since_date} />}>
         <BookPanel book={b.follow} sub="Closed trades, after estimated fees" testid="journal-book" />
-        <p className="mt-3 text-[12.5px] text-slate-300">Same signals, same period: Plan A (reverse) <b className={b.plan_a?.net >= 0 ? "text-teal-300" : "text-red-300"}>{money(b.plan_a?.net)}</b> on {b.plan_a?.taken ?? 0} trades · Day-type switch <b className={b.switch?.net >= 0 ? "text-teal-300" : "text-red-300"}>{money(b.switch?.net)}</b> on {b.switch?.taken ?? 0} trades.</p>
+        <p className="mt-3 text-[13px] text-slate-300">Same signals, same period: Plan A (reverse) <b className={b.plan_a?.net >= 0 ? "text-teal-300" : "text-red-300"}>{money(b.plan_a?.net)}</b> on {b.plan_a?.taken ?? 0} trades · Day-type switch <b className={b.switch?.net >= 0 ? "text-teal-300" : "text-red-300"}>{money(b.switch?.net)}</b> on {b.switch?.taken ?? 0} trades.</p>
       </Card>
     </div>
   );
@@ -168,7 +168,7 @@ function SwitchTrades() {
       sub={`Range day: Plan A (reverse the signal). Trend day and the signal goes with the trend: follow it. Anything else: no trade. ${sw.target ?? 0} targets, ${sw.stop ?? 0} stops, ${sw.time ?? 0} 6-hour exits${sw.win_rate == null ? "" : `, ${Math.round(sw.win_rate * 100)}% won`}. Estimated, after fees.`}
       right={<PeriodSwitch value={period} onChange={setPeriod} sinceDate={b.since_date} />}>
       <SwitchTradesTable trades={tr} support={sup} />
-      <p className="mt-2 text-[11.5px] leading-snug text-slate-500">This is the plan Auto-Trade follows in paper mode. {b.note}</p>
+      <p className="mt-2 text-[12px] leading-snug text-slate-500">This is the plan Auto-Trade follows in paper mode. {b.note}</p>
     </Card>
   );
 }

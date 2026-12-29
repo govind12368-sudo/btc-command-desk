@@ -12,9 +12,9 @@ const VERDICT_TONE = { PASS: "bg-teal-500/15 text-teal-300 border-teal-500/40", 
 function Stat({ label, value, tone = "text-slate-50", sub }) {
   return (
     <div className="rounded-lg border border-line bg-panel2/60 px-3 py-2.5">
-      <div className="text-[11.5px] text-slate-400">{label}</div>
+      <div className="text-[12px] text-slate-400">{label}</div>
       <div className={`font-mono text-lg font-bold ${tone}`}>{value}</div>
-      {sub && <div className="text-[11px] text-slate-500">{sub}</div>}
+      {sub && <div className="text-[12px] text-slate-500">{sub}</div>}
     </div>
   );
 }
@@ -90,14 +90,14 @@ export default function CandleRuns() {
       </div>
       {mk && (
         <div className="rounded-lg border border-line bg-panel2/60 px-4 py-3" data-testid="runs-market">
-          <div className="text-[12px] text-slate-400">Market now (BTC over the last 30 days, at the {mk.as_of_ist} 4h close)</div>
+          <div className="text-[13px] text-slate-400">Market now (BTC over the last 30 days, at the {mk.as_of_ist} 4h close)</div>
           <div className="text-lg font-bold text-slate-50">{mk.type} market · {(mk.chg30 * 100).toFixed(1)}%</div>
-          <div className="text-[12.5px] text-slate-300">
+          <div className="text-[13px] text-slate-300">
             {upOnly.length && mk.type !== "Up" ? `${upOnly.map((s) => s.wb).join(" and ")} trade only in an Up market, so they are standing aside.` : `All ${strats.length} strategies trade in every market type (up, range and down).`}
           </div>
         </div>
       )}
-      <div className="text-[12px] text-slate-400">{only ? `Showing ${strats.find((s) => s.key === only)?.name}` : `All ${strats.length} strategies together`} · {period === "live" ? "live paper trades only" : period === "all" ? "replay + live" : `3-year backtest (${d.backtest?.trades ?? 0} trades to ${d.backtest?.to_ist?.slice(0, 10) || "30 Sep 2026"}) + replay + live`}</div>
+      <div className="text-[13px] text-slate-400">{only ? `Showing ${strats.find((s) => s.key === only)?.name}` : `All ${strats.length} strategies together`} · {period === "live" ? "live paper trades only" : period === "all" ? "replay + live" : `3-year backtest (${d.backtest?.trades ?? 0} trades to ${d.backtest?.to_ist?.slice(0, 10) || "30 Sep 2026"}) + replay + live`}</div>
       {period === "full" && <Note>3-year rows are a backtest, not live trades: the site's own Candle Runs code run on {d.backtest?.source?.split(",")[0] || "Binance BTCUSDT 5-minute candles"} from {d.backtest?.from_ist || "2 Jan 2023"} to signals before {d.backtest?.to_ist || "1 Oct 2026"}. From then on the page uses Delta candles (replay), and from {d.live_start_ist} the live paper trades.</Note>}
       <Totals s={tot} />
       <Card title="By strategy" sub="Each strategy's part of the positions (its share when it signals together with another). The rows add up to the totals above. Click a row to see only that strategy." testid="runs-strategies">
@@ -107,8 +107,8 @@ export default function CandleRuns() {
             <tbody>{strats.map((s) => { const x = s[period]; return (
               <tr key={s.key} className={`cursor-pointer ${only === s.key ? "bg-amber-500/10" : ""}`} onClick={() => setOnly(only === s.key ? null : s.key)}>
                 <td className="font-mono">{s.rank}</td>
-                <td>{s.name}<div className="text-[11px] text-slate-500">{s.wb} · {s.tf} · stop 2 x ATR · 1:{s.rr} · exit after {s.hold_h === 168 ? "7 days" : `${s.hold_h} h`}{s.market ? ` · ${s.market} market only` : ""}</div></td>
-                <td><span className={`rounded border px-1.5 py-0.5 text-[11px] font-semibold ${VERDICT_TONE[s.retest.verdict]}`}>{s.retest.verdict}</span></td>
+                <td>{s.name}<div className="text-[12px] text-slate-500">{s.wb} · {s.tf} · stop 2 x ATR · 1:{s.rr} · exit after {s.hold_h === 168 ? "7 days" : `${s.hold_h} h`}{s.market ? ` · ${s.market} market only` : ""}</div></td>
+                <td><span className={`rounded border px-1.5 py-0.5 text-[12px] font-semibold ${VERDICT_TONE[s.retest.verdict]}`}>{s.retest.verdict}</span></td>
                 <td className="num">{x.trades}</td><td className="num">{x.closed}</td><td className="num">{x.open}</td><td className="num">{x.wins}</td><td className="num">{x.losses}</td>
                 <td className="num">{pctTxt(x.win_rate)}</td><td className={`num ${pnlTone(x.gross)}`}>{signedUsd(x.gross)}</td><td className={`num font-semibold ${pnlTone(x.net)}`}>{signedUsd(x.net)}</td>
                 <td className={`num ${pnlTone(x.cumulative)}`}>{signedUsd(x.cumulative)}</td>
@@ -133,8 +133,8 @@ export default function CandleRuns() {
                   <tr className={`cursor-pointer ${r.members.length > 1 && !only ? "bg-indigo-500/5" : ""}`} onClick={() => setOpen(open === r.id ? null : r.id)}>
                     <td className="font-mono">{r.entry_ist.slice(0, 10)}</td><td className="font-mono">{r.entry_ist.slice(11, 16)}</td>
                     <td>{only ? r.parts[0].wb : r.members.join(" + ")}
-                      {r.members.length > 1 && <span className="ml-1.5 rounded border border-indigo-400/40 bg-indigo-500/15 px-1.5 py-0.5 text-[10.5px] font-semibold text-indigo-200">{only ? `shared ${Math.round(r.parts[0].share * 100)}%` : `1 position · ${r.members.length} signals`}</span>}
-                      <div className="text-[11px] text-slate-500">{r.period === "Backtest" ? "3-yr backtest" : r.period === "Replay" ? "replay" : "live paper"} · {r.market} market</div></td>
+                      {r.members.length > 1 && <span className="ml-1.5 rounded border border-indigo-400/40 bg-indigo-500/15 px-1.5 py-0.5 text-[12px] font-semibold text-indigo-200">{only ? `shared ${Math.round(r.parts[0].share * 100)}%` : `1 position · ${r.members.length} signals`}</span>}
+                      <div className="text-[12px] text-slate-500">{r.period === "Backtest" ? "3-yr backtest" : r.period === "Replay" ? "replay" : "live paper"} · {r.market} market</div></td>
                     <td className={r.side === "LONG" ? "text-teal-300" : "text-red-300"}>{r.side}</td>
                     <td className="num">{n(r.entry, 1)}</td><td className="num">{n(r.sl, 1)}</td>
                     <td className="num">{r.parts.map((x) => n(x.tp, 1)).join(" / ")}</td>
@@ -157,7 +157,7 @@ export default function CandleRuns() {
         <div className="space-y-3 text-xs text-slate-300">
           {strats.map((s) => (
             <div key={s.key} className="border-b border-line/60 pb-2">
-              <div className="font-semibold text-slate-100">{s.rank}. {s.name} <span className="font-normal text-slate-400">({s.wb})</span> <span className={`ml-1 rounded border px-1.5 py-0.5 text-[10.5px] font-semibold ${VERDICT_TONE[s.retest.verdict]}`}>{s.retest.verdict}</span></div>
+              <div className="font-semibold text-slate-100">{s.rank}. {s.name} <span className="font-normal text-slate-400">({s.wb})</span> <span className={`ml-1 rounded border px-1.5 py-0.5 text-[12px] font-semibold ${VERDICT_TONE[s.retest.verdict]}`}>{s.retest.verdict}</span></div>
               <p><b>Rule:</b> {s.rule}</p>
               <p><b>How it works:</b> {s.how}</p>
               <p className="text-slate-400">Re-test Jan 2023 – Nov 2026: {s.retest.n} trades, {pctTxt(s.retest.win)} wins, {signedUsd(s.retest.net)} net after fees ({signedUsd(s.retest.per_trade)} a trade). Unseen Jan–Nov 2023: {signedUsd(s.retest.unseen_2023)} a trade.</p>

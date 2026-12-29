@@ -12,9 +12,9 @@ const SIDE_TONE = { LONG: "text-teal-300", SHORT: "text-red-300" };
 function Stat({ label, value, tone = "text-slate-50", sub }) {
   return (
     <div className="rounded-lg border border-line bg-panel2/60 px-3 py-2.5">
-      <div className="text-[11.5px] text-slate-400">{label}</div>
+      <div className="text-[12px] text-slate-400">{label}</div>
       <div className={`font-mono text-lg font-bold ${tone}`}>{value}</div>
-      {sub && <div className="text-[11px] text-slate-500">{sub}</div>}
+      {sub && <div className="text-[12px] text-slate-500">{sub}</div>}
     </div>
   );
 }
@@ -82,7 +82,7 @@ function Journal({ rows, reverse, showAll }) {
               <React.Fragment key={key}>
                 <tr className={`cursor-pointer ${traded ? "" : "opacity-60"}`} onClick={() => setOpen(open === key ? null : key)}>
                   <td className="font-mono">{r.time_ist.slice(0, 10)}</td><td className="font-mono">{r.time_ist.slice(11, 16)}</td>
-                  <td>{reverse ? r.base_rule : r.rule}<div className="text-[11px] text-slate-500">{r.market}{r.period === "Before live" ? " · before live" : ""}</div></td>
+                  <td>{reverse ? r.base_rule : r.rule}<div className="text-[12px] text-slate-500">{r.market}{r.period === "Before live" ? " · before live" : ""}</div></td>
                   <td className={SIDE_TONE[r.side || r.trade_side] || "text-slate-500"}>{r.side || r.trade_side || "—"}</td>
                   <td className="num">{n(r.entry, 1)}</td><td className="num">{traded ? n(r.sl, 1) : "—"}</td><td className="num">{traded ? n(r.tp, 1) : "—"}</td>
                   <td className={RESULT_TONE[r.result] || "text-slate-400"}>{r.result || (r.rule === "Not filled" ? "Not filled" : "No trade")}</td>

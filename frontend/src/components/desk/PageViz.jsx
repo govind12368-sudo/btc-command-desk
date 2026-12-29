@@ -18,7 +18,7 @@ const dayText = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-GB", { 
 
 /** A big figure with a small label under or over it. */
 export function Fig({ label, value, cls = "text-slate-50", sub }) {
-  return <div className="min-w-0"><dt className="text-[11px] text-slate-500">{label}</dt><dd className={`truncate font-mono text-[18px] font-bold leading-tight ${cls}`}>{value}</dd>{sub && <dd className="text-[11px] leading-snug text-slate-500">{sub}</dd>}</div>;
+  return <div className="min-w-0"><dt className="text-[12px] text-slate-500">{label}</dt><dd className={`truncate font-mono text-[18px] font-bold leading-tight ${cls}`}>{value}</dd>{sub && <dd className="text-[12px] leading-snug text-slate-500">{sub}</dd>}</div>;
 }
 
 // ---------------------------------------------------------------- payoff of option legs held to expiry (the same rule as backend homeviz.payoff)
@@ -41,7 +41,7 @@ export function Countdown({ ts, now, span = 86400, color = AMBER, label, sub, si
     <div className="relative shrink-0" style={{ width: size, height: size }} role="timer" aria-label={`${label || ""} in ${timeLeft(left)}`}>
       <svg width={size} height={size} aria-hidden="true"><circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={GRID} strokeWidth="7" />
         <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={color} strokeWidth="7" strokeLinecap="round" strokeDasharray={`${f * c} ${c}`} transform={`rotate(-90 ${size / 2} ${size / 2})`} /></svg>
-      <div className="absolute inset-0 grid place-content-center text-center"><div className="font-mono text-[19px] font-bold leading-none text-slate-50">{timeLeft(left)}</div>{sub && <div className="mx-auto mt-1 max-w-[88px] text-[11px] leading-tight text-slate-400">{sub}</div>}</div>
+      <div className="absolute inset-0 grid place-content-center text-center"><div className="font-mono text-[19px] font-bold leading-none text-slate-50">{timeLeft(left)}</div>{sub && <div className="mx-auto mt-1 max-w-[88px] text-[12px] leading-tight text-slate-400">{sub}</div>}</div>
     </div>
   );
 }
@@ -58,7 +58,7 @@ export function Growth({ title, sub, points, start = 0, drop = false, color = "#
   const step = (() => { const raw = (hi - lo) / 4, e = 10 ** Math.floor(Math.log10(raw || 1)), m = [1, 2, 2.5, 5, 10].find((k) => k * e >= raw) * e, o = []; for (let v = Math.ceil(lo / m) * m; v <= hi; v += m) o.push(v); return o; })();
   return (
     <Card title={title} sub={sub} testid={testid} right={right}>
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4 text-[12px]"><span className="text-slate-400">{p.t}</span><span className="font-mono"><b className="text-[17px] text-slate-50">${n(p.v, 0)}</b> <span className={tone(p.v - start)}>{signedUsd(p.v - start, 0)}</span>{drop && p.d < -0.5 && <span className="ml-2 text-red-300">{signedUsd(p.d, 0)} from the peak</span>}</span></div>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 text-[13px]"><span className="text-slate-400">{p.t}</span><span className="font-mono"><b className="text-[17px] text-slate-50">${n(p.v, 0)}</b> <span className={tone(p.v - start)}>{signedUsd(p.v - start, 0)}</span>{drop && p.d < -0.5 && <span className="ml-2 text-red-300">{signedUsd(p.d, 0)} from the peak</span>}</span></div>
       <div ref={ref} className="mt-1" onMouseLeave={() => setIx(null)} onMouseMove={(e) => { const r = ref.current.getBoundingClientRect(); setIx(Math.max(0, Math.min(g.length - 1, Math.round(((e.clientX - r.left) / (w - R)) * (g.length - 1))))); }}>
         <svg width={w} height={H} className="block" role="img" aria-label={`${title}: from ${n(start, 0)} to ${n(vs[vs.length - 1], 0)} dollars`}>
           <defs><linearGradient id={id} x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor={color} stopOpacity="0.3" /><stop offset="1" stopColor={color} stopOpacity="0" /></linearGradient></defs>
@@ -81,16 +81,16 @@ export function MonthMap({ title = "Every month", sub, months, testid = "month-m
   const by = Object.fromEntries(months.map((m) => [m.month, m])), years = [...new Set(months.map((m) => m.month.slice(0, 4)))].sort(), max = Math.max(1, ...months.map((m) => Math.abs(m.net)));
   const last = months.map((m) => m.month).sort().pop(), d = by[sel] || by[last], green = months.filter((m) => m.net > 0).length;
   return (
-    <Card title={title} sub={sub} testid={testid} right={<span className="text-[11.5px] text-slate-400"><b className="text-slate-100">{green}</b> of {months.length} months in profit</span>}>
-      <div className="overflow-x-auto scroll-thin"><div className="grid min-w-[500px] grid-cols-[34px_repeat(12,minmax(0,1fr))_46px] gap-1">
-        <span />{MON.map((m) => <span key={m} className="text-center text-[10.5px] text-slate-500">{m}</span>)}<span className="text-right text-[10.5px] text-slate-500">Year</span>
+    <Card title={title} sub={sub} testid={testid} right={<span className="text-[12px] text-slate-400"><b className="text-slate-100">{green}</b> of {months.length} months in profit</span>}>
+      <div className="overflow-x-auto scroll-thin"><div className="grid min-w-[640px] grid-cols-[38px_repeat(12,minmax(0,1fr))_50px] gap-1">
+        <span />{MON.map((m) => <span key={m} className="text-center text-[12px] text-slate-500">{m}</span>)}<span className="text-right text-[12px] text-slate-500">Year</span>
         {years.map((y) => { const tot = months.filter((m) => m.month.startsWith(y)).reduce((a, m) => a + m.net, 0); return (
-          <React.Fragment key={y}><span className="self-center font-mono text-[11px] text-slate-400">{y}</span>
+          <React.Fragment key={y}><span className="self-center font-mono text-[12px] text-slate-400">{y}</span>
             {MON.map((_, i) => { const k = `${y}-${String(i + 1).padStart(2, "0")}`, m = by[k]; return m ? (
-              <button key={k} type="button" onMouseEnter={() => setSel(k)} onFocus={() => setSel(k)} onClick={() => setSel(k)} aria-label={`${MON[i]} ${y}: ${signedUsd(m.net, 0)}`} className={`h-9 rounded-sm font-mono text-[10.5px] font-semibold text-slate-50 outline-none ring-1 ${d === m ? "ring-slate-100" : "ring-transparent"}`} style={{ background: heat(m.net, max) }}>{short(m.net)}</button>) : <span key={k} className="h-9 rounded-sm bg-panel2/40" />; })}
-            <span className={`self-center text-right font-mono text-[11.5px] font-semibold ${tone(tot)}`}>{short(tot)}</span></React.Fragment>); })}
+              <button key={k} type="button" onMouseEnter={() => setSel(k)} onFocus={() => setSel(k)} onClick={() => setSel(k)} aria-label={`${MON[i]} ${y}: ${signedUsd(m.net, 0)}`} className={`h-9 rounded-sm font-mono text-[12px] font-semibold text-slate-50 outline-none ring-1 ${d === m ? "ring-slate-100" : "ring-transparent"}`} style={{ background: heat(m.net, max) }}>{short(m.net)}</button>) : <span key={k} className="h-9 rounded-sm bg-panel2/40" />; })}
+            <span className={`self-center text-right font-mono text-[12px] font-semibold ${tone(tot)}`}>{short(tot)}</span></React.Fragment>); })}
       </div></div>
-      {d && <div className="mt-2 border-t border-line pt-2 text-[12px] text-slate-400" aria-live="polite">{MON[Number(d.month.slice(5)) - 1]} {d.month.slice(0, 4)}: <b className={`font-mono ${tone(d.net)}`}>{signedUsd(d.net, 0)}</b>{d.trades != null && <>, {d.trades} trade{d.trades === 1 ? "" : "s"}</>}{d.win_rate != null && <>, {Math.round(d.win_rate * 100)}% won</>}</div>}
+      {d && <div className="mt-2 border-t border-line pt-2 text-[13px] text-slate-400" aria-live="polite">{MON[Number(d.month.slice(5)) - 1]} {d.month.slice(0, 4)}: <b className={`font-mono ${tone(d.net)}`}>{signedUsd(d.net, 0)}</b>{d.trades != null && <>, {d.trades} trade{d.trades === 1 ? "" : "s"}</>}{d.win_rate != null && <>, {Math.round(d.win_rate * 100)}% won</>}</div>}
     </Card>
   );
 }
@@ -102,14 +102,14 @@ export function TradeWall({ title, sub, items, testid = "trade-wall" }) {
   const years = [...new Set(items.map((x) => x.day.slice(0, 4)))], max = Math.max(1, ...items.map((x) => Math.abs(x.net))), d = items[sel ?? items.length - 1];
   let streak = 0; for (let i = items.length - 1; i >= 0 && items[i].net > 0 === items[items.length - 1].net > 0; i -= 1) streak += 1;
   return (
-    <Card title={title} sub={sub} testid={testid} right={<span className="text-[11.5px] text-slate-400">last {streak} in a row {items[items.length - 1]?.net > 0 ? "won" : "lost"}</span>}>
+    <Card title={title} sub={sub} testid={testid} right={<span className="text-[12px] text-slate-400">last {streak} in a row {items[items.length - 1]?.net > 0 ? "won" : "lost"}</span>}>
       <div className="space-y-2">{years.map((y) => { const row = items.map((x, i) => [x, i]).filter(([x]) => x.day.startsWith(y)), won = row.filter(([x]) => x.net > 0).length; return (
         <div key={y} className="grid grid-cols-[34px_minmax(0,1fr)_40px] items-center gap-2">
-          <span className="font-mono text-[11px] text-slate-400">{y}</span>
+          <span className="font-mono text-[12px] text-slate-400">{y}</span>
           <div className="grid gap-[3px]" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(13px, 1fr))" }}>{row.map(([x, i]) => <button key={x.day} type="button" onMouseEnter={() => setSel(i)} onFocus={() => setSel(i)} onClick={() => setSel(i)} aria-label={`${x.day}: ${signedUsd(x.net, 0)}`} className={`aspect-square w-full max-w-[22px] rounded-[3px] outline-none ring-1 ${d === x ? "ring-slate-100" : "ring-transparent"}`} style={{ background: heat(x.net, max) }} />)}</div>
-          <span className="text-right font-mono text-[11.5px] text-slate-200">{Math.round((won / row.length) * 100)}%</span>
+          <span className="text-right font-mono text-[12px] text-slate-200">{Math.round((won / row.length) * 100)}%</span>
         </div>); })}</div>
-      {d && <div className="mt-2 flex flex-wrap justify-between gap-x-4 border-t border-line pt-2 text-[12px] text-slate-400" aria-live="polite"><span>{dayText(d.day)}: <b className={`font-mono ${tone(d.net)}`}>{signedUsd(d.net, 0)}</b>{d.text ? `. ${d.text}` : ""}</span><span className="text-slate-500">% = won that year</span></div>}
+      {d && <div className="mt-2 flex flex-wrap justify-between gap-x-4 border-t border-line pt-2 text-[13px] text-slate-400" aria-live="polite"><span>{dayText(d.day)}: <b className={`font-mono ${tone(d.net)}`}>{signedUsd(d.net, 0)}</b>{d.text ? `. ${d.text}` : ""}</span><span className="text-slate-500">% = won that year</span></div>}
     </Card>
   );
 }
@@ -126,7 +126,7 @@ export function TradeBars({ items, height = 120, fmt = (v) => signedUsd(v, 2), t
         <line x1="0" x2={w} y1={Y(0)} y2={Y(0)} stroke="#4d555f" />
         {items.map((x, i) => <g key={x.key} onMouseEnter={() => setIx(i)}><rect x={i * bw} y="0" width={bw} height={H} fill={d === x ? "#ffffff" : "transparent"} fillOpacity="0.05" /><rect x={i * bw + bw * 0.16} y={Math.min(Y(0), Y(x.net))} width={bw * 0.68} height={Math.max(2, Math.abs(Y(x.net) - Y(0)))} rx="2" fill={x.net >= 0 ? UP : DOWN} fillOpacity={d === x ? 1 : 0.75} /></g>)}
       </svg>
-      <div className="mt-1 text-[12px] leading-snug text-slate-400" aria-live="polite">{d.text} <b className={`font-mono ${tone(d.net)}`}>{fmt(d.net)}</b></div>
+      <div className="mt-1 text-[13px] leading-snug text-slate-400" aria-live="polite">{d.text} <b className={`font-mono ${tone(d.net)}`}>{fmt(d.net)}</b></div>
     </div>
   );
 }
@@ -141,11 +141,11 @@ export function Ruler({ zones, value, min, max, fmt = (v) => n(v, 0), label = "B
       <div className="relative">
         <div className="flex h-11 overflow-hidden rounded-md">{zones.map((z, i) => { const a = from, b = z.to ?? max; from = b; const on = active ? active === z.name : value >= a && (value < b || i === zones.length - 1); return (
           <div key={z.name} className="grid min-w-0 place-content-center border-r border-chrome px-1 text-center last:border-0" style={{ width: `${P(b) - P(a)}%`, background: `${z.color}${on ? "40" : "14"}`, boxShadow: on ? `inset 0 -3px 0 ${z.color}` : undefined }}>
-            <span className="truncate text-[12.5px] font-semibold leading-tight" style={{ color: on ? z.color : "#7b8490" }}>{z.name}</span>{z.sub && <span className={`truncate text-[11px] leading-tight ${on ? "text-slate-100" : "text-slate-500"}`}>{z.sub}</span>}
+            <span className="truncate text-[13px] font-semibold leading-tight" style={{ color: on ? z.color : "#7b8490" }}>{z.name}</span>{z.sub && <span className={`truncate text-[12px] leading-tight ${on ? "text-slate-100" : "text-slate-500"}`}>{z.sub}</span>}
           </div>); })}</div>
-        <span className="pointer-events-none absolute -top-6 bottom-0 w-0.5 bg-slate-50" style={{ left: `${P(value)}%`, transition: "left .6s ease-out" }}><b className={`absolute top-0 whitespace-nowrap rounded-sm bg-slate-50 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-black ${P(value) > 60 ? "right-0" : "left-0"}`}>{label} {fmt(value)}</b></span>
+        <span className="pointer-events-none absolute -top-6 bottom-0 w-0.5 bg-slate-50" style={{ left: `${P(value)}%`, transition: "left .6s ease-out" }}><b className={`absolute top-0 whitespace-nowrap rounded-sm bg-slate-50 px-1.5 py-0.5 font-mono text-[12px] font-semibold text-black ${P(value) > 60 ? "right-0" : "left-0"}`}>{label} {fmt(value)}</b></span>
       </div>
-      <div className="relative h-5">{zones.filter((z) => z.to != null).map((z) => <span key={z.to} className="absolute top-1 -translate-x-1/2 font-mono text-[11px] text-slate-400" style={{ left: `${Math.max(7, Math.min(93, P(z.to)))}%` }}>{fmt(z.to)}</span>)}</div>
+      <div className="relative h-5">{zones.filter((z) => z.to != null).map((z) => <span key={z.to} className="absolute top-1 -translate-x-1/2 font-mono text-[12px] text-slate-400" style={{ left: `${Math.max(7, Math.min(93, P(z.to)))}%` }}>{fmt(z.to)}</span>)}</div>
     </div>
   );
 }
@@ -154,9 +154,9 @@ export function Ruler({ zones, value, min, max, fmt = (v) => n(v, 0), label = "B
 export function Fuel({ label, used, limit, text, color, sub }) {
   const f = limit ? Math.max(0, Math.min(1, used / limit)) : 0, c = color || (f > 0.8 ? DOWN : f > 0.5 ? AMBER : UP), N = 20;
   return (
-    <div><div className="mb-1 flex items-baseline justify-between gap-2 text-[12px]"><span className="truncate text-slate-200">{label}</span><span className="shrink-0 font-mono text-slate-300">{text}</span></div>
+    <div><div className="mb-1 flex items-baseline justify-between gap-2 text-[13px]"><span className="truncate text-slate-200">{label}</span><span className="shrink-0 font-mono text-slate-300">{text}</span></div>
       <div className="flex gap-[3px]" role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(f * 100)}>{Array.from({ length: N }, (_, i) => <i key={i} className="h-3 flex-1 rounded-[2px]" style={{ background: i < Math.ceil(f * N - 1e-9) ? c : GRID }} />)}</div>
-      {sub && <div className="mt-1 text-[11px] text-slate-500">{sub}</div>}</div>
+      {sub && <div className="mt-1 text-[12px] text-slate-500">{sub}</div>}</div>
   );
 }
 
@@ -204,7 +204,7 @@ export function Depth({ book, last }) {
   const at = hp == null ? null : hp <= mid ? B.filter(([p]) => p >= hp).pop() || B[0] : A.filter(([p]) => p <= hp).pop() || A[0];
   return (
     <div ref={ref} onMouseLeave={() => setHx(null)} onMouseMove={(e) => setHx(e.clientX - ref.current.getBoundingClientRect().left)}>
-      <div className="flex justify-between text-[12px]"><span className="text-teal-300">Buyers waiting <b className="font-mono">{n(B[B.length - 1][1] / 1000, 2)} BTC</b></span><span className="font-mono text-slate-400">{at ? <>down to {n(at[0], 1)}: <b className="text-slate-100">{n(at[1] / 1000, 2)} BTC</b></> : <>gap ${n(A[0][0] - B[0][0], 1)}</>}</span><span className="text-red-300">Sellers waiting <b className="font-mono">{n(A[A.length - 1][1] / 1000, 2)} BTC</b></span></div>
+      <div className="flex justify-between text-[13px]"><span className="text-teal-300">Buyers waiting <b className="font-mono">{n(B[B.length - 1][1] / 1000, 2)} BTC</b></span><span className="font-mono text-slate-400">{at ? <>down to {n(at[0], 1)}: <b className="text-slate-100">{n(at[1] / 1000, 2)} BTC</b></> : <>gap ${n(A[0][0] - B[0][0], 1)}</>}</span><span className="text-red-300">Sellers waiting <b className="font-mono">{n(A[A.length - 1][1] / 1000, 2)} BTC</b></span></div>
       <svg width={w} height={H} className="mt-1 block" role="img" aria-label="Order book depth: buyers on the left, sellers on the right">
         <path d={wall(B)} fill={UP} fillOpacity="0.2" stroke={UP} strokeWidth="1.5" /><path d={wall(A)} fill={DOWN} fillOpacity="0.2" stroke={DOWN} strokeWidth="1.5" />
         <line x1={X(last && last > lo && last < hi ? last : mid)} x2={X(last && last > lo && last < hi ? last : mid)} y1={T} y2={H - F} stroke={AMBER} strokeWidth="1.5" />
@@ -231,7 +231,7 @@ export function Bubbles({ rows }) {
       {[lo + pad, (lo + hi) / 2, hi - pad].map((p) => <g key={p}><line x1="0" x2={w - R} y1={Y(p)} y2={Y(p)} stroke={GRID} /><text x={w - R + 6} y={Y(p) + 3.5} fontSize="11" fill={AXIS} fontFamily={MONO}>{n(p, 1)}</text></g>)}
       {rows.map((t, i) => <circle key={i} cx={X(t)} cy={Y(t.price)} r={2.5 + 15 * Math.sqrt(t.size / max)} fill={t.side === "buy" ? UP : DOWN} fillOpacity="0.32" stroke={t.side === "buy" ? UP : DOWN} strokeOpacity={d === t ? 1 : 0.55} strokeWidth={d === t ? 2 : 1} onMouseEnter={() => setHot(t)} onMouseLeave={() => setHot(null)} />)}
       <text x="0" y={H - 4} fontSize="11" fill={AXIS} fontFamily={MONO}>{inIst(t0, { hour: "2-digit", minute: "2-digit", second: "2-digit" })}</text><text x={w - R} y={H - 4} fontSize="11" fill={AXIS} fontFamily={MONO} textAnchor="end">now</text>
-    </svg><div className="text-[12px] text-slate-400" aria-live="off">{hot ? "This trade" : "Last trade"}: <b className={d.side === "buy" ? "text-teal-300" : "text-red-300"}>{d.side}</b> <b className="font-mono text-slate-100">{n(d.size / 1000, 3)} BTC</b> at <span className="font-mono text-slate-100">{n(d.price, 1)}</span></div></div>
+    </svg><div className="text-[13px] text-slate-400" aria-live="off">{hot ? "This trade" : "Last trade"}: <b className={d.side === "buy" ? "text-teal-300" : "text-red-300"}>{d.side}</b> <b className="font-mono text-slate-100">{n(d.size / 1000, 3)} BTC</b> at <span className="font-mono text-slate-100">{n(d.price, 1)}</span></div></div>
   );
 }
 
@@ -239,9 +239,9 @@ export function Bubbles({ rows }) {
 export function Tug({ label, a, b, sub }) {
   const t = a + b, f = t ? a / t : 0.5;
   return (
-    <div><div className="mb-1 flex justify-between text-[12px]"><span className="font-mono font-semibold text-teal-300">{Math.round(f * 100)}%</span><span className="text-slate-300">{label}</span><span className="font-mono font-semibold text-red-300">{Math.round((1 - f) * 100)}%</span></div>
+    <div><div className="mb-1 flex justify-between text-[13px]"><span className="font-mono font-semibold text-teal-300">{Math.round(f * 100)}%</span><span className="text-slate-300">{label}</span><span className="font-mono font-semibold text-red-300">{Math.round((1 - f) * 100)}%</span></div>
       <div className="relative flex h-3.5 overflow-hidden rounded-sm" role="img" aria-label={`${label}: buyers ${Math.round(f * 100)}%`}><i className="block h-full" style={{ width: `${f * 100}%`, background: UP, transition: "width .5s" }} /><i className="block h-full flex-1" style={{ background: DOWN }} /><b className="absolute inset-y-0 left-1/2 w-0.5 bg-chrome" /></div>
-      {sub && <div className="mt-1 text-[11px] text-slate-500">{sub}</div>}</div>
+      {sub && <div className="mt-1 text-[12px] text-slate-500">{sub}</div>}</div>
   );
 }
 
@@ -259,7 +259,7 @@ export function EventLine({ events, now, days = 14 }) {
       {rows.map((e, i) => { const r = { CRITICAL: 13, HIGH: 11, MEDIUM: 8, LOW: 6 }[e.impact] || 6, c = IMPACT[e.impact] || AXIS; return <circle key={e.ts + e.title} cx={X(e.ts)} cy={44} r={r} fill={c} fillOpacity={d === e ? 1 : 0.55} stroke={d === e ? INK : c} strokeWidth="2" tabIndex="0" role="button" aria-label={`${e.title}, ${inIst(e.ts, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}`} style={{ cursor: "pointer", outline: "none" }} onMouseEnter={() => setSel(i)} onFocus={() => setSel(i)} onClick={() => setSel(i)} />; })}
       <circle cx="14" cy="44" r="4" fill={AMBER} /><text x="6" y="26" fontSize="11" fill={AMBER}>now</text>
     </svg>
-      {d ? <div className="text-[12.5px] text-slate-300" aria-live="polite"><i className="mr-1.5 inline-block h-2.5 w-2.5 rounded-full" style={{ background: IMPACT[d.impact] }} /><b className="text-slate-50">{d.title}</b>, {inIst(d.ts, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })} IST <span className="text-slate-500">{d.publisher}</span></div> : <div className="text-[12.5px] text-slate-400">No scheduled release in the next {days} days in the calendar.</div>}
+      {d ? <div className="text-[13px] text-slate-300" aria-live="polite"><i className="mr-1.5 inline-block h-2.5 w-2.5 rounded-full" style={{ background: IMPACT[d.impact] }} /><b className="text-slate-50">{d.title}</b>, {inIst(d.ts, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })} IST <span className="text-slate-500">{d.publisher}</span></div> : <div className="text-[13px] text-slate-400">No scheduled release in the next {days} days in the calendar.</div>}
     </div>
   );
 }
@@ -268,11 +268,11 @@ export function EventLine({ events, now, days = 14 }) {
 export function Funnel({ rows, tested, kept, shown }) {
   const lg = (v) => Math.log10(Math.max(1, v)), max = lg(Math.max(...rows.map((r) => r.tested)));
   return (
-    <div><div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1"><b className="font-mono text-[34px] font-bold leading-none text-slate-50">{n(tested, 0)}</b><span className="text-[13px] text-slate-400">rules tested</span><span className="text-[22px] leading-none text-slate-600">→</span><b className="font-mono text-[34px] font-bold leading-none text-teal-300">{kept}</b><span className="text-[13px] text-slate-400">kept, 1 in {n(tested / Math.max(1, kept), 0)}{shown != null ? `. ${shown} result rows on this page` : ""}</span></div>
+    <div><div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1"><b className="font-mono text-[34px] font-bold leading-none text-slate-50">{n(tested, 0)}</b><span className="text-[13.5px] text-slate-400">rules tested</span><span className="text-[22px] leading-none text-slate-500">→</span><b className="font-mono text-[34px] font-bold leading-none text-teal-300">{kept}</b><span className="text-[13.5px] text-slate-400">kept, 1 in {n(tested / Math.max(1, kept), 0)}{shown != null ? `. ${shown} result rows on this page` : ""}</span></div>
       <ul className="space-y-2">{rows.map((r) => <li key={r.search} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5">
-        <span className="truncate text-[12px] text-slate-300" title={r.search}>{r.search}</span><span className="flex items-center gap-1" aria-label={`${r.kept} kept`}>{Array.from({ length: r.kept }, (_, i) => <i key={i} className="h-2.5 w-2.5 rounded-full bg-teal-300" />)}</span>
-        <span className="relative block h-5 overflow-hidden rounded-sm bg-panel2/60"><i className="absolute inset-y-0 left-0 rounded-sm" style={{ width: `${(lg(r.tested) / max) * 100}%`, background: "linear-gradient(90deg,#38bdf826,#38bdf873)" }} /><b className="absolute inset-y-0 left-2 flex items-center font-mono text-[11.5px] font-semibold text-slate-100">{n(r.tested, 0)}</b></span><span className="w-[46px] text-right text-[11px] text-slate-500">{r.kept} kept</span></li>)}</ul>
-      <p className="mt-2 text-[11px] text-slate-500">Bar lengths are on a logarithmic scale, so the small searches stay visible.</p></div>
+        <span className="truncate text-[13px] text-slate-300" title={r.search}>{r.search}</span><span className="flex items-center gap-1" aria-label={`${r.kept} kept`}>{Array.from({ length: r.kept }, (_, i) => <i key={i} className="h-2.5 w-2.5 rounded-full bg-teal-300" />)}</span>
+        <span className="relative block h-5 overflow-hidden rounded-sm bg-panel2/60"><i className="absolute inset-y-0 left-0 rounded-sm" style={{ width: `${(lg(r.tested) / max) * 100}%`, background: "linear-gradient(90deg,#38bdf826,#38bdf873)" }} /><b className="absolute inset-y-0 left-2 flex items-center font-mono text-[12px] font-semibold text-slate-100">{n(r.tested, 0)}</b></span><span className="w-[46px] text-right text-[12px] text-slate-500">{r.kept} kept</span></li>)}</ul>
+      <p className="mt-2 text-[12px] text-slate-500">Bar lengths are on a logarithmic scale, so the small searches stay visible.</p></div>
   );
 }
 
@@ -281,8 +281,8 @@ export function YearHeat({ rows }) {
   const years = [...new Set(rows.flatMap((r) => Object.keys(r.yearly || {})))].sort(), v = (r, y) => (r.yearly?.[y] == null || !r.capital ? null : r.yearly[y] / r.capital), max = Math.max(0.01, ...rows.flatMap((r) => years.map((y) => Math.abs(v(r, y) || 0))));
   return (
     <div className="overflow-x-auto scroll-thin"><div className="grid min-w-[290px] gap-1" style={{ gridTemplateColumns: `minmax(84px,1.4fr) repeat(${years.length},minmax(56px,1fr))` }}>
-      <span />{years.map((y) => <span key={y} className="text-center font-mono text-[11px] text-slate-400">{y}</span>)}
-      {rows.map((r) => <React.Fragment key={r.name}><span className="self-center text-[12px] leading-tight text-slate-200">{r.name}</span>{years.map((y) => { const x = v(r, y); return x == null ? <span key={y} className="grid h-9 place-content-center rounded-sm bg-panel2/40 text-[11px] text-slate-600">no trades</span> : <span key={y} title={`${r.name} ${y}: ${signedUsd(r.yearly[y], 0)} on $${n(r.capital, 0)}`} className="grid h-9 place-content-center rounded-sm font-mono text-[12px] font-semibold text-slate-50" style={{ background: heat(x, max) }}>{x >= 0 ? "+" : "−"}{Math.abs(x * 100).toFixed(0)}%</span>; })}</React.Fragment>)}
+      <span />{years.map((y) => <span key={y} className="text-center font-mono text-[12px] text-slate-400">{y}</span>)}
+      {rows.map((r) => <React.Fragment key={r.name}><span className="self-center text-[13px] leading-tight text-slate-200">{r.name}</span>{years.map((y) => { const x = v(r, y); return x == null ? <span key={y} className="grid h-9 place-content-center rounded-sm bg-panel2/40 text-[12px] text-slate-500">no trades</span> : <span key={y} title={`${r.name} ${y}: ${signedUsd(r.yearly[y], 0)} on $${n(r.capital, 0)}`} className="grid h-9 place-content-center rounded-sm font-mono text-[13px] font-semibold text-slate-50" style={{ background: heat(x, max) }}>{x >= 0 ? "+" : "−"}{Math.abs(x * 100).toFixed(0)}%</span>; })}</React.Fragment>)}
     </div></div>
   );
 }
@@ -290,12 +290,12 @@ export function YearHeat({ rows }) {
 // ---------------------------------------------------------------- Auto-Trade: the way of an order
 /** steps: [{name, text, state: "done"|"now"|"wait"|"bad"}] */
 export function Flow({ steps }) {
-  const C = { done: UP, now: AMBER, wait: "#4d555f", bad: DOWN };
+  const C = { done: UP, now: AMBER, wait: "#8a93a0", bad: DOWN };
   return (
     <ol className="grid gap-x-2 gap-y-3 sm:grid-cols-5">{steps.map((s, i) => <li key={s.name} className="relative flex gap-2.5 sm:block">
       {i < steps.length - 1 && <span className="absolute left-[11px] top-6 h-[calc(100%-12px)] w-0.5 sm:left-6 sm:top-[11px] sm:h-0.5 sm:w-[calc(100%-16px)]" style={{ background: s.state === "done" ? `${UP}80` : GRID }} />}
-      <i className={`relative grid h-6 w-6 shrink-0 place-items-center rounded-full border-2 bg-panel text-[11px] font-bold not-italic ${s.state === "now" ? "animate-pulse" : ""}`} style={{ borderColor: C[s.state], color: C[s.state], boxShadow: s.state === "now" ? `0 0 14px ${AMBER}66` : undefined }}>{s.state === "done" ? "✓" : s.state === "bad" ? "!" : i + 1}</i>
-      <div className="min-w-0 sm:mt-1.5"><div className="text-[12.5px] font-semibold text-slate-100">{s.name}</div><div className="text-[11.5px] leading-snug text-slate-400">{s.text}</div></div></li>)}</ol>
+      <i className={`relative grid h-6 w-6 shrink-0 place-items-center rounded-full border-2 bg-panel text-[12px] font-bold not-italic ${s.state === "now" ? "animate-pulse" : ""}`} style={{ borderColor: C[s.state], color: C[s.state], boxShadow: s.state === "now" ? `0 0 14px ${AMBER}66` : undefined }}>{s.state === "done" ? "✓" : s.state === "bad" ? "!" : i + 1}</i>
+      <div className="min-w-0 sm:mt-1.5"><div className="text-[13px] font-semibold text-slate-100">{s.name}</div><div className="text-[12px] leading-snug text-slate-400">{s.text}</div></div></li>)}</ol>
   );
 }
 
@@ -303,9 +303,9 @@ export function Flow({ steps }) {
 export function Unlock({ name, done, need, color, on }) {
   const f = Math.min(done, need);
   return (
-    <div><div className="mb-1.5 flex items-baseline justify-between gap-2"><span className="text-[13px] font-semibold" style={{ color }}>{name}</span><span className="text-[12px] text-slate-300"><b className="font-mono text-slate-50">{f}</b> of {need} perfect demo trades</span></div>
-      <div className="flex gap-1" role="img" aria-label={`${name}: ${f} of ${need}`}>{Array.from({ length: need }, (_, i) => <i key={i} className="grid h-7 flex-1 place-items-center rounded-[4px] text-[11px] not-italic" style={i < f ? { background: color, color: "#0b0e13", fontWeight: 700 } : { background: GRID, color: "#7b8490" }}>{i < f ? "✓" : i + 1}</i>)}<i className="grid h-7 w-[74px] shrink-0 place-items-center rounded-[4px] border text-[11px] not-italic" style={{ borderColor: f >= need ? UP : "#4d555f", color: f >= need ? UP : "#9099a5" }}>{f >= need ? "unlocked" : "real locked"}</i></div>
-      {!on && <div className="mt-1 text-[11.5px] text-amber-300">Demo switch is off: no trade is counted.</div>}</div>
+    <div><div className="mb-1.5 flex items-baseline justify-between gap-2"><span className="text-[13.5px] font-semibold" style={{ color }}>{name}</span><span className="text-[13px] text-slate-300"><b className="font-mono text-slate-50">{f}</b> of {need} perfect demo trades</span></div>
+      <div className="flex gap-1" role="img" aria-label={`${name}: ${f} of ${need}`}>{Array.from({ length: need }, (_, i) => <i key={i} className="grid h-7 flex-1 place-items-center rounded-[4px] text-[12px] not-italic" style={i < f ? { background: color, color: "#0b0e13", fontWeight: 700 } : { background: GRID, color: "#7b8490" }}>{i < f ? "✓" : i + 1}</i>)}<i className="grid h-7 w-[74px] shrink-0 place-items-center rounded-[4px] border text-[12px] not-italic" style={{ borderColor: f >= need ? UP : "#4d555f", color: f >= need ? UP : "#9099a5" }}>{f >= need ? "unlocked" : "real locked"}</i></div>
+      {!on && <div className="mt-1 text-[12px] text-amber-300">Demo switch is off: no trade is counted.</div>}</div>
   );
 }
 
@@ -313,7 +313,7 @@ export function Unlock({ name, done, need, color, on }) {
 export function FillTimes({ legs }) {
   const max = Math.max(1, ...legs.map((l) => l.ms || 0));
   return (
-    <ul className="space-y-1.5">{legs.map((l) => <li key={l.sym || `${l.side}${l.type}`} className="grid grid-cols-[112px_minmax(0,1fr)_62px] items-center gap-2 text-[12px]"><span className="truncate"><b className={l.side === "SELL" ? "text-amber-300" : "text-teal-300"}>{l.side === "SELL" ? "Sell" : "Buy"}</b> <span className="font-mono text-slate-200">{n(l.k, 0)}</span> {l.type === "P" ? "put" : "call"}</span>
+    <ul className="space-y-1.5">{legs.map((l) => <li key={l.sym || `${l.side}${l.type}`} className="grid grid-cols-[112px_minmax(0,1fr)_62px] items-center gap-2 text-[13px]"><span className="truncate"><b className={l.side === "SELL" ? "text-amber-300" : "text-teal-300"}>{l.side === "SELL" ? "Sell" : "Buy"}</b> <span className="font-mono text-slate-200">{n(l.k, 0)}</span> {l.type === "P" ? "put" : "call"}</span>
       <span className="block h-4 rounded-sm bg-panel2/60"><i className="block h-full rounded-sm" style={{ width: `${Math.max(3, ((l.ms || 0) / max) * 100)}%`, background: l.side === "SELL" ? "#f0a000b3" : "#2fcb84b3" }} /></span><span className="text-right font-mono text-slate-200">{l.ms == null ? "checked" : `${(l.ms / 1000).toFixed(2)} s`}</span></li>)}</ul>
   );
 }

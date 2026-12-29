@@ -229,6 +229,24 @@ def _today_plan(cards, admin):
     return {"weekday": wd, "date": now.strftime("%a %-d %b %Y"), "rows": rows}
 
 
+# What a user may read about the clock and the structure of a strategy: nothing but how often it trades (owner: users do not see strategy rules).
+USER_WHEN = {"optpicks": "about once a day", "saturday": "at most once a week"}
+
+
+def for_users(out):
+    """The home page for a user: no entry or exit times, no trade structure, no condition of a rule, no leverage. Pure; the admin's copy is not changed."""
+    def card(c):
+        x = {k: v for k, v in c.items() if k not in ("market", "next_entry")}
+        x["when"] = f"BTC {c.get('kind') or 'options'}, {USER_WHEN.get(c['key'], 'when its signal comes')}"
+        x["backtest"] = {k: v for k, v in (c.get("backtest") or {}).items() if k != "size"}
+        if isinstance(x.get("today"), dict):
+            x["today"] = {"status": str(x["today"].get("status") or "").split(":")[0], "net": x["today"].get("net"), "note": None}
+        return x
+    names = {c["to"]: c for c in out["cards"]}
+    rows = [{**r, "time": USER_WHEN.get(names.get(r["to"], {}).get("key"), "all day").replace("about ", "").replace("at most ", ""), "what": f"{r['what'].split(' · ')[0]} · BTC {names.get(r['to'], {}).get('kind') or 'options'}", "status": str(r.get("status") or "—").split(":")[0], "next": None} for r in out["today"]["rows"]]
+    return {**out, "cards": [card(c) for c in out["cards"]], "today": {**out["today"], "rows": rows}}
+
+
 async def summary(admin, hidden=frozenset()):
     """One payload for the home page. `hidden` = pages hidden for users (viewer.hidden_for_users)."""
     k = "admin" if admin else "user"
@@ -276,5 +294,7 @@ async def summary(admin, hidden=frozenset()):
            "market": {"quote": engine.quote(), "mtf": st.get("mtf"), "computed_at": st.get("computed_at"), "type": mkt.get("market"), "chg30": _r(mkt.get("chg30"), 4), "btc": mkt.get("btc"),
                       "btc_30d": mkt.get("btc_30d"), "day_type": {k2: dt.get(k2) for k2 in ("type", "label", "updated")} if dt else None},
            "today": _today_plan(cards, admin), "cards": cards, "viewer": not admin}
+    if not admin:
+        out = for_users(out)
     _CACHE[k] = (time.time(), out)
     return out

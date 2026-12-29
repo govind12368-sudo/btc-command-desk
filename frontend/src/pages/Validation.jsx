@@ -22,7 +22,7 @@ function Backtest({ bt }) {
             <KV k="Observed hit rate" v={pct(b.hit_rate, 1)} /><KV k="Breakeven hit rate" v={pct(b.breakeven_hit_rate, 1)} />
             <KV k="Same/capture-candle review" v={b.ambiguous} /><KV k="Pending / gap" v={b.pending_or_gap} />
           </div>
-          <div className="mt-2 max-h-40 overflow-y-auto scroll-thin">{b.recent.map((t, i) => <div key={i} className="flex justify-between font-mono text-[10.5px] py-0.5"><span>{ist(t.time)}</span><span>{t.direction} {n(t.entry, 1)}</span><Chip status={t.outcome} /></div>)}</div>
+          <div className="mt-2 max-h-40 overflow-y-auto scroll-thin">{b.recent.map((t, i) => <div key={i} className="flex justify-between font-mono text-[12px] py-0.5"><span>{ist(t.time)}</span><span>{t.direction} {n(t.entry, 1)}</span><Chip status={t.outcome} /></div>)}</div>
         </div>); })}
       {bt.scalp?.market && bt.scalp?.limit && <ScalpModes b={bt.scalp} />}
       <Note tone="plain" className="lg:col-span-2">Historical simulation on {bt.bars} Delta BTCUSD completed 5m bars (higher frames aggregated from complete 5m groups), costs included, one position at a time. It cannot replay spread, news review, daily limits or quote age (F26/F30/F31/F33), so it is supporting evidence — not a guarantee. Computed {ist(bt.computed_at)}.</Note>
@@ -34,7 +34,7 @@ function ScalpModes({ b }) {
   const rows = [["market", "Market entry + market exits"], ["limit", "Limit entry + limit target, stop-market"]];
   return (
     <div className="rounded border border-line p-3 lg:col-span-2" data-testid="backtest-scalp-modes">
-      <div className="flex items-center justify-between"><span className="font-semibold">Scalp backtest — Market vs Limit (last 30 days)</span><span className="text-[11px] text-slate-400">active plan: <b className="text-amber-300">{b.mode === "limit" ? "LIMIT" : "MARKET"}</b></span></div>
+      <div className="flex items-center justify-between"><span className="font-semibold">Scalp backtest — Market vs Limit (last 30 days)</span><span className="text-[12px] text-slate-400">active plan: <b className="text-amber-300">{b.mode === "limit" ? "LIMIT" : "MARKET"}</b></span></div>
       <div className="overflow-x-auto scroll-thin mt-2"><table className="desk-table"><thead><tr><th>Execution</th><th className="text-right">Trades</th><th className="text-right">Missed fills</th><th className="text-right">Hit target</th><th className="text-right">Breakeven</th><th className="text-right">Avg net R</th><th className="text-right">Total R</th></tr></thead>
         <tbody>{rows.map(([k, label]) => { const x = b[k] || {}; return (
           <tr key={k} data-testid={`backtest-mode-${k}`} className={b.mode === k ? "bg-amber-500/5" : ""}><td>{label}</td><td className="text-right font-mono tabular-nums">{x.signals}</td><td className="text-right font-mono tabular-nums">{x.missed_fills}</td><td className="text-right font-mono tabular-nums">{pct(x.hit_rate, 1)}</td><td className="text-right font-mono tabular-nums">{pct(x.breakeven_hit_rate, 1)}</td><td className={`text-right font-mono tabular-nums ${x.expectancy_net_r > 0 ? "text-teal-300" : "text-red-300"}`}>{sgn(x.expectancy_net_r, 3)}</td><td className="text-right font-mono tabular-nums">{sgn(x.total_net_r, 1)}</td></tr>); })}</tbody></table></div>
@@ -93,9 +93,9 @@ export default function Validation() {
         {!data?.items?.length ? <Empty>No snapshots.</Empty> : (
           <div className="overflow-x-auto scroll-thin"><table className="desk-table"><thead><tr><th>ID</th><th>Model</th><th>Captured / quote</th><th>Dir</th><th>Score</th><th>Entry / Stop / Target</th><th>Stop frac · R</th><th>Outcome</th><th>Observed at</th><th /></tr></thead>
             <tbody>{data.items.map((x) => (
-              <tr key={x.id}><td className="font-mono text-[10.5px]">{x.snapshot_id}</td><td className="font-mono text-[11px]">{x.model}</td><td className="font-mono text-[10.5px]">{ist(x.capture_time)}<br /><span className="text-slate-500">{ist(x.quote_time)}</span></td>
+              <tr key={x.id}><td className="font-mono text-[12px]">{x.snapshot_id}</td><td className="font-mono text-[12px]">{x.model}</td><td className="font-mono text-[12px]">{ist(x.capture_time)}<br /><span className="text-slate-500">{ist(x.quote_time)}</span></td>
                 <td><Chip status={x.direction} /></td><td className="font-mono">{sgn(x.score, 2)}</td><td className="font-mono">{n(x.entry, 1)} / {n(x.stop, 1)} / {n(x.target, 1)}</td><td className="font-mono">{n(x.stop_fraction, 3)} · {n(x.target_ratio, 2)}</td>
-                <td><Chip status={x.outcome} />{x.frozen && <span className="ml-1 font-mono text-[10px] text-slate-500">frozen</span>}{x.edit_note && <div className="text-[10px] text-amber-400">{x.edit_note}</div>}</td><td className="font-mono text-[10.5px]">{ist(x.outcome_at)}</td>
+                <td><Chip status={x.outcome} />{x.frozen && <span className="ml-1 font-mono text-[12px] text-slate-500">frozen</span>}{x.edit_note && <div className="text-[12px] text-amber-400">{x.edit_note}</div>}</td><td className="font-mono text-[12px]">{ist(x.outcome_at)}</td>
                 <td>{isAdmin && <Btn tone="ghost" data-testid={`snap-edit-${x.id}`} onClick={() => setForm(x)}>Edit</Btn>}</td></tr>
             ))}</tbody></table></div>
         )}

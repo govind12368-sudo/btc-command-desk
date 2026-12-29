@@ -11,8 +11,8 @@ const t = (s) => (s ? s.slice(5, 16).replace("-", "/") : "");   // "2026-11-14 0
 export function SignalCell({ id, captured, extra }) {
   return (
     <td className="whitespace-nowrap">
-      <div className="font-mono text-[11.5px] text-slate-200">{id}</div>
-      <div className="font-mono text-[10.5px] text-slate-500">{captured} IST{extra ? ` · ${extra}` : ""}</div>
+      <div className="font-mono text-[12px] text-slate-200">{id}</div>
+      <div className="font-mono text-[12px] text-slate-500">{captured} IST{extra ? ` · ${extra}` : ""}</div>
     </td>
   );
 }
@@ -22,15 +22,15 @@ export function ResultCell({ result, exit }) {
   if (!result) return <td className="text-slate-500">—</td>;
   return (
     <td className="whitespace-nowrap">
-      <span className={`inline-flex rounded border px-2 py-0.5 text-[11px] font-semibold ${RES[result] || "border-slate-600 text-slate-300"}`}>{RES_NAME[result] || result}</span>
-      {exit && <div className="mt-0.5 font-mono text-[10.5px] text-slate-500">{t(exit)}</div>}
+      <span className={`inline-flex rounded border px-2 py-0.5 text-[12px] font-semibold ${RES[result] || "border-slate-600 text-slate-300"}`}>{RES_NAME[result] || result}</span>
+      {exit && <div className="mt-0.5 font-mono text-[12px] text-slate-500">{t(exit)}</div>}
     </td>
   );
 }
 
 export function FillCell({ status, time }) {
-  if (status === "FILLED") return <td className="whitespace-nowrap font-mono text-[11.5px] text-slate-200">{t(time) || "filled"}</td>;
-  return <td className="whitespace-nowrap text-[11.5px] text-slate-500">{status === "NOT FILLED" ? "Not filled" : status === "WAITING" ? "Waiting" : status || "—"}</td>;
+  if (status === "FILLED") return <td className="whitespace-nowrap font-mono text-[12px] text-slate-200">{t(time) || "filled"}</td>;
+  return <td className="whitespace-nowrap text-[12px] text-slate-500">{status === "NOT FILLED" ? "Not filled" : status === "WAITING" ? "Waiting" : status || "—"}</td>;
 }
 
 export function NetCell({ v }) {
@@ -38,7 +38,7 @@ export function NetCell({ v }) {
 }
 
 export function PriceCell({ v, sub }) {
-  return <td className="num font-mono">{v == null ? "—" : n(v, 1)}{sub && <div className="text-[10px] text-slate-500">{sub}</div>}</td>;
+  return <td className="num font-mono">{v == null ? "—" : n(v, 1)}{sub && <div className="text-[12px] text-slate-500">{sub}</div>}</td>;
 }
 
 /** Why the trade won or lost, plus any warning that applies to the signal itself. */
@@ -46,7 +46,7 @@ export function WhyCell({ why, context }) {
   return (
     <td className="why">
       {why || "—"}
-      {context && <div className="mt-1 text-[11px] text-amber-300/90">{context}</div>}
+      {context && <div className="mt-1 text-[12px] text-amber-300/90">{context}</div>}
     </td>
   );
 }

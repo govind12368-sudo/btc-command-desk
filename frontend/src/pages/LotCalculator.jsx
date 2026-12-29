@@ -47,7 +47,7 @@ function Seg({ value, onChange, options, testid }) {
     <div className="inline-flex overflow-hidden rounded-sm border border-line" data-testid={testid}>
       {options.map(([k, label]) => (
         <button key={k} type="button" onClick={() => onChange(k)} data-testid={`${testid}-${k}`} aria-pressed={value === k}
-          className={`px-3 py-1.5 text-[12.5px] font-semibold transition-colors ${value === k ? "bg-amber-500 text-[#080a0d]" : "bg-panel2 text-slate-300 hover:bg-raised"}`}>{label}</button>
+          className={`px-3 py-1.5 text-[13px] font-semibold transition-colors ${value === k ? "bg-amber-500 text-[#080a0d]" : "bg-panel2 text-slate-300 hover:bg-raised"}`}>{label}</button>
       ))}
     </div>
   );
@@ -56,9 +56,9 @@ function Seg({ value, onChange, options, testid }) {
 function Tile({ label, value, sub, cls = "text-slate-50", testid }) {
   return (
     <div className="min-w-0 rounded-lg border border-line bg-panel2/60 px-3 py-2" data-testid={testid}>
-      <div className="truncate text-[11px] text-slate-400">{label}</div>
+      <div className="truncate text-[12px] text-slate-400">{label}</div>
       <div className={`truncate font-mono text-[17px] font-bold leading-snug ${cls}`}>{value}</div>
-      <div className="truncate text-[10.5px] text-slate-500">{sub || " "}</div>
+      <div className="truncate text-[12px] text-slate-500">{sub || " "}</div>
     </div>
   );
 }
@@ -70,7 +70,7 @@ function Tip({ active, payload, res }) {
   const vsNow = res.price ? p.btc / res.price - 1 : null;
   const row = (k, v, cls = "text-slate-100") => <div className="flex justify-between gap-6"><span className="text-slate-400">{k}</span><span className={`font-mono ${cls}`}>{v}</span></div>;
   return (
-    <div className="min-w-[230px] rounded-md border border-line2 bg-[#0d1118]/95 px-3 py-2 text-[12px] shadow-xl" data-testid="calc-tip">
+    <div className="min-w-[230px] rounded-md border border-line2 bg-[#0d1118]/95 px-3 py-2 text-[13px] shadow-xl" data-testid="calc-tip">
       <div className="mb-1 flex items-baseline justify-between gap-4">
         <span className="font-mono text-[14px] font-bold text-slate-50">BTC ${n(p.btc, 0)}</span>
         <span className={`font-mono text-[14px] font-bold ${tone(p.pnl)}`}>{signedUsd(p.pnl)}</span>
@@ -81,7 +81,7 @@ function Tip({ active, payload, res }) {
       {p.put != null && row("Put leg", signedUsd(p.put), tone(p.put))}
       {p.call != null && row("Call leg", signedUsd(p.call), tone(p.call))}
       {p.cost != null && row("Cost to close, per BTC", usd(p.cost, 0))}
-      <div className={`mt-1 border-t border-line pt-1 text-[11.5px] ${p.sl ? "text-red-300" : p.pnl > 0 ? "text-teal-300" : "text-slate-300"}`}>{p.what}</div>
+      <div className={`mt-1 border-t border-line pt-1 text-[12px] ${p.sl ? "text-red-300" : p.pnl > 0 ? "text-teal-300" : "text-slate-300"}`}>{p.what}</div>
     </div>
   );
 }
@@ -128,12 +128,12 @@ function Payoff({ res }) {
         </ComposedChart>
       </ResponsiveContainer>
     </div>
-    <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 pl-[58px] text-[11px] text-slate-400" data-testid="calc-chart-key">
+    <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 pl-[58px] text-[12px] text-slate-400" data-testid="calc-chart-key">
       <span>BTC price at expiry →</span>{key(INK, "Strike", "4 3")}{key(AMBER, "BTC now")}{key(TEAL, "No loss between", "2 3")}
       {(slL != null || slR != null) && <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-4 rounded-[2px] bg-red-300/20" />SL closes the trade</span>}
     </div>
     {res.now && (
-      <div className="mt-2 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 rounded-sm border border-line bg-panel2/50 px-2.5 py-1.5 text-[12px]" data-testid="calc-now">
+      <div className="mt-2 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 rounded-sm border border-line bg-panel2/50 px-2.5 py-1.5 text-[13px]" data-testid="calc-now">
         <span className="inline-block h-2 w-2 rounded-full bg-amber-400" /><span className="text-slate-400">If BTC ends where it is now (${n(res.price, 0)}):</span>
         <span className={`font-mono font-bold ${tone(res.now.pnl)}`}>{signedUsd(res.now.pnl)}</span>
         <span className={`font-mono ${tone(res.now.pnl)}`}>{res.now.pct > 0 ? "+" : ""}{pct(res.now.pct, 2)} of the capital</span>
@@ -174,7 +174,7 @@ function TimeChart({ req, title = "Predicted premiums and result over time" }) {
     const p = active && payload?.[0]?.payload; if (!p) return null;
     const rowc = (k, v, cls = "text-slate-100") => <div className="flex justify-between gap-6"><span className="text-slate-400">{k}</span><span className={`font-mono ${cls}`}>{v}</span></div>;
     return (
-      <div className="min-w-[250px] rounded-md border border-line2 bg-[#0d1118]/95 px-3 py-2 text-[12px] shadow-xl">
+      <div className="min-w-[250px] rounded-md border border-line2 bg-[#0d1118]/95 px-3 py-2 text-[13px] shadow-xl">
         <div className="mb-1 flex items-baseline justify-between gap-4"><span className="font-mono text-[14px] font-bold text-slate-50">BTC ${n(p.btc, 0)} · {row.label_ist}</span><span className={`font-mono text-[14px] font-bold ${tone(p.pnl)}`}>{signedUsd(p.pnl)}</span></div>
         {p.pct != null && rowc("Result, % of capital", `${p.pct > 0 ? "+" : ""}${pct(p.pct, 2)}`, tone(p.pnl))}
         {rowc("Move from BTC now", `${p.move > 0 ? "+" : ""}${pct(p.move, 2)}`)}
@@ -187,7 +187,7 @@ function TimeChart({ req, title = "Predicted premiums and result over time" }) {
   const g = d.greeks;
   return (
     <Card title={title} sub={`${d.hours_left.toFixed(1)} h to the exit at ${d.exit_ist} IST · drag the slider to move the time`}>
-      <div className="mb-2 flex flex-wrap items-center gap-3 text-[12px]" data-testid="time-slider">
+      <div className="mb-2 flex flex-wrap items-center gap-3 text-[13px]" data-testid="time-slider">
         <span className="text-slate-400">Time:</span>
         <input type="range" min={0} max={d.rows.length - 1} step={1} value={ti} onChange={(e) => setTi(Number(e.target.value))} className="w-56 accent-amber-400" aria-label="Time" />
         <span className="font-mono font-semibold text-amber-300">{row.label_ist} IST</span>
@@ -219,7 +219,7 @@ function TimeChart({ req, title = "Predicted premiums and result over time" }) {
           </ComposedChart>
         </ResponsiveContainer>
       </div>
-      <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 pl-[58px] text-[11px] text-slate-400">
+      <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 pl-[58px] text-[12px] text-slate-400">
         <span>BTC price →</span><span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-amber-400" />now (live marks)</span>
         {ti !== 0 && <span className="inline-flex items-center gap-1.5"><svg width="16" height="8"><line x1="0" y1="4" x2="16" y2="4" stroke={INK} strokeWidth="2" strokeDasharray="3 3" /></svg>curve now, for comparison</span>}
         {d.lines.stop_cost != null && <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-4 rounded-[2px] bg-red-300/25" />2x stop: all legs cost ${n(d.lines.stop_cost, 0)} per BTC</span>}
@@ -235,7 +235,7 @@ function TimeChart({ req, title = "Predicted premiums and result over time" }) {
               <td className="num text-red-300">{l.stop_price == null ? "—" : usd(l.stop_price)}</td><td className="num text-teal-300">{l.target_price == null ? "—" : usd(l.target_price)}</td></tr>))}
           <tr className="border-t-2 border-line2 font-semibold"><td>Whole position ({d.qty.toFixed(3)} BTC / leg)</td><td /><td /><td /><td className={`num ${tone(g.delta)}`}>{g.delta.toFixed(3)} BTC</td><td className="num">{g.gamma.toExponential(2)}</td><td className={`num ${tone(g.theta)}`}>{signedUsd(g.theta)} / day</td><td className={`num ${tone(-g.vega)}`}>{signedUsd(g.vega)} / vol pt</td><td /><td /></tr>
         </tbody></table></div>
-      <p className="mt-2 text-[11px] leading-snug text-slate-500">Read the position row as: delta {g.delta.toFixed(2)} BTC means a $1,000 rise in BTC changes the result by about {signedUsd(g.delta * 1000)}; theta {signedUsd(g.theta)} is what time decay adds per day if nothing else moves; vega {signedUsd(g.vega)} is the change if volatility rises 1 point. {d.note}</p>
+      <p className="mt-2 text-[12px] leading-snug text-slate-500">Read the position row as: delta {g.delta.toFixed(2)} BTC means a $1,000 rise in BTC changes the result by about {signedUsd(g.delta * 1000)}; theta {signedUsd(g.theta)} is what time decay adds per day if nothing else moves; vega {signedUsd(g.vega)} is the change if volatility rises 1 point. {d.note}</p>
     </Card>
   );
 }
@@ -272,9 +272,9 @@ function Scenarios({ res }) {
     <div className="overflow-x-auto scroll-thin"><table className="desk-table" data-testid="calc-scenarios">
       <thead><tr><th>What happens</th><th className="hidden sm:table-cell">How</th><th className="num">Profit / loss</th><th className="num">% of capital</th></tr></thead>
       <tbody>{res.scenarios.map((s) => (
-        <tr key={s.key}><td className="font-semibold sm:whitespace-nowrap">{s.label}<div className="text-[11px] font-normal leading-snug text-slate-500 sm:hidden">{s.note}</div></td><td className="hidden text-[12px] text-slate-400 sm:table-cell">{s.note}</td>
+        <tr key={s.key}><td className="font-semibold sm:whitespace-nowrap">{s.label}<div className="text-[12px] font-normal leading-snug text-slate-500 sm:hidden">{s.note}</div></td><td className="hidden text-[13px] text-slate-400 sm:table-cell">{s.note}</td>
           <td className={`num font-semibold ${tone(s.pnl)}`} data-testid={`calc-sc-${s.key}`}>{signedUsd(s.pnl)}</td><td className={`num ${tone(s.pnl)}`}>{s.pnl > 0 ? "+" : ""}{pct(s.pct)}</td></tr>))}
-        <tr><td className="font-semibold sm:whitespace-nowrap">No loss at expiry between</td><td className="hidden text-[12px] text-slate-400 sm:table-cell">Strike − premium received and strike + premium received, before fees</td>
+        <tr><td className="font-semibold sm:whitespace-nowrap">No loss at expiry between</td><td className="hidden text-[13px] text-slate-400 sm:table-cell">Strike − premium received and strike + premium received, before fees</td>
           <td className="num" colSpan={2}>{res.breakeven.length > 1 ? `$${n(res.breakeven[0], 0)} – $${n(res.breakeven[1], 0)}` : `above $${n(res.breakeven[0], 0)}`}</td></tr>
       </tbody>
     </table></div>
@@ -296,7 +296,7 @@ function MtOpenTrade() {
     return (
       <Card title="My open trade" testid="mt-open-none" right={<Btn tone="ghost" onClick={reload}>Refresh</Btn>}>
         <Empty>No Market Plan trade is open right now.</Empty>
-        {l && <p className="mt-2 text-center text-[12.5px] text-slate-400">Last trade: {l.label} · expiry {l.expiry} · {l.exit}, {l.exit_ist} · net <span className={`font-mono ${tone(l.net)}`}>{signedUsd(l.net)}</span></p>}
+        {l && <p className="mt-2 text-center text-[13px] text-slate-400">Last trade: {l.label} · expiry {l.expiry} · {l.exit}, {l.exit_ist} · net <span className={`font-mono ${tone(l.net)}`}>{signedUsd(l.net)}</span></p>}
       </Card>);
   }
   const h = t.hours_left, end = t.exit_word || "17:30 settlement", at = t.hold === false ? "16:45" : "17:30";
@@ -304,19 +304,19 @@ function MtOpenTrade() {
     <div className="space-y-3" data-testid="mt-open">
       <div className="rounded-lg border-2 border-amber-400/60 bg-amber-500/5 px-4 py-3">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <div className="font-mono text-[13px] font-bold text-amber-300">OPEN TRADE (paper) · {t.label} · entered {t.entry_ist} IST</div>
+          <div className="font-mono text-[13.5px] font-bold text-amber-300">OPEN TRADE (practice) · {t.label} · entered {t.entry_ist} IST</div>
           <Btn tone="ghost" onClick={reload}>Refresh</Btn>
         </div>
-        <div className="mt-1 text-[11.5px] text-slate-400">{t.market} market ({pct(t.chg30)} over 30 days) · expiry {t.expiry_label} · {t.hold === false ? "buy back" : "settles"} {t.close_ist} IST{h > 0 ? ` (in ${h >= 1 ? `${Math.floor(h)} h ${Math.round((h % 1) * 60)} min` : `${Math.round(h * 60)} min`})` : ""} · BTC now ${n(t.price, 0)}</div>
+        <div className="mt-1 text-[12px] text-slate-400">{t.market} market ({pct(t.chg30)} over 30 days) · expiry {t.expiry_label} · {t.hold === false ? "buy back" : "settles"} {t.close_ist} IST{h > 0 ? ` (in ${h >= 1 ? `${Math.floor(h)} h ${Math.round((h % 1) * 60)} min` : `${Math.round(h * 60)} min`})` : ""} · BTC now ${n(t.price, 0)}</div>
         <div className="mt-2 overflow-x-auto scroll-thin"><table className="desk-table">
           <thead><tr><th>Order</th><th>Expiry</th><th className="num">Strike</th><th className="num">Sold / bought at</th><th className="num">Price now (mark)</th><th className="num">Bid / ask now</th><th className="num">Lots</th><th className="num">Leg P&L now</th></tr></thead>
           <tbody>{t.legs.map((l) => (
             <tr key={l.symbol}><td className="whitespace-nowrap text-[14px] font-bold">{l.side === "BUY" ? <span className="text-teal-300">BUY wing</span> : <span className="text-amber-300">SELL</span>} BTC {l.type}
-              {l.side === "BUY" && l.share < 0.999 ? <span className="ml-1 text-[11px] font-normal text-slate-400">({n(l.share * 100, 0)}% of the lots)</span> : null}</td><td className="font-mono">{l.expiry}</td><td className="num text-[14px] font-bold">{n(l.strike, 0)}</td>
+              {l.side === "BUY" && l.share < 0.999 ? <span className="ml-1 text-[12px] font-normal text-slate-400">({n(l.share * 100, 0)}% of the lots)</span> : null}</td><td className="font-mono">{l.expiry}</td><td className="num text-[14px] font-bold">{n(l.strike, 0)}</td>
               <td className="num">{usd(l.sold_at)}</td><td className="num">{usd(l.mark_now)}</td><td className="num">{l.bid_now == null ? "—" : `${usd(l.bid_now)} / ${usd(l.ask_now)}`}</td>
               <td className="num">{n(l.lots, 0)}</td><td className={`num font-semibold ${tone(l.pnl_now)}`}>{signedUsd(l.pnl_now)}</td></tr>))}</tbody>
         </table></div>
-        {t.wing_text ? <p className="mt-2 text-[12px] text-teal-200">Insurance wing: {t.wing_text}{t.wing_cost_usd != null ? ` · paid ${usd(t.wing_cost_usd)}` : ""}. {t.hold === false ? "Sell it at 16:45 with the sold legs." : "Sell it when the target is hit; otherwise it settles at 17:30 with the sold legs."}</p> : null}
+        {t.wing_text ? <p className="mt-2 text-[13px] text-teal-200">Insurance wing: {t.wing_text}{t.wing_cost_usd != null ? ` · paid ${usd(t.wing_cost_usd)}` : ""}. {t.hold === false ? "Sell it at 16:45 with the sold legs." : "Sell it when the target is hit; otherwise it settles at 17:30 with the sold legs."}</p> : null}
       </div>
       <div className="grid gap-2 lg:grid-cols-2" data-testid="mt-open-signs">
         <PremiumSign s={t.sign_entry} label="At entry (fixed)" />
@@ -390,7 +390,7 @@ function MtPlanCalc({ v, setV, levs }) {
       <div className="space-y-3">
         <Card title="Market Plan" testid="mt-inputs" sub="pick today's market type">
           <Seg testid="mt-slot" value={v.slot} onChange={(k) => setV((s) => ({ ...s, slot: k }))} options={MT_SLOTS} />
-          <p className="mt-2 text-[11.5px] leading-snug text-slate-400">{MT_HELP[v.slot]}</p>
+          <p className="mt-2 text-[12px] leading-snug text-slate-400">{MT_HELP[v.slot]}</p>
           <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2.5">
             <Field label="Capital ($)"><NumIn data-testid="mt-capital" value={v.capital} onChange={set("capital")} /></Field>
             <Field label="Keep free ($)"><NumIn data-testid="mt-keep" value={v.keep_free} onChange={set("keep_free")} /></Field>
@@ -398,13 +398,13 @@ function MtPlanCalc({ v, setV, levs }) {
             <Field label="BTC price ($)" hint={live ? "live from Delta" : "typed by you"}><NumIn data-testid="mt-price" value={v.price} onChange={set("price", true)} /></Field>
           </div>
         </Card>
-        <Card title="Premiums" sub="$ per 1 BTC" testid="mt-premiums" right={<span className={`font-mono text-[10.5px] ${live ? "text-teal-300" : "text-amber-300"}`}>{live ? `LIVE${q?.fetched_ist ? ` ${q.fetched_ist}` : ""}` : "MANUAL"}</span>}>
+        <Card title="Premiums" sub="$ per 1 BTC" testid="mt-premiums" right={<span className={`font-mono text-[12px] ${live ? "text-teal-300" : "text-amber-300"}`}>{live ? `LIVE${q?.fetched_ist ? ` ${q.fetched_ist}` : ""}` : "MANUAL"}</span>}>
           <div className="grid grid-cols-2 gap-x-3 gap-y-2.5">
             {legsIn.map(([k, label, strike, bid]) => (
               <Field key={k} label={label} hint={[strike && nearLive ? `strike ${n(strike, 0)}` : null, bid != null && live ? `bid $${n(bid, 1)}` : null].filter(Boolean).join(" · ") || undefined}>
                 <NumIn data-testid={`mt-${k}`} value={v[k]} onChange={set(k, true)} /></Field>))}
           </div>
-          <label className="mt-3 flex items-center gap-2 text-[12.5px] text-slate-200" data-testid="mt-wing-toggle">
+          <label className="mt-3 flex items-center gap-2 text-[13px] text-slate-200" data-testid="mt-wing-toggle">
             <input type="checkbox" checked={!!v.wing} onChange={(e) => setV((s) => ({ ...s, wing: e.target.checked }))} /> Buy a wing
             <Select value={String(v.wing_pct)} onChange={set("wing_pct")} options={[{ value: "rule", label: "Insurance rule (plan)" }, ...[1, 2, 3, 4].map((x) => ({ value: String(x), label: `${x}% beyond, all lots` }))]} />
           </label>
@@ -414,16 +414,16 @@ function MtPlanCalc({ v, setV, levs }) {
                 <NumIn data-testid={`mt-${k}`} value={v[k]} onChange={set(k, true)} /></Field>))}
           </div>}
           {v.wing && v.wing_pct === "rule" && live && q?.ok && (q.put_wing_note || q.call_wing_note) && (
-            <div className="mt-2 rounded-md border border-teal-400/40 bg-teal-500/5 px-2 py-1.5 text-[11.5px] leading-snug text-teal-100" data-testid="mt-wing-rule">
+            <div className="mt-2 rounded-md border border-teal-400/40 bg-teal-500/5 px-2 py-1.5 text-[12px] leading-snug text-teal-100" data-testid="mt-wing-rule">
               {[q.put_wing_note, down ? q.call_wing_note : null].filter(Boolean).map((t) => <div key={t}>{t}</div>)}
               <div className="mt-1 text-slate-400">Rule: the nearest wing costing at most 10% of the premium, all lots; if none, the nearest wing with its lots cut so it costs 10%.</div>
             </div>)}
           <div className="mt-3 flex items-center justify-between gap-2">
-            <span className="min-w-0 text-[11px] leading-snug text-slate-500">{live ? (q?.expiry_label ? `Expiry ${q.expiry_label} · ${untilEntry(q.hours_to_entry, q.entry_label) || ""}` : "Fetching from Delta…") : "You typed a price: live update is paused."}</span>
+            <span className="min-w-0 text-[12px] leading-snug text-slate-500">{live ? (q?.expiry_label ? `Expiry ${q.expiry_label} · ${untilEntry(q.hours_to_entry, q.entry_label) || ""}` : "Fetching from Delta…") : "You typed a price: live update is paused."}</span>
             {live ? <Btn tone="ghost" disabled={busy} onClick={fetchLive}>Refresh</Btn> : <Btn onClick={() => setLive(true)}>Back to live</Btn>}
           </div>
           {live && q && !q.ok && q.note && <Note tone="amber" className="mt-2">{q.note}</Note>}
-          {live && q?.ok && q.hours_to_entry >= 1 && <p className="mt-2 text-[11px] leading-snug text-amber-200/80">Premiums now are higher than they will be at the entry time. Check again then.</p>}
+          {live && q?.ok && q.hours_to_entry >= 1 && <p className="mt-2 text-[12px] leading-snug text-amber-200/80">Premiums now are higher than they will be at the entry time. Check again then.</p>}
         </Card>
         {live && q?.ok && q.sign && <PremiumSign s={q.sign} label="Premium sign now" testid="mt-sign" />}
       </div>
@@ -447,12 +447,12 @@ function MtPlanCalc({ v, setV, levs }) {
             <Card title="The legs" pad={false} sub={`${res.leverage}x · Delta blocks $${n(res.margin_per_btc, 0)} per 1 BTC sold${res.hedged ? " · wings paid in full" : ""}`}><LegsTable res={res} /></Card>
             <Card title="What can happen" pad={false}><Scenarios res={res} /></Card>
             <Card title="How to avoid or reduce a loss" testid="mt-suggestions">
-              <ul className="space-y-2 text-[12.5px] leading-relaxed text-slate-300">
+              <ul className="space-y-2 text-[13px] leading-relaxed text-slate-300">
                 {res.suggestions.map((s) => <li key={s.title}><span className="font-semibold text-slate-100">{s.title}.</span> {s.text}</li>)}
               </ul>
             </Card>
             <Expand label="How it is calculated">
-              <ul className="list-disc space-y-1 pl-5 text-[12px] leading-relaxed text-slate-400">
+              <ul className="list-disc space-y-1 pl-5 text-[13px] leading-relaxed text-slate-400">
                 <li>Lots by Delta's margin rule: each sold leg needs BTC price ÷ leverage per 1 BTC plus the fee to open and close; a bought wing is paid in full. The down-market strangle splits the money over its two sold legs.</li>
                 <li>Maximum profit: the credit less fees, when the sold options settle at $0. Losses use what the options pay out for where BTC settles at 17:30 IST. If the 80% target is hit earlier, the trade closes there.</li>
                 <li>{res.sl_note}</li>
@@ -470,7 +470,7 @@ function MtPlanCalc({ v, setV, levs }) {
 // ---------------------------------------------------------------- One Trade Plan (owner, 23 Dec 2026; first named Solo Plan): one of its four trades at a time
 const SOLO_TRADES = [["night", "Night Strangle"], ["down", "Down Strangle"], ["day_up", "Day Put: Up"], ["day_range", "Day Put: Range"]];
 const SOLO_WHEN = { night: "23:30 the evening before, in a Range market", down: "23:30 the evening before, in a Down market", day_up: "09:30, in an Up market", day_range: "12:30, in a Range market" };
-const SOLO_LEV = { night: "10", down: "10", day_up: "10", day_range: "10" };      // the sizes the paper bot opens on
+const SOLO_LEV = { night: "10", down: "10", day_up: "10", day_range: "10" };      // the sizes the practice bot opens on
 
 /** One Trade Plan: the rule of the chosen trade, its lots by Delta's margin rule, the credit and the largest loss. Server: backend/solocalc.py. */
 function SoloCalc({ v, setV, asked, page }) {
@@ -526,10 +526,10 @@ function SoloCalc({ v, setV, asked, page }) {
     <div className="space-y-3" data-testid="calc-solo">
       <div className="rounded-lg border border-plan/40 bg-plan/[0.03] px-3 py-2.5 sm:px-4" data-testid="solo-calc-pick">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-[13px] font-semibold text-slate-50"><span className="text-plan">{ONE}</span> · one trade at a time: pick the trade</span>
+          <span className="text-[13.5px] font-semibold text-slate-50"><span className="text-plan">{ONE}</span> · one trade at a time: pick the trade</span>
           <Seg testid="solo-trade" value={trade} onChange={pick} options={SOLO_TRADES} />
         </div>
-        <p className="mt-1.5 text-[12px] leading-snug text-slate-300"><b className="text-slate-100">{SOLO_TRADES.find(([k]) => k === trade)[1]}</b> is sold at {SOLO_WHEN[trade]}, only when no other trade of the plan is open.
+        <p className="mt-1.5 text-[13px] leading-snug text-slate-300"><b className="text-slate-100">{SOLO_TRADES.find(([k]) => k === trade)[1]}</b> is sold at {SOLO_WHEN[trade]}, only when no other trade of the plan is open.
           {nx ? <> The next check is <span className="font-mono text-slate-100">{nx.time}</span> {nx.day}: <b className={nx.state === "run" ? "text-teal-300" : "text-slate-200"}>{nx.state === "run" ? nx.trade : "no trade"}</b> ({nx.why}). </> : " "}
           {dec?.seat?.taken ? <span className="text-amber-200">Seat taken now: {dec.seat.name} since {dec.seat.since}. </span> : null}
           <Link to="/strategy-board" className="text-amber-400">See which trade takes the seat</Link></p>
@@ -544,7 +544,7 @@ function SoloCalc({ v, setV, asked, page }) {
               <Field label="BTC price ($)" hint={live ? "live from Delta" : "typed by you"}><NumIn data-testid="solo-price" value={v.price} onChange={set("price", true)} /></Field>
             </div>
           </Card>
-          <Card title="Premiums" sub="$ per 1 BTC" testid="solo-premiums" right={<span className={`font-mono text-[10.5px] ${live ? "text-teal-300" : "text-amber-300"}`}>{live ? `LIVE${q?.fetched_ist ? ` ${q.fetched_ist}` : ""}` : "MANUAL"}</span>}>
+          <Card title="Premiums" sub="$ per 1 BTC" testid="solo-premiums" right={<span className={`font-mono text-[12px] ${live ? "text-teal-300" : "text-amber-300"}`}>{live ? `LIVE${q?.fetched_ist ? ` ${q.fetched_ist}` : ""}` : "MANUAL"}</span>}>
             <div className="grid grid-cols-2 gap-x-3 gap-y-2.5">
               {legsIn.map(([k, label, strike, bid]) => (
                 <Field key={k} label={label} hint={[strike && nearLive ? `strike ${n(strike, 0)}` : null, bid != null && live ? `bid $${n(bid, 1)}` : null].filter(Boolean).join(" · ") || undefined}>
@@ -554,18 +554,18 @@ function SoloCalc({ v, setV, asked, page }) {
                   <NumIn data-testid={`solo-${k}`} value={v[k]} onChange={set(k, true)} /></Field>))}
             </div>
             {live && same && q?.ok && (q.put_wing_note || q.call_wing_note) && (
-              <div className="mt-2 rounded-md border border-teal-400/40 bg-teal-500/5 px-2 py-1.5 text-[11.5px] leading-snug text-teal-100" data-testid="solo-wing-rule">
+              <div className="mt-2 rounded-md border border-teal-400/40 bg-teal-500/5 px-2 py-1.5 text-[12px] leading-snug text-teal-100" data-testid="solo-wing-rule">
                 {[q.put_wing_note, two ? q.call_wing_note : null].filter(Boolean).map((t) => <div key={t}>{t}</div>)}</div>)}
             <div className="mt-3 flex items-center justify-between gap-2">
-              <span className="min-w-0 text-[11px] leading-snug text-slate-500">{live ? (same && q?.expiry_label ? `Expiry ${q.expiry_label} · ${untilEntry(q.hours_to_entry, q.entry_label) || ""}` : "Fetching from Delta…") : "You typed a price: live update is paused."}</span>
+              <span className="min-w-0 text-[12px] leading-snug text-slate-500">{live ? (same && q?.expiry_label ? `Expiry ${q.expiry_label} · ${untilEntry(q.hours_to_entry, q.entry_label) || ""}` : "Fetching from Delta…") : "You typed a price: live update is paused."}</span>
               {live ? <Btn tone="ghost" disabled={busy} onClick={fetchLive}>Refresh</Btn> : <Btn onClick={() => setLive(true)}>Back to live</Btn>}
             </div>
             {live && same && q && !q.ok && q.note && <Note tone="amber" className="mt-2">{q.note}</Note>}
-            {live && same && q?.ok && q.hours_to_entry >= 1 && <p className="mt-2 text-[11px] leading-snug text-amber-200/80">Premiums now are higher than they will be at the entry time. Check again then.</p>}
+            {live && same && q?.ok && q.hours_to_entry >= 1 && <p className="mt-2 text-[12px] leading-snug text-amber-200/80">Premiums now are higher than they will be at the entry time. Check again then.</p>}
           </Card>
           {rule && (
             <Card title={`The rule: ${res.name}`} sub="admin only" testid="solo-calc-rule">
-              <dl className="space-y-1.5 text-[12px] leading-snug">
+              <dl className="space-y-1.5 text-[13px] leading-snug">
                 {[["When", SOLO_WHEN[trade].replace(/^./, (c) => c.toUpperCase()), "text-slate-200"], ["Sell", rule.sell, "text-amber-300"], ["Wing", rule.wing, "text-teal-300"], ["Exit", rule.exit, "text-sky-300"], ["Stop", rule.stop, "text-red-300"]].map(([k, t, c]) => (
                   <div key={k} className="grid grid-cols-[42px_minmax(0,1fr)] gap-x-2"><dt className={`font-semibold ${c}`}>{k}</dt><dd className="text-slate-300">{t}</dd></div>))}
               </dl>
@@ -577,7 +577,7 @@ function SoloCalc({ v, setV, asked, page }) {
           {!ok ? <Card><Empty>{res?.trade === trade && res?.missing?.length ? `Still needed: ${res.missing.join(", ")}.` : res?.trade === trade && res && !res.ok ? "This capital does not buy 1 lot at this leverage." : "Calculating…"}</Empty></Card> : (
             <>
               <div className="grid grid-cols-2 gap-2 md:grid-cols-3 2xl:grid-cols-6" data-testid="solo-summary">
-                <Tile testid="solo-lots" label="Lots per sold leg" value={n(res.lots, 0)} sub={`${res.btc.toFixed(3)} BTC${two ? " on each of the two" : ""} · paper bot's rule: ${n(res.paper_lots, 0)}`} cls="text-amber-300" />
+                <Tile testid="solo-lots" label="Lots per sold leg" value={n(res.lots, 0)} sub={`${res.btc.toFixed(3)} BTC${two ? " on each of the two" : ""} · practice bot's rule: ${n(res.paper_lots, 0)}`} cls="text-amber-300" />
                 <Tile label={res.hedged ? "Net credit (after the wing)" : "Credit received"} value={usd(res.credit)} sub={`${pct(res.credit / res.capital, 2)} of the capital`} cls="text-teal-300" />
                 <Tile testid="solo-max-profit" label="Most it can make" value={signedUsd(res.max_profit)} sub={`${pct(res.max_profit / res.capital)} · sold option${two ? "s" : ""} worth $0 at ${res.end}`} cls="text-teal-300" />
                 <Tile testid="solo-max-loss" label={res.max_loss_capped ? "Most it can lose (the wing caps it)" : "Loss if BTC moves 20%"} value={signedUsd(res.max_loss)} cls="text-red-300" sub={`${pct(res.max_loss / res.capital)} of the capital${res.max_loss_capped ? "" : " · not capped"}`} />
@@ -589,9 +589,9 @@ function SoloCalc({ v, setV, asked, page }) {
               <Card title="The legs" pad={false} sub={`${res.leverage}x · Delta blocks $${n(res.margin_per_btc, 0)} per 1 BTC sold${res.hedged ? " · the wing is paid in full" : ""}`}><LegsTable res={res} /></Card>
               <Card title="What can happen" pad={false}><Scenarios res={res} /></Card>
               <Expand label="How it is calculated">
-                <ul className="list-disc space-y-1 pl-5 text-[12px] leading-relaxed text-slate-400">
+                <ul className="list-disc space-y-1 pl-5 text-[13px] leading-relaxed text-slate-400">
                   <li>Lots by Delta's margin rule: each sold leg needs BTC price ÷ leverage per 1 BTC plus the fee to open and close; a bought wing is paid in full. A strangle splits the money over its two sold legs. Lots are rounded down (1 lot = 0.001 BTC).</li>
-                  <li>The paper bot and the backtest size a trade as capital × leverage ÷ sold legs ÷ BTC price ({n(res.paper_lots, 0)} lots here): a few lots more, because they do not set the wing and the fees aside first.</li>
+                  <li>The practice bot and the backtest size a trade as capital × leverage ÷ sold legs ÷ BTC price ({n(res.paper_lots, 0)} lots here): a few lots more, because they do not set the wing and the fees aside first.</li>
                   <li>The chart and the losses use what the options are worth at expiry for each BTC price. {`This trade is bought back at ${res.end || "16:45"} at the latest, before expiry, so near the sold strike the real result is a little worse.`}</li>
                   <li>{res.target_note} {res.sl_note}</li>
                   <li>Fees: {pct(res.fee_rate, 2)} of position value per side, capped at {pct(res.fee_cap)} of the premium, plus {pct(res.gst, 0)} GST.</li>
@@ -623,7 +623,7 @@ function FillsForm({ t, onSaved }) {
       <div className="grid grid-cols-2 gap-x-3 gap-y-2.5 sm:grid-cols-4">
         {t.legs.map((l) => (
           <div key={l.key} className="space-y-2 rounded-sm border border-line p-2">
-            <div className="text-[11.5px] font-semibold"><span className={l.side === "SELL" ? "text-amber-300" : "text-sky-300"}>{l.side === "SELL" ? "Sell" : "Buy"}</span> {l.label.replace(/^(Sell|Buy) /, "")}</div>
+            <div className="text-[12px] font-semibold"><span className={l.side === "SELL" ? "text-amber-300" : "text-sky-300"}>{l.side === "SELL" ? "Sell" : "Buy"}</span> {l.label.replace(/^(Sell|Buy) /, "")}</div>
             <Field label="Strike"><NumIn data-testid={`open-${l.key}-strike`} value={v.legs[l.key].strike} onChange={leg(l.key, "strike")} /></Field>
             <Field label="Entry price ($)"><NumIn data-testid={`open-${l.key}-entry`} value={v.legs[l.key].entry} onChange={leg(l.key, "entry")} /></Field>
           </div>))}
@@ -631,7 +631,7 @@ function FillsForm({ t, onSaved }) {
       <div className="flex flex-wrap items-center gap-2">
         <Btn data-testid="open-save" disabled={busy} onClick={() => run(() => api.put("/lot-calculator/open-trade", { lots: num(v.lots), capital: num(v.capital), legs: Object.fromEntries(Object.entries(v.legs).map(([k, x]) => [k, { strike: num(x.strike), entry: num(x.entry) }])) }))}>Save my fills</Btn>
         <Btn tone="ghost" data-testid="open-reset" disabled={busy} onClick={() => run(() => api.delete("/lot-calculator/open-trade"))}>Back to the rule's legs</Btn>
-        {msg && <span className={`text-[12px] ${msg.ok ? "text-teal-300" : "text-red-300"}`}>{msg.text}</span>}
+        {msg && <span className={`text-[13px] ${msg.ok ? "text-teal-300" : "text-red-300"}`}>{msg.text}</span>}
       </div>
     </div>
   );
@@ -644,10 +644,10 @@ function OpenTrade({ t, onSaved }) {
   const typed = t.source === "typed";
   return (
     <div className="space-y-3" data-testid="open-trade">
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-400/30 bg-amber-500/[0.06] px-3 py-2 text-[12.5px]">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-400/30 bg-amber-500/[0.06] px-3 py-2 text-[13px]">
         <span className="text-slate-200"><span className="font-semibold text-amber-300">{t.name}</span> · opened {t.opened} · {t.lots} lots ({t.btc.toFixed(3)} BTC) per leg · expires {t.expiry_label} (in {h} h {m} min)
-          <span className={`ml-2 rounded-sm border px-1.5 py-0.5 font-mono text-[10.5px] ${typed ? "border-teal-400/40 text-teal-300" : "border-line2 text-slate-300"}`} data-testid="open-source">{typed ? "YOUR FILLS" : "BY THE RULE AT 21:30"}</span></span>
-        <span className={`inline-flex items-center gap-1.5 font-mono text-[10.5px] ${t.live_ok ? "text-teal-300" : "text-amber-300"}`}><span className={`h-1.5 w-1.5 rounded-full ${t.live_ok ? "bg-teal-300" : "bg-amber-300"}`} />{t.live_ok ? `LIVE ${t.fetched_ist}` : "NO LIVE PRICE"}</span>
+          <span className={`ml-2 rounded-sm border px-1.5 py-0.5 font-mono text-[12px] ${typed ? "border-teal-400/40 text-teal-300" : "border-line2 text-slate-300"}`} data-testid="open-source">{typed ? "YOUR FILLS" : "BY THE RULE AT 21:30"}</span></span>
+        <span className={`inline-flex items-center gap-1.5 font-mono text-[12px] ${t.live_ok ? "text-teal-300" : "text-amber-300"}`}><span className={`h-1.5 w-1.5 rounded-full ${t.live_ok ? "bg-teal-300" : "bg-amber-300"}`} />{t.live_ok ? `LIVE ${t.fetched_ist}` : "NO LIVE PRICE"}</span>
       </div>
       {t.note && <Note tone="amber">{t.note}</Note>}
       <div className="grid grid-cols-2 gap-2 md:grid-cols-3 2xl:grid-cols-6" data-testid="open-summary">
@@ -667,7 +667,7 @@ function OpenTrade({ t, onSaved }) {
           <tbody>
             {t.legs.map((l) => (
               <tr key={l.key}><td className="whitespace-nowrap font-semibold"><span className={l.side === "SELL" ? "text-amber-300" : "text-sky-300"}>{l.side === "SELL" ? "Sell" : "Buy"}</span> {l.label.replace(/^(Sell|Buy) /, "")}</td>
-                <td className="whitespace-nowrap font-mono text-[12px] text-slate-400">{l.symbol}</td><td className="num">{l.lots}</td><td className="num">{usd(l.entry)}</td><td className="num">{l.mark == null ? "—" : usd(l.mark)}</td>
+                <td className="whitespace-nowrap font-mono text-[13px] text-slate-400">{l.symbol}</td><td className="num">{l.lots}</td><td className="num">{usd(l.entry)}</td><td className="num">{l.mark == null ? "—" : usd(l.mark)}</td>
                 <td className={`num ${tone(l.cash)}`}>{signedUsd(l.cash)}</td><td className={`num font-semibold ${tone(l.pnl_now)}`}>{l.pnl_now == null ? "—" : signedUsd(l.pnl_now)}</td></tr>))}
             <tr className="border-t-2 border-line2 font-semibold"><td>All four legs</td><td /><td /><td className="num">{usd(t.credit_per_btc)}</td><td /><td className={`num ${tone(t.credit)}`}>{signedUsd(t.credit)}</td>
               <td className={`num ${tone(t.close_now)}`}>{t.close_now == null ? "—" : signedUsd(t.close_now)}</td></tr>
@@ -675,7 +675,7 @@ function OpenTrade({ t, onSaved }) {
         </table></div>
       </Card>
       <Expand label="Change to my real fills" testid="open-edit"><FillsForm t={t} onSaved={onSaved} /></Expand>
-      <p className="text-[11.5px] leading-relaxed text-slate-500">This tab shows every week from Friday 21:30 IST to Saturday 17:04 IST, when the trade is closed. The site holds no keys and does not read your Delta account: the legs are {typed ? "the fills you typed" : "what the backtested rule takes at 21:30"},
+      <p className="text-[12px] leading-relaxed text-slate-500">This tab shows every week from Friday 21:30 IST to Saturday 17:04 IST, when the trade is closed. The site holds no keys and does not read your Delta account: the legs are {typed ? "the fills you typed" : "what the backtested rule takes at 21:30"},
         and a stop, a close or any change made on Delta does not show here. The chart is the trade held to expiry with all four legs open.</p>
     </div>
   );
@@ -690,17 +690,17 @@ function PremiumLevels({ pr, skip, putMin, early, table, setTable, reset }) {
     <Card title="Premium level and size" testid="calc-levels">
       {pr ? (
         <>
-          <table className="w-full text-[12px]"><thead><tr className="text-left text-[11px] text-slate-500"><th className="font-normal">$ per BTC</th><th className="text-right font-normal">Now</th><th className="text-right font-normal">Cheap to</th><th className="text-right font-normal">High from</th></tr></thead>
+          <table className="w-full text-[13px]"><thead><tr className="text-left text-[12px] text-slate-500"><th className="font-normal">$ per BTC</th><th className="text-right font-normal">Now</th><th className="text-right font-normal">Cheap to</th><th className="text-right font-normal">High from</th></tr></thead>
             <tbody>{[["put", "Put"], ["call", "Call"], ["total", "Put + call"]].map(([k, l]) => (
               <tr key={k} className={`border-t border-line/60 ${k === "total" ? "font-semibold" : ""}`}><td className="py-1 text-slate-300">{l} <span className={LEVEL_CLS[pr[k].level]}>{pr[k].level.toLowerCase()}</span></td>
                 <td className="py-1 text-right font-mono text-slate-100">{n(pr[k].value, 1)}</td><td className="py-1 text-right font-mono text-slate-400">{n(pr[k].cheap_below, 0)}</td><td className="py-1 text-right font-mono text-slate-400">{n(pr[k].high_above, 0)}</td></tr>))}</tbody></table>
-          {early && <p className="mt-1.5 text-[11px] leading-snug text-amber-200/80">Before 17:06 the premium still holds more time value, so it reads higher than it will at the entry.</p>}
-          {skip && <p className="mt-1.5 text-[12px] font-semibold text-red-300">The put is under ${n(putMin, 0)}: the rule skips this day.</p>}
-          <p className="mt-1.5 text-[11.5px] leading-snug text-slate-400">On {pr.level.toLowerCase()} days the backtest won {pct(pr.bt.win, 0)}, averaged {signedUsd(pr.bt.avg)} a trade, and hit a stop on {pct(pr.bt.stopped, 0)} of days (at {pr.bt.size}).</p>
-        </>) : <p className="text-[12px] text-slate-500">Waiting for the premiums.</p>}
+          {early && <p className="mt-1.5 text-[12px] leading-snug text-amber-200/80">Before 17:06 the premium still holds more time value, so it reads higher than it will at the entry.</p>}
+          {skip && <p className="mt-1.5 text-[13px] font-semibold text-red-300">The put is under ${n(putMin, 0)}: the rule skips this day.</p>}
+          <p className="mt-1.5 text-[12px] leading-snug text-slate-400">On {pr.level.toLowerCase()} days the backtest won {pct(pr.bt.win, 0)}, averaged {signedUsd(pr.bt.avg)} a trade, and hit a stop on {pct(pr.bt.stopped, 0)} of days (at {pr.bt.size}).</p>
+        </>) : <p className="text-[13px] text-slate-500">Waiting for the premiums.</p>}
       <div className="mt-2.5 grid grid-cols-3 gap-2">{[["cheap", "Cheap"], ["medium", "Medium"], ["high", "High"]].map(([k, l]) => (
         <Field key={k} label={`${l} (%)`}><NumIn data-testid={`calc-size-${k}`} max="100" value={table[k]} onChange={(e) => setTable(k, e.target.value)} /></Field>))}</div>
-      <p className="mt-1.5 text-[11px] leading-snug text-slate-500">Share of the lots to use at each level, always the same on both legs. 100 everywhere is the tested rule and earned the most; a lower number on cheap days only trades less.{changed ? <> <button type="button" className="text-amber-400" onClick={reset}>Back to 100</button></> : null}</p>
+      <p className="mt-1.5 text-[12px] leading-snug text-slate-500">Share of the lots to use at each level, always the same on both legs. 100 everywhere is the tested rule and earned the most; a lower number on cheap days only trades less.{changed ? <> <button type="button" className="text-amber-400" onClick={reset}>Back to 100</button></> : null}</p>
     </Card>
   );
 }
@@ -710,8 +710,8 @@ function VolSize({ vol }) {
   const skip = vol?.share === 0;
   return (
     <Card title="This week" sub="no trade in a volatile week" testid="calc-vol">
-      {vol?.rv30 != null ? <><p className={`font-mono text-[28px] font-bold leading-none ${skip ? "text-red-300" : "text-teal-300"}`}>{skip ? "SKIP" : "TRADE"}</p><p className="mt-2 text-[12.5px] leading-snug text-slate-300">BTC's 30-day volatility is <b>{pct(vol.rv30)}</b>, {skip ? "above" : "not above"} {pct(vol.line)}.{skip ? " The lots below are only for information." : ""}</p></>
-        : <p className="text-[12.5px] text-slate-300">Reading BTC's 30-day volatility.</p>}
+      {vol?.rv30 != null ? <><p className={`font-mono text-[28px] font-bold leading-none ${skip ? "text-red-300" : "text-teal-300"}`}>{skip ? "SKIP" : "TRADE"}</p><p className="mt-2 text-[13px] leading-snug text-slate-300">BTC's 30-day volatility is <b>{pct(vol.rv30)}</b>, {skip ? "above" : "not above"} {pct(vol.line)}.{skip ? " The lots below are only for information." : ""}</p></>
+        : <p className="text-[13px] text-slate-300">Reading BTC's 30-day volatility.</p>}
     </Card>
   );
 }
@@ -728,12 +728,12 @@ function WhatIf({ res }) {
       <div className="grid items-center gap-x-6 gap-y-3 md:grid-cols-[minmax(0,1fr)_auto]">
         <div>
           <input type="range" min={lo} max={hi} step={(hi - lo) / 400} value={x} onChange={(e) => setAt(Number(e.target.value))} aria-label="BTC price at expiry" aria-valuetext={`BTC ${n(p.btc, 0)}: ${signedUsd(p.pnl, 0)}`} className="h-7 w-full cursor-pointer accent-amber-400" />
-          <div className="mt-1 flex flex-wrap gap-1.5">{[-0.1, -0.05, -0.03, -0.02, -0.01, -0.005, 0, 0.005, 0.01, 0.02, 0.03, 0.05, 0.1].filter((f) => now && now * (1 + f) >= lo && now * (1 + f) <= hi && (f === 0 || Math.abs(f) >= (hi - lo) / now / 12)).map((f) => <button key={f} type="button" onClick={() => set(f)} className={`rounded-sm border px-2 py-0.5 font-mono text-[11.5px] ${Math.abs(move - f) < 0.0004 ? "border-amber-400/70 text-amber-200" : "border-line text-slate-300 hover:border-line2"}`}>{f === 0 ? "BTC now" : `${f > 0 ? "+" : "−"}${+Math.abs(f * 100).toFixed(1)}%`}</button>)}</div>
+          <div className="mt-1 flex flex-wrap gap-1.5">{[-0.1, -0.05, -0.03, -0.02, -0.01, -0.005, 0, 0.005, 0.01, 0.02, 0.03, 0.05, 0.1].filter((f) => now && now * (1 + f) >= lo && now * (1 + f) <= hi && (f === 0 || Math.abs(f) >= (hi - lo) / now / 12)).map((f) => <button key={f} type="button" onClick={() => set(f)} className={`rounded-sm border px-2 py-0.5 font-mono text-[12px] ${Math.abs(move - f) < 0.0004 ? "border-amber-400/70 text-amber-200" : "border-line text-slate-300 hover:border-line2"}`}>{f === 0 ? "BTC now" : `${f > 0 ? "+" : "−"}${+Math.abs(f * 100).toFixed(1)}%`}</button>)}</div>
         </div>
-        <div className="min-w-[190px] md:text-right"><div className="text-[12px] text-slate-400">BTC <b className="font-mono text-slate-100">{n(p.btc, 0)}</b> ({move >= 0 ? "+" : "−"}{Math.abs(move * 100).toFixed(1)}%)</div><div className={`font-mono text-[32px] font-bold leading-tight ${tone(p.pnl)}`}>{signedUsd(p.pnl, 0)}</div><div className="text-[12px] text-slate-400">{signedPct(p.pnl / cap)} of the capital</div></div>
+        <div className="min-w-[190px] md:text-right"><div className="text-[13px] text-slate-400">BTC <b className="font-mono text-slate-100">{n(p.btc, 0)}</b> ({move >= 0 ? "+" : "−"}{Math.abs(move * 100).toFixed(1)}%)</div><div className={`font-mono text-[32px] font-bold leading-tight ${tone(p.pnl)}`}>{signedUsd(p.pnl, 0)}</div><div className="text-[13px] text-slate-400">{signedPct(p.pnl / cap)} of the capital</div></div>
       </div>
       {used != null && <div className="mt-3 border-t border-line pt-3"><div className="relative flex h-5 overflow-hidden rounded-sm bg-panel2"><i className="block h-full bg-sky-400/60" style={{ width: w(used) }} /><i className="block h-full flex-1 bg-teal-500/20" />{p.pnl < 0 && <i className="absolute inset-y-0 right-0 bg-red-500/70" style={{ width: w(-p.pnl) }} />}</div>
-        <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-slate-300"><span><i className="mr-1.5 inline-block h-2.5 w-2.5 rounded-sm bg-sky-400/60" />Blocked for the trade <b className="font-mono">{usd(used, 0)}</b></span><span><i className="mr-1.5 inline-block h-2.5 w-2.5 rounded-sm bg-teal-500/30" />Free <b className="font-mono">{usd(cap - used, 0)}</b></span>{p.pnl < 0 && <span><i className="mr-1.5 inline-block h-2.5 w-2.5 rounded-sm bg-red-500/70" />Lost at this price <b className="font-mono">{usd(-p.pnl, 0)}</b></span>}</div></div>}
+        <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-slate-300"><span><i className="mr-1.5 inline-block h-2.5 w-2.5 rounded-sm bg-sky-400/60" />Blocked for the trade <b className="font-mono">{usd(used, 0)}</b></span><span><i className="mr-1.5 inline-block h-2.5 w-2.5 rounded-sm bg-teal-500/30" />Free <b className="font-mono">{usd(cap - used, 0)}</b></span>{p.pnl < 0 && <span><i className="mr-1.5 inline-block h-2.5 w-2.5 rounded-sm bg-red-500/70" />Lost at this price <b className="font-mono">{usd(-p.pnl, 0)}</b></span>}</div></div>}
     </Card>
   );
 }
@@ -858,14 +858,14 @@ export default function LotCalculator() {
                 <div className="mt-1 flex gap-1" data-testid="calc-keep-quick">
                   {[0, 10, 20].map((x) => { const v = x === 10 ? "" : r2((num(f.capital) || 0) * x / 100); const on = f.keep_free === v || (x !== 10 && f.keep_free !== "" && num(f.keep_free) === num(v));
                     return <button key={x} type="button" onClick={() => setForms((s) => ({ ...s, [calcKey]: { ...s[calcKey], keep_free: v } }))}
-                      className={`rounded-sm border px-1.5 py-0.5 font-mono text-[10.5px] ${on ? "border-amber-400/60 bg-amber-500/15 text-amber-300" : "border-line text-slate-400 hover:text-slate-100"}`}>{x}%</button>; })}
+                      className={`rounded-sm border px-1.5 py-0.5 font-mono text-[12px] ${on ? "border-amber-400/60 bg-amber-500/15 text-amber-300" : "border-line text-slate-400 hover:text-slate-100"}`}>{x}%</button>; })}
                 </div></Field>
               <Field label="Leverage"><Select data-testid="calc-leverage" value={String(f.leverage)} onChange={set("leverage")} options={levs} /></Field>
               <Field label="BTC price ($)" hint={live ? "live from Delta" : "typed by you"}><NumIn data-testid="calc-price" value={f.price} onChange={set("price", true)} /></Field>
             </div>
           </Card>
           <Card title="Premium of each leg" sub="$ per 1 BTC" testid="calc-premiums"
-            right={<span className={`inline-flex items-center gap-1.5 font-mono text-[10.5px] ${live ? "text-teal-300" : "text-amber-300"}`} data-testid="calc-live-state">
+            right={<span className={`inline-flex items-center gap-1.5 font-mono text-[12px] ${live ? "text-teal-300" : "text-amber-300"}`} data-testid="calc-live-state">
               <span className={`h-1.5 w-1.5 rounded-full ${live ? (busy ? "animate-pulse bg-teal-300" : "bg-teal-300") : "bg-amber-300"}`} />{live ? `LIVE${q?.fetched_ist ? ` ${q.fetched_ist}` : ""}` : "MANUAL"}</span>}>
             <div className="grid grid-cols-2 gap-x-3 gap-y-2.5">
               {LEGS[calcKey].map(([k, label]) => (
@@ -873,11 +873,11 @@ export default function LotCalculator() {
                   <NumIn data-testid={`calc-${k}`} value={f[k]} onChange={set(k, true)} /></Field>))}
             </div>
             <div className="mt-3 flex items-center justify-between gap-2">
-              <span className="min-w-0 text-[11px] leading-snug text-slate-500" data-testid="calc-expiry">{live ? (q?.expiry_label ? [`Expiry ${q.expiry_label}`, untilEntry(q.hours_to_entry, q.entry_label)].filter(Boolean).join(" · ") : "Fetching from Delta…") : "You typed a price: live update is paused."}</span>
+              <span className="min-w-0 text-[12px] leading-snug text-slate-500" data-testid="calc-expiry">{live ? (q?.expiry_label ? [`Expiry ${q.expiry_label}`, untilEntry(q.hours_to_entry, q.entry_label)].filter(Boolean).join(" · ") : "Fetching from Delta…") : "You typed a price: live update is paused."}</span>
               {live ? <Btn tone="ghost" data-testid="calc-refresh" disabled={busy} onClick={() => fetchLive(calcKey)}>Refresh</Btn> : <Btn data-testid="calc-go-live" onClick={() => setLive(true)}>Back to live</Btn>}
             </div>
             {live && q && !q.ok && q.note && <Note tone="amber" className="mt-2">{q.note}</Note>}
-            {live && q?.ok && q.hours_to_entry >= 1 && <p className="mt-2 text-[11px] leading-snug text-amber-200/80" data-testid="calc-early">Premiums now are higher than they will be at the entry time. Check again then.</p>}
+            {live && q?.ok && q.hours_to_entry >= 1 && <p className="mt-2 text-[12px] leading-snug text-amber-200/80" data-testid="calc-early">Premiums now are higher than they will be at the entry time. Check again then.</p>}
           </Card>
           {calcKey === "picks" && <PremiumLevels pr={res?.strategy === "picks" ? res.premium : null} skip={res?.strategy === "picks" && res.skip} putMin={res?.put_min} early={live && q?.ok && q.hours_to_entry > 0.25} table={f.table || TABLE}
             setTable={(k, v) => setForms((s) => ({ ...s, picks: { ...s.picks, table: { ...(s.picks.table || TABLE), [k]: v } } }))} reset={() => setForms((s) => ({ ...s, picks: { ...s.picks, table: TABLE } }))} />}
@@ -915,7 +915,7 @@ export default function LotCalculator() {
               <Card title={sat ? "The four legs" : "The two legs"} pad={false} sub={`${res.leverage}x · Delta blocks $${n(res.margin_per_btc, 0)} per 1 BTC sold${sat ? " · no stop: closed on Saturday at 17:04" : ""}`}><LegsTable res={res} /></Card>
               <Card title={sat ? "What can happen at expiry" : "If SL or target is hit"} pad={false}><Scenarios res={res} /></Card>
               <Expand label="How it is calculated" testid="calc-how">
-                <ul className="list-disc space-y-1 pl-5 text-[12px] leading-relaxed text-slate-400">
+                <ul className="list-disc space-y-1 pl-5 text-[13px] leading-relaxed text-slate-400">
                   <li>Capital that can be used = capital − capital kept free. {sat ? "All four legs get the same number of lots; the wings are paid in full." : "Half goes to each leg, with the same number of lots on both."} Lots are rounded down (1 lot = 0.001 BTC).</li>
                   <li>A sold leg needs BTC price ÷ leverage for every 1 BTC, plus the fee for opening and closing. This matched the “Funds req.” on seven Delta order tickets of 4 Dec 2026 to the cent.</li>
                   <li>{res.sl_note}</li>

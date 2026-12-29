@@ -52,10 +52,10 @@ export default function Register() {
             </div>
             <div><AuthLabel light={light}>Password</AuthLabel><PasswordInput value={f.password} onChange={set("password")} testid="register-password" placeholder="Create a strong password" light={light} autoComplete="new-password" /><StrengthMeter value={f.password} light={light} /></div>
             <div><AuthLabel light={light}>Confirm password</AuthLabel><PasswordInput value={f.confirm_password} onChange={set("confirm_password")} testid="register-confirm" placeholder="Repeat the password" light={light} autoComplete="new-password" />
-              {f.confirm_password && f.confirm_password !== f.password && <p className="mt-1 text-[11px] text-red-500">Passwords do not match</p>}</div>
+              {f.confirm_password && f.confirm_password !== f.password && <p className="mt-1 text-[12px] text-red-500">Passwords do not match</p>}</div>
             <AuthError>{err}</AuthError>
             <button disabled={busy} data-testid="register-submit" className="auth-btn w-full">{busy ? <><Spinner /> Creating account…</> : "Create account"}</button>
-            <p className={`text-center text-[13px] ${light ? "text-slate-600" : "text-slate-400"}`}>Already registered? <Link to="/login" data-testid="goto-login" className={`font-semibold hover:underline ${light ? "text-amber-700" : "text-amber-300"}`}>Sign in</Link></p>
+            <p className={`text-center text-[13.5px] ${light ? "text-slate-500" : "text-slate-400"}`}>Already registered? <Link to="/login" data-testid="goto-login" className={`font-semibold hover:underline ${light ? "text-amber-700" : "text-amber-300"}`}>Sign in</Link></p>
           </form>
         );
       }}

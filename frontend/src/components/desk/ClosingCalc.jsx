@@ -19,9 +19,9 @@ const Box = ({ label, hint, ...p }) => <Field label={label} hint={hint}><Input t
 function Tile({ label, value, sub, cls = "text-slate-50", testid }) {
   return (
     <div className="min-w-0 rounded-lg border border-line bg-panel2/60 px-3 py-2.5" data-testid={testid}>
-      <div className="text-[12px] leading-snug text-slate-400">{label}</div>
+      <div className="text-[13px] leading-snug text-slate-400">{label}</div>
       <div className={`mt-0.5 font-mono text-[20px] font-bold leading-snug ${cls}`}>{value}</div>
-      <div className="text-[11.5px] leading-snug text-slate-400">{sub}</div>
+      <div className="text-[12px] leading-snug text-slate-400">{sub}</div>
     </div>
   );
 }
@@ -75,11 +75,11 @@ export default function ClosingCalc({ Chart, WhatIf }) {
             <Box label="Capital ($)" data-testid="cc-capital" value={v.capital} onChange={set("capital")} />
             <Box label="Size leverage (x)" data-testid="cc-leverage" value={v.leverage} onChange={set("leverage")} />
           </div>
-          <div className="mt-3" role="group" aria-label="Lots"><div className="mb-1 text-[12px] text-slate-400">Lots</div>
-            <div className="flex rounded-md border border-line2 p-0.5">{[["signal", "By the signal"], ["own", "My own lots"]].map(([k, t]) => <button key={k} type="button" aria-pressed={mode === k} data-testid={`cc-mode-${k}`} onClick={() => { setMode(k); if (k === "own" && !v.lots) setV((s) => ({ ...s, lots: "200" })); }} className={`flex-1 rounded px-2 py-1.5 text-[13px] font-semibold ${mode === k ? "bg-amber-400 text-[#080a0d]" : "text-slate-300 hover:text-white"}`}>{t}</button>)}</div>
+          <div className="mt-3" role="group" aria-label="Lots"><div className="mb-1 text-[13px] text-slate-400">Lots</div>
+            <div className="flex rounded-md border border-line2 p-0.5">{[["signal", "By the signal"], ["own", "My own lots"]].map(([k, t]) => <button key={k} type="button" aria-pressed={mode === k} data-testid={`cc-mode-${k}`} onClick={() => { setMode(k); if (k === "own" && !v.lots) setV((s) => ({ ...s, lots: "200" })); }} className={`flex-1 rounded px-2 py-1.5 text-[13.5px] font-semibold ${mode === k ? "bg-amber-400 text-[#080a0d]" : "text-slate-300 hover:text-white"}`}>{t}</button>)}</div>
             {mode === "own" && <div className="mt-2"><Box label="Lots in both automations" data-testid="cc-lots" value={v.lots} onChange={set("lots")} /></div>}</div>
         </Card>
-        <Card title="Prices, $ for 1 BTC" testid="cc-prices" right={<span className={`text-[12px] ${live ? "text-teal-300" : "text-amber-300"}`}>{live ? `Live${q?.fetched_ist ? ` ${q.fetched_ist}` : ""}` : "Typed by you"}</span>}>
+        <Card title="Prices, $ for 1 BTC" testid="cc-prices" right={<span className={`text-[13px] ${live ? "text-teal-300" : "text-amber-300"}`}>{live ? `Live${q?.fetched_ist ? ` ${q.fetched_ist}` : ""}` : "Typed by you"}</span>}>
           <div className="grid grid-cols-2 gap-x-3 gap-y-2.5">
             <Box label="BTC price" data-testid="cc-price" value={v.price ?? ""} onChange={set("price", true)} /><Box label="Strike you sell" value={v.strike ?? ""} onChange={set("strike", true)} />
             <Box label="Put bid" data-testid="cc-put" value={v.put ?? ""} onChange={set("put", true)} /><Box label="Call bid" data-testid="cc-call" value={v.call ?? ""} onChange={set("call", true)} />
@@ -98,14 +98,14 @@ export default function ClosingCalc({ Chart, WhatIf }) {
             <p className="font-mono text-[34px] font-bold leading-none text-amber-300">NOT YET</p>
             <p className="mt-2 max-w-[70ch] text-[14px] leading-relaxed text-slate-200">The signal for {until} comes at 5:01 PM on the <Link to="/closing-bell" className="text-amber-300 underline">Closing Bell page</Link>. The prices on the left are from now, hours before the trade, and will be much lower then. So a result from them would be wrong.</p>
             <p className="mt-3 text-[15px] text-slate-200" data-testid="cc-sizes">On a trade day: <b className="font-mono text-amber-300">{n(res.normal_lots, 0)} lots</b> of each option.</p>
-            <div className="mt-4 flex flex-wrap items-center gap-3"><Btn data-testid="cc-example" onClick={example}>Try with example prices</Btn><span className="text-[13px] text-slate-400">or type your own prices on the left</span></div>
+            <div className="mt-4 flex flex-wrap items-center gap-3"><Btn data-testid="cc-example" onClick={example}>Try with example prices</Btn><span className="text-[13.5px] text-slate-400">or type your own prices on the left</span></div>
           </section>
         ) : !d ? <Card><Empty>{res?.missing?.length ? `Still needed: ${res.missing.join(", ")}.` : res?.warnings?.[0]?.text || "Calculating…"}</Empty></Card> : (
           <>
             <section className={`flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-lg border-2 px-4 py-3.5 ${skip ? "border-red-400/70 bg-red-500/[0.08]" : "border-teal-400/70 bg-teal-500/[0.08]"}`} data-testid="cc-decision" aria-live="polite">
               <div><p className={`font-mono text-[40px] font-bold leading-none ${skip ? "text-red-300" : "text-teal-300"}`}>{d.action}</p><p className="mt-1.5 text-[14px] text-slate-200">{d.why}.</p></div>
-              {!skip && <div><p className="text-[13px] text-slate-400">By the rule</p><p className="font-mono text-[28px] font-bold leading-tight text-slate-50" data-testid="cc-signal-lots">{n(res.signal_lots, 0)} lots</p></div>}
-              <ul className="space-y-1 text-[13px] text-slate-300">{d.checks.map((c) => <li key={c.key} className="flex justify-between gap-5"><span>{c.label}</span><b className={`font-mono ${c.ok ? "text-teal-300" : "text-red-300"}`}>{c.key === "put" ? usd(c.value, 1) : pct(c.value)}</b></li>)}
+              {!skip && <div><p className="text-[13.5px] text-slate-400">By the rule</p><p className="font-mono text-[28px] font-bold leading-tight text-slate-50" data-testid="cc-signal-lots">{n(res.signal_lots, 0)} lots</p></div>}
+              <ul className="space-y-1 text-[13.5px] text-slate-300">{d.checks.map((c) => <li key={c.key} className="flex justify-between gap-5"><span>{c.label}</span><b className={`font-mono ${c.ok ? "text-teal-300" : "text-red-300"}`}>{c.key === "put" ? usd(c.value, 1) : pct(c.value)}</b></li>)}
                 <li className="flex justify-between gap-5"><span>Both bids together</span><b className="font-mono text-slate-50">{usd(d.premium, 1)} ({pct(d.ratio, 2)} of BTC)</b></li></ul>
             </section>
             {res.warnings.map((w) => <Note key={w.text} tone={w.level === "red" ? "red" : "amber"}>{w.text}</Note>)}
@@ -123,9 +123,9 @@ export default function ClosingCalc({ Chart, WhatIf }) {
                 <WhatIf res={res} />
                 <Card title="Profit or loss by where BTC settles at 5:30 PM" sub="held to the end, without the stop"><Chart res={res} /></Card>
                 <Card title="What can happen" pad={false}><div className="overflow-x-auto scroll-thin"><table className="desk-table" data-testid="cc-scenarios"><thead><tr><th>What happens</th><th className="num">Profit / loss</th><th className="num">Of the capital</th></tr></thead>
-                  <tbody>{res.scenarios.map((s) => <tr key={s.key}><td><b className="font-semibold text-slate-100">{s.label}</b><div className="text-[12px] text-slate-400">{s.note}</div></td><td className={`num font-semibold ${tone(s.pnl)}`}>{signedUsd(s.pnl, 0)}</td><td className={`num ${tone(s.pnl)}`}>{pct(s.pct, 1)}</td></tr>)}
+                  <tbody>{res.scenarios.map((s) => <tr key={s.key}><td><b className="font-semibold text-slate-100">{s.label}</b><div className="text-[13px] text-slate-400">{s.note}</div></td><td className={`num font-semibold ${tone(s.pnl)}`}>{signedUsd(s.pnl, 0)}</td><td className={`num ${tone(s.pnl)}`}>{pct(s.pct, 1)}</td></tr>)}
                     {res.breakeven.length === 2 && <tr><td><b className="font-semibold text-slate-100">No loss between</b></td><td className="num" colSpan={2}>${n(res.breakeven[0], 0)} and ${n(res.breakeven[1], 0)}</td></tr>}</tbody></table></div></Card>
-                <p className="text-[12.5px] leading-relaxed text-slate-400">Lots = capital × leverage ÷ 2 ÷ BTC price × 1,000 for each option. The blocked money is an estimate: both sold options at BTC price ÷ leverage, plus the protection and fees. Delta shows the real figure. Results are after fees and GST.</p>
+                <p className="text-[13px] leading-relaxed text-slate-400">Lots = capital × leverage ÷ 2 ÷ BTC price × 1,000 for each option. The blocked money is an estimate: both sold options at BTC price ÷ leverage, plus the protection and fees. Delta shows the real figure. Results are after fees and GST.</p>
               </>)}
           </>)}
       </div>

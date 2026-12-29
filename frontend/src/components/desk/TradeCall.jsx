@@ -18,7 +18,7 @@ export function Checks({ rows, small }) {
       <li key={r.key} className={`grid grid-cols-[22px_minmax(0,1fr)_auto] items-baseline gap-x-2.5 px-3 ${small ? "py-1.5 text-[13.5px]" : "py-2 text-[16px]"}`}>
         <b className={r.ok ? "text-teal-300" : "text-red-400"} aria-label={r.ok ? "passed" : "failed"}>{r.ok ? "✓" : "✗"}</b>
         <span className="text-slate-100">{r.label}</span>
-        <span className="text-right"><b className={`font-mono ${r.ok ? "text-teal-300" : "text-red-300"}`}>{r.now}</b>{r.need !== "Yes" && <span className="ml-2 text-[13px] text-slate-400 max-sm:ml-0 max-sm:block">needs {r.need}</span>}</span>
+        <span className="text-right"><b className={`font-mono ${r.ok ? "text-teal-300" : "text-red-300"}`}>{r.now}</b>{r.need !== "Yes" && <span className="ml-2 text-[13.5px] text-slate-400 max-sm:ml-0 max-sm:block">needs {r.need}</span>}</span>
       </li>))}</ul>
   );
 }
@@ -35,7 +35,7 @@ function Loud({ c, now, link }) {
       <p className={`call-blink mt-2 text-[44px] font-black leading-[1.02] tracking-tight sm:text-[72px] ${idle ? "text-amber-300" : skip ? "text-red-500" : "text-teal-300"}`} data-testid="call-word">{word}</p>
       {c.why && <p className={`mt-2 text-[18px] font-semibold ${skip ? "text-red-200" : "text-slate-100"}`}>{c.why}.</p>}
       <Checks rows={c.rows} />
-      {c.read && <p className="mt-1.5 text-[13px] text-slate-400">Prices read on Delta at <span className="font-mono">{c.read}</span></p>}
+      {c.read && <p className="mt-1.5 text-[13.5px] text-slate-400">Prices read on Delta at <span className="font-mono">{c.read}</span></p>}
       {c.like && <p className="mt-3 text-[15px] text-slate-200" data-testid="call-like">{c.like.same ? "In the backtest, this happened on" : "The backtest skipped"} {n(c.like.days, 0)} days{c.like.same ? " for the same reason" : ""}. Trading them all: <b className={`font-mono ${c.like.net < 0 ? "text-red-300" : "text-teal-300"}`}>{signedUsd(c.like.net, 0)}</b> at your size, {n(c.like.won * 100, 0)}% won.</p>}
       <ol className="mt-4 space-y-2">{c.do.map((d) => <li key={d.t + d.x} className="grid grid-cols-[64px_minmax(0,1fr)] gap-x-3 text-[17px] leading-snug text-slate-50"><b className="font-mono text-amber-300">{d.t}</b><span>{d.x}</span></li>)}</ol>
       {!skip && c.delta_leverage && <p className="mt-3 text-[15px] text-slate-300">Leverage to type on Delta: <b className="font-mono text-slate-50">{c.delta_leverage}x</b>. Buy the protection first, then sell.</p>}
@@ -47,10 +47,29 @@ function Quiet({ c, now, link }) {
   const today = day(c.ts) === day(now), skip = c.action === "SKIP";
   return (
     <section className="flex flex-wrap items-center justify-between gap-x-8 gap-y-2 rounded-lg border border-line bg-panel px-4 py-3" data-testid={`call-${c.key}`}>
-      <div className="min-w-0"><p className="text-[13px] text-slate-400">{link ? <Link to={c.to} className="text-slate-200 hover:underline">{c.name}</Link> : "Next call"}</p>
+      <div className="min-w-0"><p className="text-[13.5px] text-slate-400">{link ? <Link to={c.to} className="text-slate-200 hover:underline">{c.name}</Link> : "Next call"}</p>
         <p className="text-[17px] font-semibold text-slate-50">TRADE or SKIP comes at <span className="font-mono text-amber-300">{hm(c.ts - 120)}</span> {today ? "today" : `on ${dmy(day(c.ts))}`}, 2 minutes before {c.clock}</p>
         {c.why && <p className="mt-0.5 text-[13.5px] text-slate-300">{c.action ? <>If it came now: <b className={skip ? "text-red-300" : "text-teal-300"}>{c.action}</b>. {c.why}.</> : `${c.why}.`}{c.next ? ` Next trade that fits: ${c.next.trade}, ${hm(c.next.ts)} ${day(c.next.ts) === day(now) ? "today" : `on ${dmy(day(c.next.ts))}`}.` : ""}</p>}<Checks rows={c.rows} small /></div>
-      <div className="text-right"><p className="text-[13px] text-slate-400">Call in</p><p className="font-mono text-[24px] font-bold text-amber-300" data-testid="call-count">{left(c.ts - 120 - now)}</p></div>
+      <div className="flex items-baseline gap-3 sm:block sm:text-right"><p className="text-[13.5px] text-slate-400">Call in</p><p className="font-mono text-[24px] font-bold text-amber-300" data-testid="call-count">{left(c.ts - 120 - now)}</p></div>
+    </section>
+  );
+}
+
+/** Two or more calls still to come: one short list, the next one first and bigger. Used on the Dashboard and the Strategy Board. */
+function Coming({ calls, now }) {
+  const list = [...calls].sort((a, b) => a.ts - b.ts);
+  return (
+    <section className="rounded-lg border border-line2 bg-panel" data-testid="call-list">
+      <h2 className="px-4 pb-1 pt-3 text-[15px] font-semibold text-slate-50">What comes next<span className="ml-2 font-normal text-slate-400">TRADE or SKIP comes 2 minutes before each trade</span></h2>
+      <ul className="divide-y divide-line">{list.map((c, i) => { const today = day(c.ts) === day(now), skip = c.action === "SKIP"; return (
+        <li key={c.key} data-testid={`call-${c.key}`}>
+          <Link to={c.to} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 px-4 py-3 hover:bg-raised/60 md:grid-cols-[minmax(0,1fr)_200px_170px]">
+            <span className="min-w-0"><b className={`font-semibold text-slate-50 ${i ? "text-[15px]" : "text-[18px]"}`}>{c.name}</b>
+              <span className="block text-[13.5px] text-slate-300">{c.action ? <>Now it would be <b className={skip ? "text-red-300" : "text-teal-300"}>{c.action}</b>. {c.why}.</> : c.why ? `${c.why}.` : c.trade}</span></span>
+            <span className="text-[14px] text-slate-300 max-md:col-start-1">Call at <b className="font-mono text-slate-50">{hm(c.ts - 120)}</b> {today ? "today" : dmy(day(c.ts))}</span>
+            <span className={`whitespace-nowrap text-right font-mono font-bold text-amber-300 max-md:col-start-2 max-md:row-span-2 max-md:row-start-1 ${i ? "text-[16px]" : "text-[22px]"}`} data-testid="call-count">{left(c.ts - 120 - now)}</span>
+          </Link>
+        </li>); })}</ul>
     </section>
   );
 }
@@ -61,5 +80,6 @@ export default function TradeCall({ s = "all", link = false }) {
   useEffect(() => { if (d) got.current = Date.now(); }, [d]);
   const old = got.current && Date.now() - got.current > 20000;      // the internet or the server is away: an old call is never shown as the call of now
   if (!d?.calls?.length) return null;
-  return <div className="space-y-3" data-testid="trade-call">{d.calls.map((c) => (now >= c.ts - 120 && now < c.ts + 420 ? <Loud key={c.key} c={old ? { ...c, action: null, rows: [], like: null, read: null, why: "No new prices for 20 seconds. Check your internet. Do not trade until TRADE or SKIP is here again", do: [] } : c} now={now} link={link} /> : <Quiet key={c.key} c={c} now={now} link={link} />))}</div>;
+  const loud = (c) => now >= c.ts - 120 && now < c.ts + 420, soon = d.calls.filter((c) => !loud(c)), list = soon.length > 1;
+  return <div className="space-y-3" data-testid="trade-call">{d.calls.map((c) => (list && !loud(c) ? null : loud(c) ? <Loud key={c.key} c={old ? { ...c, action: null, rows: [], like: null, read: null, why: "No new prices for 20 seconds. Check your internet. Do not trade until TRADE or SKIP is here again", do: [] } : c} now={now} link={link} /> : <Quiet key={c.key} c={c} now={now} link={link} />))}{list && <Coming calls={soon} now={now} />}</div>;
 }

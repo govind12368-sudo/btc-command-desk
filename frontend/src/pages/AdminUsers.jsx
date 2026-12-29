@@ -24,7 +24,7 @@ function Door({ mode, reload }) {
     <Card title="Who may make an account?" testid="settings-registration-mode"><div className="space-y-1.5" role="radiogroup" aria-label="Who may make an account">{MODES.map(([k, name, what]) => (
       <button key={k} type="button" role="radio" aria-checked={mode === k} disabled={busy || mode === k} data-testid={`registration-${k}`} onClick={() => set(k)} className={`flex w-full items-start gap-3 rounded-sm border px-3 py-2 text-left transition-colors ${mode === k ? "border-amber-500/60 bg-amber-500/[0.07]" : "border-line hover:border-line2"}`}>
         <span className={`mt-0.5 grid h-4 w-4 shrink-0 place-content-center rounded-full border ${mode === k ? "border-amber-400 bg-amber-400 text-slate-950" : "border-line2"}`}>{mode === k && <Check size={11} strokeWidth={3.5} />}</span>
-        <span><span className="block text-[13.5px] font-semibold text-slate-100">{name}</span><span className="block text-[12.5px] leading-snug text-slate-400">{what}</span></span></button>))}</div></Card>
+        <span><span className="block text-[13.5px] font-semibold text-slate-100">{name}</span><span className="block text-[13px] leading-snug text-slate-400">{what}</span></span></button>))}</div></Card>
   );
 }
 
@@ -32,13 +32,13 @@ function Person({ u, act }) {
   const [say, dot] = STATE[u.status] || STATE.disabled, admin = u.role === "admin", quiet = u.status === "active" && !admin && u.last_seen && Date.now() - Date.parse(u.last_seen) > 30 * 86400e3;
   return (
     <li className="grid gap-x-5 gap-y-2.5 py-3 first:pt-0 last:pb-0 lg:grid-cols-[minmax(210px,1.2fr)_minmax(0,1.6fr)_190px] lg:items-center" data-testid={`user-row-${u.username || u.id}`}>
-      <div className="flex min-w-0 items-center gap-3"><span className="grid h-9 w-9 shrink-0 place-content-center rounded-full border border-line2 bg-raised text-[13px] font-bold text-slate-100">{(u.name || u.username || u.email).slice(0, 1).toUpperCase()}</span>
-        <div className="min-w-0"><div className="truncate text-[14px] font-semibold text-slate-50">{u.name || u.username}{admin && <span className="ml-2 text-[12px] font-normal text-amber-300">you, administrator</span>}</div><div className="truncate text-[12px] text-slate-500">{u.email}</div></div></div>
-      <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-[12.5px] sm:grid-cols-4">
-        <div><dt className="text-[11px] text-slate-500">Account</dt><dd className="flex items-center gap-1.5 text-slate-200" data-testid={`user-status-${u.username || u.id}`}><i className={`h-2 w-2 rounded-full ${dot}`} />{say}</dd></div>
-        <div><dt className="text-[11px] text-slate-500">Last here</dt><dd className={quiet ? "text-amber-300" : "text-slate-200"} title={u.last_seen ? ist(u.last_seen) : undefined}>{u.last_seen ? ago(u.last_seen) : "never"}</dd></div>
-        <div><dt className="text-[11px] text-slate-500">Signed in, 30 days</dt><dd className="font-mono text-slate-200">{u.signins_30}</dd></div>
-        <div><dt className="text-[11px] text-slate-500">Email checked</dt><dd className="text-slate-200">{u.email_verified ? "yes" : "not yet"}</dd></div>
+      <div className="flex min-w-0 items-center gap-3"><span className="grid h-9 w-9 shrink-0 place-content-center rounded-full border border-line2 bg-raised text-[13.5px] font-bold text-slate-100">{(u.name || u.username || u.email).slice(0, 1).toUpperCase()}</span>
+        <div className="min-w-0"><div className="truncate text-[14px] font-semibold text-slate-50">{u.name || u.username}{admin && <span className="ml-2 text-[13px] font-normal text-amber-300">you, administrator</span>}</div><div className="truncate text-[13px] text-slate-500">{u.email}</div></div></div>
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-[13px] sm:grid-cols-4">
+        <div><dt className="text-[12px] text-slate-500">Account</dt><dd className="flex items-center gap-1.5 text-slate-200" data-testid={`user-status-${u.username || u.id}`}><i className={`h-2 w-2 rounded-full ${dot}`} />{say}</dd></div>
+        <div><dt className="text-[12px] text-slate-500">Last here</dt><dd className={quiet ? "text-amber-300" : "text-slate-200"} title={u.last_seen ? ist(u.last_seen) : undefined}>{u.last_seen ? ago(u.last_seen) : "never"}</dd></div>
+        <div><dt className="text-[12px] text-slate-500">Signed in, 30 days</dt><dd className="font-mono text-slate-200">{u.signins_30}</dd></div>
+        <div><dt className="text-[12px] text-slate-500">Email checked</dt><dd className="text-slate-200">{u.email_verified ? "yes" : "not yet"}</dd></div>
       </dl>
       <div className="flex flex-wrap items-center gap-2 lg:justify-end">{!admin && <>
         {u.status === "active" && u.devices.length > 0 && <Sure tone="ghost" testid={`user-signout-${u.username || u.id}`} label="Sign out" ask="End this person's sign-ins? They can sign in again." yes="Yes, sign out" onYes={() => act(u, "signout")} />}
@@ -66,14 +66,14 @@ export default function AdminUsers() {
       <PageHead title="User Management" sub="Who can come in, who waits for you, and what they see." />
       <div className="grid items-start gap-4 lg:grid-cols-2">
         <Answer testid="users-answer" dial={<Dial value={data.pending || inn} label={data.pending ? "waiting" : "can sign in"} share={data.pending ? 0.35 : inn / Math.max(1, data.total)} color={data.pending ? WATCH : GOOD} />} head={data.pending ? `${data.pending} ${data.pending === 1 ? "person waits" : "people wait"} for you` : "Nobody waits for you"} sub={data.pending ? "Approve or refuse in the list below." : `${data.total} accounts in all. You are the only administrator, and signing up never gives that right.`}>
-          <div className="text-[12.5px] text-slate-400"><b className="font-semibold text-slate-200">What a user sees</b><div className="mt-2 flex flex-wrap gap-1.5">{see.map((x) => <span key={x} className="rounded-sm border border-line bg-panel2 px-2 py-0.5 text-[12px] text-slate-300">{x}</span>)}</div>
+          <div className="text-[13px] text-slate-400"><b className="font-semibold text-slate-200">What a user sees</b><div className="mt-2 flex flex-wrap gap-1.5">{see.map((x) => <span key={x} className="rounded-sm border border-line bg-panel2 px-2 py-0.5 text-[13px] text-slate-300">{x}</span>)}</div>
             <p className="mt-2.5 leading-snug">Never the strategy rules, the largest drop, your bots, your money or these System pages.</p></div>
         </Answer>
         <Door mode={data.registration_mode} reload={reload} />
       </div>
       <Card title="Accounts" testid="users-table" right={<Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a name or email" data-testid="users-search" className="!w-44" />}>
         {users.length ? <ul className="divide-y divide-line/60">{users.map((u) => <Person key={u.id} u={u} act={act} />)}</ul> : <Empty>No account has "{q}" in it.</Empty>}</Card>
-      <p className="text-[12px] text-slate-500">Passwords are stored scrambled. Nobody can read them, not even you.</p>
+      <p className="text-[13px] text-slate-500">Passwords are stored scrambled. Nobody can read them, not even you.</p>
     </div>
   );
 }

@@ -33,7 +33,7 @@ export function Chip({ status, label, testid, className = "" }) {
   const u = String(status || "UNAVAILABLE").toUpperCase();
   const st = STYLES[MAP[u] || (u.includes("BULL") ? "teal" : u.includes("BEAR") ? "red" : "slate")];
   return (
-    <span data-testid={testid} className={`inline-flex items-center gap-1 rounded-sm border px-1.5 py-px font-mono text-[10px] font-semibold tracking-wide whitespace-nowrap ${st} ${className}`}>
+    <span data-testid={testid} className={`inline-flex items-center gap-1 rounded-sm border px-1.5 py-px font-mono text-[12px] font-semibold tracking-wide whitespace-nowrap ${st} ${className}`}>
       {label || statusLabel(status)}
     </span>
   );
@@ -60,14 +60,14 @@ export function Card({ title, right, children, className = "", testid, sub, pad 
       {(title || right) && (
         <header className="desk-card-head">
           <div className="flex min-w-0 items-center gap-2">
-            {title && <h3 className="truncate text-[13px] font-semibold tracking-tight text-slate-100">{title}</h3>}
-            {sub && !long && <span className="hidden truncate font-mono text-[10.5px] text-slate-500 sm:inline">{sub}</span>}
+            {title && <h3 className="truncate text-[14.5px] font-semibold tracking-tight text-slate-50">{title}</h3>}
+            {sub && !long && <span className="hidden truncate text-[12.5px] text-slate-400 sm:inline">{sub}</span>}
             {long && <InfoToggle open={open} onClick={() => setOpen(!open)} />}
           </div>
-          {right && <div className="flex shrink-0 flex-wrap items-center gap-1.5">{right}</div>}
+          {right && <div className="flex min-w-0 flex-wrap items-center gap-1.5 sm:shrink-0">{right}</div>}
         </header>
       )}
-      {long && open && <div className="border-b border-line bg-panel2/70 px-3 py-2 text-[12px] leading-relaxed text-slate-400">{sub}</div>}
+      {long && open && <div className="border-b border-line bg-panel2/70 px-3 py-2 text-[13px] leading-relaxed text-slate-400">{sub}</div>}
       <div className={pad ? "p-3" : ""}>{children}</div>
     </section>
   );
@@ -81,10 +81,10 @@ export function RuleCard({ title = "Strategy rule", items, children, testid = "s
   return (
     <section data-testid={testid} className="rounded-sm border border-amber-500/35 bg-amber-500/[0.04]">
       <header className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-500/25 px-3 py-1.5">
-        <h3 className="text-[13px] font-semibold tracking-tight text-slate-100">{title}</h3>
-        <span className="rounded-sm border border-amber-400/50 px-1.5 py-0.5 font-mono text-[10.5px] text-amber-300">Admin only · users cannot see this</span>
+        <h3 className="text-[13.5px] font-semibold tracking-tight text-slate-100">{title}</h3>
+        <span className="rounded-sm border border-amber-400/50 px-1.5 py-0.5 font-mono text-[12px] text-amber-300">Admin only · users cannot see this</span>
       </header>
-      <div className="space-y-1.5 px-3 py-2.5 text-[12.5px] leading-relaxed text-slate-300">
+      <div className="space-y-1.5 px-3 py-2.5 text-[13px] leading-relaxed text-slate-300">
         {children}
         {list.map((it, i) => (typeof it === "string"
           ? <p key={i}>{it}</p>
@@ -97,8 +97,8 @@ export function RuleCard({ title = "Strategy rule", items, children, testid = "s
 export function KV({ k, v, mono = true, testid, className = "" }) {
   return (
     <div className={`flex items-baseline justify-between gap-3 border-b border-line/50 py-[5px] last:border-0 ${className}`}>
-      <span className="text-[12px] text-slate-400">{k}</span>
-      <span data-testid={testid} className={`${mono ? "font-mono" : ""} text-right text-[12.5px] text-slate-100`}>{v}</span>
+      <span className="text-[13px] text-slate-400">{k}</span>
+      <span data-testid={testid} className={`${mono ? "font-mono" : ""} text-right text-[13px] text-slate-100`}>{v}</span>
     </div>
   );
 }
@@ -108,9 +108,9 @@ export function Stat({ label, value, sub, testid, valueClass = "" }) {
   const long = sub && textLen(sub) > 48;
   return (
     <div className="desk-card px-3 py-2" title={long && typeof sub === "string" ? sub : undefined}>
-      <div className="truncate font-mono text-[10.5px] text-slate-400">{label}</div>
+      <div className="truncate font-mono text-[12px] text-slate-400">{label}</div>
       <div data-testid={testid} className={`mt-0.5 truncate font-mono text-[19px] font-semibold leading-tight text-slate-50 ${valueClass}`}>{value}</div>
-      {sub && <div className={`mt-0.5 text-[11px] text-slate-500 ${long ? "truncate" : ""}`}>{sub}</div>}
+      {sub && <div className={`mt-0.5 text-[12px] text-slate-500 ${long ? "truncate" : ""}`}>{sub}</div>}
     </div>
   );
 }
@@ -121,9 +121,9 @@ export function KpiStrip({ items, testid, className = "" }) {
     <div data-testid={testid} className={`desk-card grid divide-line overflow-hidden ${className}`} style={{ gridTemplateColumns: `repeat(auto-fit, minmax(128px, 1fr))` }}>
       {items.filter(Boolean).map((it, i) => (
         <div key={i} className="border-b border-r border-line/70 px-3 py-2" title={it.title}>
-          <div className="truncate font-mono text-[10.5px] text-slate-400">{it.label}</div>
+          <div className="truncate font-mono text-[12px] text-slate-400">{it.label}</div>
           <div className={`truncate font-mono text-[17px] font-semibold leading-snug ${it.cls || "text-slate-50"}`}>{it.value}</div>
-          {it.sub && <div className="truncate text-[11px] text-slate-500">{it.sub}</div>}
+          {it.sub && <div className="truncate text-[12px] text-slate-500">{it.sub}</div>}
         </div>
       ))}
     </div>
@@ -136,10 +136,10 @@ export function More({ label = "More info", children, testid, className = "" }) 
   return (
     <div className={className}>
       <button type="button" data-testid={testid} onClick={() => setOpen(!open)} aria-expanded={open}
-        className="inline-flex items-center gap-1 font-mono text-[11px] text-amber-400/90 transition-colors hover:text-amber-300">
+        className="inline-flex items-center gap-1 font-mono text-[12px] text-amber-400/90 transition-colors hover:text-amber-300">
         <ChevronDown size={12} className={`transition-transform ${open ? "rotate-180" : ""}`} /> {open ? "Less" : label}
       </button>
-      {open && <div className="mt-1.5 rounded-sm border border-line bg-panel2 p-2.5 text-[12px] leading-relaxed text-slate-300">{children}</div>}
+      {open && <div className="mt-1.5 rounded-sm border border-line bg-panel2 p-2.5 text-[13px] leading-relaxed text-slate-300">{children}</div>}
     </div>
   );
 }
@@ -161,13 +161,13 @@ export function PageHead({ title, sub, right }) {
         </div>
         {right && <div className="flex flex-wrap items-center gap-2">{right}</div>}
       </div>
-      {sub && (!long || open) && <p className={`mt-1 max-w-4xl text-[12.5px] leading-relaxed text-slate-400 ${long ? "rounded-sm border border-line bg-panel2/70 px-3 py-2" : ""}`}>{sub}</p>}
+      {sub && (!long || open) && <p className={`mt-1 max-w-4xl text-[13px] leading-relaxed text-slate-400 ${long ? "rounded-sm border border-line bg-panel2/70 px-3 py-2" : ""}`}>{sub}</p>}
     </div>
   );
 }
 
 export function Empty({ children }) {
-  return <div className="rounded-sm border border-dashed border-line p-4 text-center font-mono text-[11.5px] text-slate-500">{children}</div>;
+  return <div className="rounded-sm border border-dashed border-line p-4 text-center font-mono text-[12px] text-slate-500">{children}</div>;
 }
 
 /** Note: info notes show one line with "More"; warnings show two. */
@@ -183,10 +183,10 @@ export function Note({ children, tone = "slate", className = "" }) {
   const clamp = tone === "slate" || tone === "plain" ? "line-clamp-1" : "line-clamp-2";
   if (children == null || children === "" || children === false) return null;
   return (
-    <div className={`flex items-start gap-2 rounded-sm border px-2.5 py-1.5 ${tone === "plain" ? "text-[11.5px]" : "text-[12px]"} leading-relaxed ${c} ${className}`}>
+    <div className={`flex items-start gap-2 rounded-sm border px-2.5 py-1.5 ${tone === "plain" ? "text-[12px]" : "text-[13px]"} leading-relaxed ${c} ${className}`}>
       <div ref={ref} className={`min-w-0 flex-1 ${open ? "" : clamp}`}>{children}</div>
       {(clamped || open) && (
-        <button type="button" onClick={() => setOpen(!open)} className="shrink-0 font-mono text-[10.5px] text-amber-400/90 hover:text-amber-300">{open ? "less" : "more"}</button>
+        <button type="button" onClick={() => setOpen(!open)} className="shrink-0 font-mono text-[12px] text-amber-400/90 hover:text-amber-300">{open ? "less" : "more"}</button>
       )}
     </div>
   );
@@ -205,7 +205,7 @@ export function Tabs({ items, value, onChange, testid }) {
     <div data-testid={testid} className="inline-flex flex-wrap overflow-hidden rounded-sm border border-line bg-panel2">
       {items.map(([k, label]) => (
         <button key={k} type="button" onClick={() => onChange(k)} data-testid={`${testid || "tab"}-${k}`}
-          className={`border-r border-line px-3 py-1.5 text-[12px] font-medium last:border-r-0 transition-colors ${value === k ? "bg-amber-500/15 text-amber-300" : "text-slate-400 hover:bg-raised hover:text-slate-100"}`}>
+          className={`border-r border-line px-3 py-1.5 text-[13px] font-medium last:border-r-0 transition-colors ${value === k ? "bg-amber-500/15 text-amber-300" : "text-slate-400 hover:bg-raised hover:text-slate-100"}`}>
           {label}
         </button>
       ))}
@@ -222,7 +222,7 @@ export function usePaged(rows, step = 100, resetKey = "") {
   let footer = null;
   if (list.length > step) {
     footer = (
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-2 py-1.5 font-mono text-[11px] text-slate-500" data-testid="pager">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-2 py-1.5 font-mono text-[12px] text-slate-500" data-testid="pager">
         <span>Showing {shown.length.toLocaleString("en-US")} of {list.length.toLocaleString("en-US")} rows</span>
         <span className="flex gap-3">
           {list.length > count && <button type="button" onClick={() => setCount(count + step)} className="text-amber-400 hover:text-amber-300">Show {Math.min(step, list.length - count)} more</button>}

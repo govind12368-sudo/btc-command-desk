@@ -13,7 +13,7 @@ import { DayFilterBar, FilterSummary, SupportLine, useDayFilter, useSupport, mat
 function Stat({ label, value, tone = "text-slate-50" }) {
   return (
     <div className="rounded-lg border border-line bg-panel2/60 px-3 py-2.5">
-      <div className="text-[11.5px] text-slate-400">{label}</div>
+      <div className="text-[12px] text-slate-400">{label}</div>
       <div className={`font-mono text-lg font-bold ${tone}`}>{value}</div>
     </div>
   );
@@ -61,15 +61,15 @@ export default function PlanA() {
               {pageRows.map((r) => (
                 <tr key={r.signal_id} className={r.taken === "Skip" ? "opacity-60" : ""}>
                   <SignalCell id={r.signal_id} captured={(r.captured_ist || "").slice(5).replace("-", "/")} />
-                  <td className="whitespace-nowrap text-[12px]"><span className={DIR_TONE[r.model_dir]}>{r.model_dir}</span> <span className="text-slate-500">→</span> <span className={`font-semibold ${DIR_TONE[r.plan_dir] || "text-slate-500"}`}>{r.plan_dir || "—"}</span></td>
-                  <td><DayChip type={r.day_type} /><span className="block text-[10.5px] text-slate-500">{PLAYBOOK_NAME[r.playbook] || ""}</span><SupportLine sup={sup[r.signal_id]} playbook={r.playbook} /></td>
+                  <td className="whitespace-nowrap text-[13px]"><span className={DIR_TONE[r.model_dir]}>{r.model_dir}</span> <span className="text-slate-500">→</span> <span className={`font-semibold ${DIR_TONE[r.plan_dir] || "text-slate-500"}`}>{r.plan_dir || "—"}</span></td>
+                  <td><DayChip type={r.day_type} /><span className="block text-[12px] text-slate-500">{PLAYBOOK_NAME[r.playbook] || ""}</span><SupportLine sup={sup[r.signal_id]} playbook={r.playbook} /></td>
                   <PriceCell v={r.entry} />
                   <PriceCell v={r.plan_stop} />
                   <PriceCell v={r.plan_target} />
                   <FillCell status={r.fill_status} time={r.fill_ist} />
                   <ResultCell result={r.fill_status === "FILLED" ? r.plan_result : null} exit={r.exit_ist} />
                   <NetCell v={r.fill_status === "FILLED" ? r.net : null} />
-                  <td className={`whitespace-nowrap text-[12px] ${r.taken === "Yes" ? "text-slate-200" : "text-slate-500"}`}>{r.taken === "Yes" ? "Yes" : r.taken === "Skip" ? "Skipped (busy)" : "—"}</td>
+                  <td className={`whitespace-nowrap text-[13px] ${r.taken === "Yes" ? "text-slate-200" : "text-slate-500"}`}>{r.taken === "Yes" ? "Yes" : r.taken === "Skip" ? "Skipped (busy)" : "—"}</td>
                   <WhyCell why={r.fill_status === "FILLED" ? r.plan_why : r.fill_status === "NOT FILLED" ? "Price never reached the entry within 10 minutes, so no trade." : "Waiting for the entry price."} context={r.context} />
                 </tr>
               ))}
@@ -84,7 +84,7 @@ export default function PlanA() {
       {isAdmin && data?.feed_url && (
         <Card title="Google Sheet link" sub="Paste this into cell B1 of the 'Vantage Feed' tab in your Vantage Google Sheet. Keep it private — anyone with it can read this table." testid="plan-a-feed">
           <div className="flex flex-wrap items-center gap-2">
-            <code className="max-w-full truncate rounded bg-panel2 px-2 py-1.5 text-[11.5px] text-slate-300">{data.feed_url}</code>
+            <code className="max-w-full truncate rounded bg-panel2 px-2 py-1.5 text-[12px] text-slate-300">{data.feed_url}</code>
             <Btn onClick={copy} data-testid="plan-a-copy">Copy link</Btn>
           </div>
         </Card>

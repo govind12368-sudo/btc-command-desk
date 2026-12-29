@@ -10,18 +10,18 @@ function Frame({ title, sub, children, testid }) {
   return (
     <section className="rounded-lg border border-line bg-panel" data-testid={testid}>
       <header className="flex flex-wrap items-baseline justify-between gap-x-3 border-b border-line px-4 py-2.5">
-        <h2 className="text-[15px] font-bold text-slate-50">{title}</h2><span className="text-[12px] text-slate-400">{sub}</span>
+        <h2 className="text-[15px] font-bold text-slate-50">{title}</h2><span className="text-[13px] text-slate-400">{sub}</span>
       </header>
       <div className="space-y-4 px-4 py-3.5">{children}</div>
     </section>
   );
 }
 const Always = ({ items }) => (
-  <ul className="grid gap-x-6 gap-y-1.5 text-[13px] leading-snug text-slate-200 md:grid-cols-2">{items.map((t) => (
+  <ul className="grid gap-x-6 gap-y-1.5 text-[13.5px] leading-snug text-slate-200 md:grid-cols-2">{items.map((t) => (
     <li key={t} className="flex gap-2"><span aria-hidden="true" className="mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full bg-slate-500" />{t}</li>))}</ul>
 );
 const Row = ({ k, v, cls = "text-slate-400" }) => (
-  <div className="grid grid-cols-[92px_minmax(0,1fr)] gap-x-2 py-1"><dt className={`text-[12px] ${cls}`}>{k}</dt><dd className="text-[13px] leading-snug text-slate-100">{v}</dd></div>
+  <div className="grid grid-cols-[92px_minmax(0,1fr)] gap-x-2 py-1"><dt className={`text-[13px] ${cls}`}>{k}</dt><dd className="text-[13.5px] leading-snug text-slate-100">{v}</dd></div>
 );
 
 /** Option Picks and Closing Bell: the rule from the server (backend/optpicks.py rules_text, closing.py RULES), one line for each step, in letters you can read at a glance. */
@@ -43,7 +43,7 @@ export function PlanRule({ trades, size, next, openKind }) {
     <Frame title="The rule" sub="four trades, only one open at a time · India time" testid="solo-easy">
       <div>
         <p className="text-[13.5px] text-slate-200"><b className="text-slate-50">First look at BTC's price today and 30 days ago.</b> That gives the market, and the market gives the trade.</p>
-        <div className="mt-2 grid gap-2 text-[13px] sm:grid-cols-3">
+        <div className="mt-2 grid gap-2 text-[13.5px] sm:grid-cols-3">
           {[["Up", "more than 5% higher"], ["Range", "between −5% and +5%"], ["Down", "more than 5% lower"]].map(([m, t]) => (
             <div key={m} className="rounded-md bg-panel2 px-3 py-1.5"><b className={MKT[m]}>{m} market</b> <span className="text-slate-300">{t}</span></div>))}
         </div>
@@ -52,7 +52,7 @@ export function PlanRule({ trades, size, next, openKind }) {
         <div key={t.kind} className={`rounded-md border px-3 py-2.5 ${g ? "border-plan/60" : "border-line"}`} data-testid={`solo-trade-${t.kind}`}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-[14.5px] font-semibold text-slate-50">{t.name}</h3>
-            {g && <span className={`rounded-sm px-1.5 py-0.5 text-[11px] font-semibold ${g[1]}`}>{g[0]}</span>}
+            {g && <span className={`rounded-sm px-1.5 py-0.5 text-[12px] font-semibold ${g[1]}`}>{g[0]}</span>}
           </div>
           <dl className="mt-1 divide-y divide-line/60">
             <Row k="When" v={<><b className="font-mono">{t.time}</b>, <span className={MKT[t.market]}>{t.market} market</span></>} />
@@ -62,7 +62,7 @@ export function PlanRule({ trades, size, next, openKind }) {
             <Row k="Close" v={<>{t.take ? "Target not reached: close at " : "Always close at "}<b className="font-mono">{t.close}</b></>} />
             <Row k="Size" v={<><b className="font-mono">{n(lev(t), 0)}x</b>{t.nlegs > 1 ? ` (${n(lev(t) / 2, lev(t) % 2 ? 1 : 0)}x on the put, ${n(lev(t) / 2, lev(t) % 2 ? 1 : 0)}x on the call)` : " on the put"}</>} />
           </dl>
-          <p className="mt-1.5 text-[11.5px] text-slate-400">Backtest: {n(t.bt.trades, 0)} trades, {n(t.bt.win * 100, 1)}% won</p>
+          <p className="mt-1.5 text-[12px] text-slate-400">Backtest: {n(t.bt.trades, 0)} trades, {n(t.bt.win * 100, 1)}% won</p>
         </div>); })}</div>
       <Always items={["One trade at a time. If a trade is still open, the next check is skipped.", "No stop. On a Day Put the option you buy limits the loss fully. On a strangle it covers only part of the lots on many nights, so a very big BTC move can lose more. Never sell without it.",
         "Every trade is closed before 16:57, so the money is free for Option Picks at 17:02.",

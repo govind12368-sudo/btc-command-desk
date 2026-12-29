@@ -20,29 +20,27 @@ function Table({ rows }) {
   return (
     <div className="overflow-x-auto scroll-thin">
       <table className="desk-table" data-testid="results-table">
-        <thead><tr><th>Strategy</th><th>Backtest data</th><th className="num">Trades</th><th className="num">Win trades</th><th className="num">Loss trades</th><th className="num">Win ratio</th>
+        <thead><tr><th>Strategy</th><th>Backtest data</th><th className="num">Trades</th><th className="num">Win ratio</th>
           <th className="num">Gross P&L</th><th className="num">Net P&L</th><th className="num">Worst trade</th><th className="num">Max drawdown</th></tr></thead>
         <tbody>{rows.map((r, i) => {
           const first = i === 0 || rows[i - 1].strategy !== r.strategy;
           return (
             <tr key={`${r.strategy}-${r.size}-${r.basis}`} className={`align-top ${first ? "border-t-2 border-line2" : ""} ${r.main ? "" : "text-slate-400"}`}>
-              <td className="max-w-[230px] whitespace-normal">
+              <td className="min-w-[150px] max-w-[230px] whitespace-normal">
                 {first ? <Link to={r.page} className="font-semibold text-amber-300 hover:underline">{r.strategy}</Link> : <span className="text-slate-500">same strategy</span>}
-                <div className="text-[11px] text-slate-500">{r.size}</div>
+                <div className="text-[12px] text-slate-500">{r.size}</div>
               </td>
-              <td className="max-w-[300px] whitespace-normal text-[12px]">
+              <td className="min-w-[170px] max-w-[300px] whitespace-normal text-[13px]">
                 <div>{day(r.from)} → {day(r.to)}</div>
-                <div className="text-[11px] text-slate-500">{r.basis}</div>
+                <div className="text-[12px] text-slate-500">{r.basis}</div>
               </td>
-              <td className="num">{int(r.trades)}</td>
-              <td className="num text-teal-300">{int(r.wins)}</td>
-              <td className="num text-red-300">{int(r.losses)}</td>
+              <td className="num">{int(r.trades)}<div className="text-[12px]"><span className="text-teal-300">{int(r.wins)} won</span><span className="text-slate-500">, </span><span className="text-red-300">{int(r.losses)} lost</span></div></td>
               <td className="num font-semibold">{pct(r.win_rate)}</td>
-              <td className="num">{money(r.gross)}{r.fees != null && <div className="text-[11px] text-slate-500">fees {signedUsd(-r.fees)}</div>}</td>
-              <td className="num font-semibold">{money(r.net)}{r.return != null && <div className="text-[11px] font-normal text-slate-500">{r.return >= 0 ? "+" : "−"}{n(Math.abs(r.return) * 100, 0)}% on ${n(r.capital, 0)}</div>}</td>
+              <td className="num">{money(r.gross)}{r.fees != null && <div className="text-[12px] text-slate-500">fees {signedUsd(-r.fees)}</div>}</td>
+              <td className="num font-semibold">{money(r.net)}{r.return != null && <div className="text-[12px] font-normal text-slate-500">{r.return >= 0 ? "+" : "−"}{n(Math.abs(r.return) * 100, 0)}% on ${n(r.capital, 0)}</div>}</td>
               <td className="num">{money(r.worst, "text-red-300")}</td>
               <td className="num">{r.max_dd == null ? <span className="text-slate-500">—</span> : <span className="text-red-300">−${n(r.max_dd, 2)}</span>}
-                {r.max_dd_pct != null && <div className="text-[11px] text-slate-500">{pct(r.max_dd_pct)} of {r.dd_of === "peak" ? "peak balance" : "capital"}</div>}</td>
+                {r.max_dd_pct != null && <div className="text-[12px] text-slate-500">{pct(r.max_dd_pct)} of {r.dd_of === "peak" ? "peak" : "capital"}</div>}</td>
             </tr>
           );
         })}</tbody>

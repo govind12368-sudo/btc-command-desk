@@ -50,7 +50,7 @@ export function DeskLine({ left }) {
     const s = x.ts - now, soon = s <= 300;
     return (
       <Seg key={x.name + x.ts} label={first ? "Next" : "Then"} to={x.to} testid={first ? "deskline-next" : "deskline-then"} className={first ? "" : "hidden md:flex"}
-        title={`${x.name}${x.what ? `: ${x.what}` : ""} · ${x.day} ${x.time} IST · paper`}>
+        title={`${x.name}${x.what ? `: ${x.what}` : ""} · ${x.day} ${x.time} IST · practice`}>
         <span className="font-semibold text-slate-100">{x.name}</span>
         {x.what && <span className="hidden text-slate-400 xl:inline">{x.what}</span>}
         <span className="text-slate-300">{x.time}</span>
@@ -61,7 +61,7 @@ export function DeskLine({ left }) {
     );
   };
   return (
-    <div id="deskline" data-testid="deskline" className="fixed right-0 top-[44px] z-30 flex h-[26px] items-stretch overflow-x-auto overflow-y-hidden whitespace-nowrap border-b border-line bg-chrome/95 text-[11.5px] backdrop-blur [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+    <div id="deskline" data-testid="deskline" className="fixed right-0 top-[44px] z-30 flex h-[26px] items-stretch overflow-x-auto overflow-y-hidden whitespace-nowrap border-b border-line bg-chrome/95 text-[12px] backdrop-blur [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       style={{ left: 0 }}>
       <style>{`@media (min-width:1024px){#deskline{left:${left}px !important}}`}</style>
       <Seg label="Market" to="/strategy-board" testid="deskline-market" title="BTC's move over the last 30 days decides the market type: Up above +5%, Down below −5%, Range between">
@@ -69,7 +69,7 @@ export function DeskLine({ left }) {
         {m.chg30 != null && <span className="font-mono text-slate-400">{m.chg30 >= 0 ? "+" : "−"}{Math.abs(m.chg30 * 100).toFixed(1)}%</span>}
       </Seg>
       {next.length ? next.slice(0, 2).map((x, i) => entry(x, i === 0)) : <Seg label="Next" to="/strategy-board"><span className="text-slate-400">nothing in the next 3 days</span></Seg>}
-      <Seg label="Open" testid="deskline-open" title="Paper trades open now">
+      <Seg label="Open" testid="deskline-open" title="Practice trades open now">
         {open.length ? open.map((o) => (
           <Link key={o.name} to={o.to} className="flex items-center gap-1 hover:underline">
             <span className="h-1.5 w-1.5 rounded-full bg-teal-400" /><span className="text-slate-100">{o.name}</span>
@@ -154,7 +154,7 @@ export const matchScore = (label, words, typed) => {
   return total / toks.length;
 };
 
-const itemCls = "flex cursor-pointer items-center gap-2.5 rounded-sm px-2.5 py-[7px] text-[13px] text-slate-300 data-[selected=true]:bg-amber-500/[0.10] data-[selected=true]:text-amber-200";
+const itemCls = "flex cursor-pointer items-center gap-2.5 rounded-sm px-2.5 py-[7px] text-[13.5px] text-slate-300 data-[selected=true]:bg-amber-500/[0.10] data-[selected=true]:text-amber-200";
 
 /** groups: the viewer's own menu ([[group, [[path, label, Icon], ...]], ...]); actions: [{ label, hint, Icon, run }]. */
 export function CommandBar({ open, onClose, groups, actions }) {
@@ -175,17 +175,17 @@ export function CommandBar({ open, onClose, groups, actions }) {
   const page = (x, prefix = "") => (
     <Command.Item key={prefix + x.to} value={`${prefix}${x.to}`} onSelect={() => go(x.to)} className={itemCls}>
       <x.Icon size={15} className="shrink-0 text-slate-500" /><span className="truncate">{x.label}</span>
-      {found && <span className="ml-2 hidden font-mono text-[10.5px] text-slate-600 sm:inline">{x.group}</span>}
-      {x.to === loc.pathname && <span className="ml-auto font-mono text-[10.5px] text-slate-500">you are here</span>}
+      {found && <span className="ml-2 hidden font-mono text-[12px] text-slate-500 sm:inline">{x.group}</span>}
+      {x.to === loc.pathname && <span className="ml-auto font-mono text-[12px] text-slate-500">you are here</span>}
     </Command.Item>
   );
   const action = (a) => (
     <Command.Item key={a.label} value={`do ${a.label}`} onSelect={() => { onClose(); a.run(); }} className={itemCls}>
       <a.Icon size={15} className="shrink-0 text-slate-500" /><span className="truncate">{a.label}</span>
-      {a.hint && <span className="ml-auto font-mono text-[10.5px] text-slate-500">{a.hint}</span>}
+      {a.hint && <span className="ml-auto font-mono text-[12px] text-slate-500">{a.hint}</span>}
     </Command.Item>
   );
-  const heading = "[&_[cmdk-group-heading]]:px-2.5 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:pt-2 [&_[cmdk-group-heading]]:font-mono [&_[cmdk-group-heading]]:text-[10px] [&_[cmdk-group-heading]]:text-slate-500";
+  const heading = "[&_[cmdk-group-heading]]:px-2.5 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:pt-2 [&_[cmdk-group-heading]]:font-mono [&_[cmdk-group-heading]]:text-[12px] [&_[cmdk-group-heading]]:text-slate-500";
   return (
     <div className="fixed inset-0 z-[70] flex items-start justify-center px-3 pt-[9vh]" data-testid="command-bar" role="dialog" aria-modal="true" aria-label="Go to a page">
       <div className="absolute inset-0 bg-black/60" onClick={onClose} />
@@ -195,11 +195,11 @@ export function CommandBar({ open, onClose, groups, actions }) {
           <Search size={15} className="shrink-0 text-slate-500" />
           <Command.Input autoFocus value={q} onValueChange={setQ} placeholder="Go to a page, or type what you want to do" data-testid="command-input"
             className="h-11 w-full bg-transparent text-[14px] text-slate-100 outline-none placeholder:text-slate-500" />
-          <kbd className="hidden shrink-0 rounded-sm border border-line px-1.5 py-px font-mono text-[10px] text-slate-500 sm:inline">Esc</kbd>
+          <kbd className="hidden shrink-0 rounded-sm border border-line px-1.5 py-px font-mono text-[12px] text-slate-500 sm:inline">Esc</kbd>
         </div>
         <Command.List className="max-h-[58vh] overflow-y-auto scroll-thin p-1.5">
           {found ? (
-            found.length ? found.map((r) => (r.to ? page(r) : action(r))) : <div className="px-3 py-6 text-center text-[13px] text-slate-500" data-testid="command-empty">No page or action matches “{q}”.</div>
+            found.length ? found.map((r) => (r.to ? page(r) : action(r))) : <div className="px-3 py-6 text-center text-[13.5px] text-slate-500" data-testid="command-empty">No page or action matches “{q}”.</div>
           ) : (
             <>
               {recent.length > 0 && <Command.Group heading="Recent" className={heading}>{recent.map((x) => page(x, "recent "))}</Command.Group>}
@@ -210,7 +210,7 @@ export function CommandBar({ open, onClose, groups, actions }) {
             </>
           )}
         </Command.List>
-        <div className="flex items-center justify-between border-t border-line px-3 py-1.5 font-mono text-[10.5px] text-slate-500">
+        <div className="flex items-center justify-between border-t border-line px-3 py-1.5 font-mono text-[12px] text-slate-500">
           <span>↑ ↓ to move</span><span className="flex items-center gap-1"><CornerDownLeft size={11} /> to open</span><span>{KEY_HINT} or / opens this anywhere</span>
         </div>
       </Command>
@@ -223,8 +223,8 @@ export function CommandButton({ onClick, rail, compact }) {
   if (compact) return <button onClick={onClick} data-testid="command-open" aria-label="Go to a page" title={`Go to a page (${KEY_HINT})`} className="rounded-sm border border-line p-1 text-slate-400 hover:border-line2 hover:text-slate-100"><Search size={13} /></button>;
   if (rail) return <button onClick={onClick} data-testid="command-open" aria-label="Go to a page" title={`Go to a page (${KEY_HINT})`} className="mx-auto my-1.5 grid h-7 w-9 place-items-center rounded-sm border border-line text-slate-400 hover:border-line2 hover:text-slate-100"><Search size={14} /></button>;
   return (
-    <button onClick={onClick} data-testid="command-open" className="mx-2 mb-0.5 mt-2 flex h-[28px] w-[calc(100%-16px)] items-center gap-2 rounded-sm border border-line bg-base/60 px-2 text-[12.5px] text-slate-500 hover:border-line2 hover:text-slate-300">
-      <Search size={13} /><span>Go to…</span><kbd className="ml-auto font-mono text-[10px] text-slate-500">{KEY_HINT}</kbd>
+    <button onClick={onClick} data-testid="command-open" className="mx-2 mb-0.5 mt-2 flex h-[28px] w-[calc(100%-16px)] items-center gap-2 rounded-sm border border-line bg-base/60 px-2 text-[13px] text-slate-500 hover:border-line2 hover:text-slate-300">
+      <Search size={13} /><span>Go to…</span><kbd className="ml-auto font-mono text-[12px] text-slate-500">{KEY_HINT}</kbd>
     </button>
   );
 }
@@ -241,7 +241,7 @@ export function BottomBar({ groups, onMenu }) {
     const all = new Map(groups.flatMap(([, items]) => items.map(([to, label, Icon]) => [to, { to, label, Icon }])));
     return WANT.filter((p) => all.has(p)).slice(0, 4).map((p) => all.get(p));
   }, [groups]);
-  const tab = "flex h-full flex-col items-center justify-center gap-[3px] text-[10.5px]";
+  const tab = "flex h-full flex-col items-center justify-center gap-[3px] text-[12px]";
   return (
     <nav data-testid="bottom-bar" aria-label="Main pages" className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-chrome/95 backdrop-blur lg:hidden" style={{ paddingBottom: "env(safe-area-inset-bottom)" }}>
       <div className="grid h-[52px]" style={{ gridTemplateColumns: `repeat(${pages.length + 1}, minmax(0, 1fr))` }}>

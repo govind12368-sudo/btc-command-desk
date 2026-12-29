@@ -12,9 +12,9 @@ const RESULT_TONE = { Target: "text-teal-300", Stop: "text-red-300", "Time exit"
 function Stat({ label, value, tone = "text-slate-50", sub }) {
   return (
     <div className="rounded-lg border border-line bg-panel2/60 px-3 py-2.5">
-      <div className="text-[11.5px] text-slate-400">{label}</div>
+      <div className="text-[12px] text-slate-400">{label}</div>
       <div className={`font-mono text-lg font-bold ${tone}`}>{value}</div>
-      {sub && <div className="text-[11px] text-slate-500">{sub}</div>}
+      {sub && <div className="text-[12px] text-slate-500">{sub}</div>}
     </div>
   );
 }
@@ -70,10 +70,10 @@ export default function FlushShort() {
   const btn = (on) => `rounded px-3 py-1.5 text-xs font-semibold ${on ? "bg-amber-500 text-slate-950" : "border border-line text-slate-300 hover:text-white"}`;
   return (
     <div className="space-y-4" data-testid="flush-page">
-      <PageHead title="Flush Short v3 – Journal" sub={`Paper trades only (no real orders). ${viewer ? "" : "Takes a SHORT breakdown signal only in a down market, when all six rules agree. "}Updated ${ist(d.computed_at)} · BTC ${n(d.live_price, 1)}`} />
+      <PageHead title="Flush Short v3 – Journal" sub={`Practice trades only (no real orders). ${viewer ? "" : "Takes a SHORT breakdown signal only in a down market, when all six rules agree. "}Updated ${ist(d.computed_at)} · BTC ${n(d.live_price, 1)}`} />
       {d.error && <Note tone="red">{viewer ? "The latest update is delayed. It retries automatically." : `Last update failed: ${d.error}. It retries every 2 minutes.`}</Note>}
       {!d.rows && !d.error && <Note>Working out the journal… this takes a couple of minutes after a restart.</Note>}
-      {viewer ? <div className="font-mono text-[11.5px] text-slate-400">All trades since 3 Nov</div> : (
+      {viewer ? <div className="font-mono text-[12px] text-slate-400">All trades since 3 Nov</div> : (
         <div className="flex flex-wrap items-center gap-2">
           <button className={btn(period === "all")} onClick={() => setPeriod("all")}>All since 3 Nov</button>
           <button className={btn(period === "live")} onClick={() => setPeriod("live")}>Live from {d.live_start_ist?.slice(5) || "start"}</button>
@@ -81,16 +81,16 @@ export default function FlushShort() {
       )}
       {d.market_now && viewer && (
         <div className={`rounded-lg border px-4 py-3 ${d.market_now.active ? "border-teal-500/40 bg-teal-950/20" : "border-slate-600 bg-panel2/60"}`} data-testid="flush-market">
-          <div className="text-[13px] font-semibold text-slate-50">{d.market_now.active ? "Flush Short is active: it is watching for its next trade." : "Flush Short is standing aside: market conditions do not suit it right now."}</div>
+          <div className="text-[13.5px] font-semibold text-slate-50">{d.market_now.active ? "Flush Short is active: it is watching for its next trade." : "Flush Short is standing aside: market conditions do not suit it right now."}</div>
         </div>
       )}
       <div className={`grid items-start gap-4 ${viewer ? "" : "xl:grid-cols-2"}`}>
         {!viewer && d.market_now && (
           <Card title="Is it switched on?" sub="BTC over 30 days: it trades only in the red zone" testid="flush-thermo">
             <Ruler min={-0.3} max={0.3} value={Math.max(-0.3, Math.min(0.3, d.market_now.chg30))} fmt={(v) => `${v > 0 ? "+" : "−"}${Math.abs(v * 100).toFixed(1)}%`} label="now" zones={[{ name: "Down", sub: "it trades", to: -0.05, color: "#ff5f6d" }, { name: "Range", sub: "waits", to: 0.05, color: "#7b8490" }, { name: "Up", sub: "waits", color: "#7b8490" }]} />
-            <p className="mt-1 text-[13px] text-slate-200" data-testid="flush-market">{d.market_now.active ? <><b className="text-red-300">On.</b> It takes the next SHORT breakdown signal that meets its rules.</> : <><b className="text-slate-50">Off.</b> It trades only when BTC is down more than 5% over 30 days.</>}</p>
-            {ev?.by_market && <div className="mt-3 border-t border-line pt-3"><div className="mb-2 text-[12px] text-slate-400">Why only in a down market: share of winning trades in the 26-month replay</div>
-              <div className="space-y-1.5">{["Down", "Range", "Up"].filter((k) => ev.by_market[k]).map((k) => { const x = ev.by_market[k]; return <div key={k} className="grid grid-cols-[48px_minmax(0,1fr)_128px] items-center gap-2 text-[12px]"><span className="text-slate-300">{k}</span><span className="relative block h-4 rounded-sm bg-panel2/70"><i className="absolute inset-y-0 left-0 rounded-sm" style={{ width: `${x.win * 100}%`, background: Math.abs(x.usd) < 1 ? "#7b8490b3" : x.usd > 0 ? "#2fcb84b3" : "#ff5f6db3" }} /></span><span className="text-right font-mono text-slate-200">{Math.round(x.win * 100)}% <span className={pnlTone(x.usd)}>{Math.abs(x.usd) < 1 ? "$0" : signedUsd(x.usd, 0)}</span><span className="text-slate-500"> ×{x.n}</span></span></div>; })}</div></div>}
+            <p className="mt-1 text-[13.5px] text-slate-200" data-testid="flush-market">{d.market_now.active ? <><b className="text-red-300">On.</b> It takes the next SHORT breakdown signal that meets its rules.</> : <><b className="text-slate-50">Off.</b> It trades only when BTC is down more than 5% over 30 days.</>}</p>
+            {ev?.by_market && <div className="mt-3 border-t border-line pt-3"><div className="mb-2 text-[13px] text-slate-400">Why only in a down market: share of winning trades in the 26-month replay</div>
+              <div className="space-y-1.5">{["Down", "Range", "Up"].filter((k) => ev.by_market[k]).map((k) => { const x = ev.by_market[k]; return <div key={k} className="grid grid-cols-[48px_minmax(0,1fr)_128px] items-center gap-2 text-[13px]"><span className="text-slate-300">{k}</span><span className="relative block h-4 rounded-sm bg-panel2/70"><i className="absolute inset-y-0 left-0 rounded-sm" style={{ width: `${x.win * 100}%`, background: Math.abs(x.usd) < 1 ? "#7b8490b3" : x.usd > 0 ? "#2fcb84b3" : "#ff5f6db3" }} /></span><span className="text-right font-mono text-slate-200">{Math.round(x.win * 100)}% <span className={pnlTone(x.usd)}>{Math.abs(x.usd) < 1 ? "$0" : signedUsd(x.usd, 0)}</span><span className="text-slate-500"> ×{x.n}</span></span></div>; })}</div></div>}
           </Card>)}
         <Card title="Every trade" sub="after fees, oldest on the left" testid="flush-bars" right={<span className={`font-mono text-[15px] font-bold ${pnlTone(s?.net)}`}>{signedUsd(s?.net, 0)}</span>}>
           <TradeBars height={viewer ? 130 : 150} items={[...rows0].reverse().filter((r) => r.status === "CLOSED").map((r) => ({ key: r.signal_id, net: r.net, text: `${r.time_ist.slice(0, 16)}, sold at ${n(r.entry, 0)}, ${r.result === "Target" ? "target reached" : r.result === "Stop" ? "stopped" : "closed by time"}:` }))} />
@@ -118,7 +118,7 @@ export default function FlushShort() {
                   <React.Fragment key={r.signal_id}>
                     <tr className={`cursor-pointer ${traded ? "" : "opacity-60"}`} onClick={() => setOpen(open === r.signal_id ? null : r.signal_id)}>
                       <td className="font-mono">{r.time_ist.slice(0, 10)}</td><td className="font-mono">{r.time_ist.slice(11, 16)}</td>
-                      <td>{r.rule}<div className="text-[11px] text-slate-500">{viewer ? "" : <>{r.market ? `${r.market} market` : "market ?"}{r.chg30 != null ? ` (${(r.chg30 * 100).toFixed(1)}%)` : ""}{r.period === "Before live" ? " · before live" : ""}</>}</div></td>
+                      <td>{r.rule}<div className="text-[12px] text-slate-500">{viewer ? "" : <>{r.market ? `${r.market} market` : "market ?"}{r.chg30 != null ? ` (${(r.chg30 * 100).toFixed(1)}%)` : ""}{r.period === "Before live" ? " · before live" : ""}</>}</div></td>
                       <td className={r.trade_side ? "text-red-300" : "text-slate-500"}>{r.trade_side || "—"}</td>
                       <td className="num">{n(r.entry, 1)}</td><td className="num">{r.sl ? n(r.sl, 1) : "—"}</td><td className="num">{r.tp ? n(r.tp, 2) : "—"}</td>
                       <td className={RESULT_TONE[r.result] || "text-slate-400"}>{r.result || (r.rule === "Not filled" ? "Not filled" : "Skipped")}</td>

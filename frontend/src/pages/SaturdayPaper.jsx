@@ -22,9 +22,9 @@ const STATUS = { open: ["OPEN", "text-amber-300 border-amber-400/40"], closed: [
 function Tile({ label, value, sub, cls = "text-slate-50", testid, small = false }) {
   return (
     <div className="min-w-0 rounded-lg border border-line bg-panel2/60 px-3 py-2" data-testid={testid}>
-      <div className="truncate text-[11px] text-slate-400">{label}</div>
+      <div className="truncate text-[12px] text-slate-400">{label}</div>
       <div className={`truncate font-mono ${small ? "text-[14px]" : "text-[17px]"} font-bold leading-snug ${cls}`}>{value}</div>
-      <div className="truncate text-[10.5px] text-slate-500">{sub || " "}</div>
+      <div className="truncate text-[12px] text-slate-500">{sub || " "}</div>
     </div>
   );
 }
@@ -42,7 +42,7 @@ function Current({ c, size }) {
   const ratio = c.credit_per_btc && c.cost_now_per_btc != null ? c.cost_now_per_btc / c.credit_per_btc : null;   // 1x = breakeven at marks
   return (
     <Card title={`This week · expiry Sat ${c.expiry ? new Date(`${c.expiry}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }) : ""}, 17:30 IST`} testid="sp-current"
-      right={<span className={`rounded-sm border px-1.5 py-0.5 font-mono text-[10.5px] ${cls}`} data-testid="sp-status">{label}</span>}>
+      right={<span className={`rounded-sm border px-1.5 py-0.5 font-mono text-[12px] ${cls}`} data-testid="sp-status">{label}</span>}>
       {c.why && <Note tone="slate" className="mb-3">{c.why}</Note>}
       {c.legs?.length ? (
         <>
@@ -67,21 +67,21 @@ function Current({ c, size }) {
               <Tile label="Cost to close now" value={c.cost_now_per_btc == null ? "—" : usd(c.cost_now_per_btc, 0)} sub={ratio == null ? "" : `${ratio.toFixed(2)}× the credit · 1× is breakeven at marks`} cls={ratio >= 2 ? "text-red-300" : ratio >= 1 ? "text-amber-300" : "text-slate-50"} testid="sp-cost-now" />
             </>}
           </div>
-          <p className="mt-2 text-[11.5px] text-slate-500">Paper bot as traded: {n(c.lots, 0)} lots per leg ({c.btc?.toFixed(3)} BTC) at ${n(c.capital, 0)} × {c.leverage}x. {c.rv30 != null ? `BTC's 30-day volatility was ${p1(c.rv30)} at the entry. ` : ""}Rule: {c.rule_label}.{legacy && c.stop_btc ? ` SL price: the stop fires when the four legs cost ${c.rule_stop}× the credit on a 5-minute mark; by expiry that is about BTC ${n(c.stop_btc[0], 0)} or ${n(c.stop_btc[1], 0)}, earlier it fires nearer the strike.` : ""}{!legacy ? " Overnight the four legs can show 2–4× the credit as an unrealised loss and still settle inside the breakeven: the backtest held every one (3 of 154 nights, to 12 Dec 2026, went past 3×, all three lost either way)." : ""}</p>
+          <p className="mt-2 text-[12px] text-slate-500">Practice bot as traded: {n(c.lots, 0)} lots per leg ({c.btc?.toFixed(3)} BTC) at ${n(c.capital, 0)} × {c.leverage}x. {c.rv30 != null ? `BTC's 30-day volatility was ${p1(c.rv30)} at the entry. ` : ""}Rule: {c.rule_label}.{legacy && c.stop_btc ? ` SL price: the stop fires when the four legs cost ${c.rule_stop}× the credit on a 5-minute mark; by expiry that is about BTC ${n(c.stop_btc[0], 0)} or ${n(c.stop_btc[1], 0)}, earlier it fires nearer the strike.` : ""}{!legacy ? " Overnight the four legs can show 2–4× the credit as an unrealised loss and still settle inside the breakeven: the backtest held every one (3 of 154 nights, to 12 Dec 2026, went past 3×, all three lost either way)." : ""}</p>
           {open && used != null && (
             <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-panel2" title={legacy ? "Cost to close against the stop level" : "Cost to close against the wing width (the largest possible cost)"}>
               <div className={`h-full ${legacy ? (used >= 0.8 ? "bg-red-400" : used >= 0.5 ? "bg-amber-400" : "bg-teal-400") : (ratio >= 2 ? "bg-red-400" : ratio >= 1 ? "bg-amber-400" : "bg-teal-400")}`} style={{ width: `${used * 100}%` }} />
             </div>)}
           <div className="mt-3 overflow-x-auto scroll-thin"><table className="desk-table" data-testid="sp-legs">
-            <thead><tr><th>Leg</th><th>Symbol</th><th className="num">Mark at entry</th><th className="num" title="Mark less 1% for a sold leg, plus 1% for a bought leg">Paper fill</th>
+            <thead><tr><th>Leg</th><th>Symbol</th><th className="num">Mark at entry</th><th className="num" title="Mark less 1% for a sold leg, plus 1% for a bought leg">Practice fill</th>
               <th className="num" title="Best bid for a sold leg, best ask for a bought leg, when the bot saw the entry">Market price</th><th className="num">{open ? "Mark now" : "Exit / settle"}</th></tr></thead>
             <tbody>{c.legs.map((l) => (
               <tr key={l.symbol}><td className="whitespace-nowrap font-semibold"><span className={l.side === "SELL" ? "text-amber-300" : "text-sky-300"}>{l.side === "SELL" ? "Sell" : "Buy"}</span> {l.label.replace(/^(Sell|Buy) /, "")}</td>
-                <td className="whitespace-nowrap font-mono text-[12px] text-slate-400">{l.symbol}</td><td className="num">{usd(l.mark_entry)}</td><td className="num font-semibold">{usd(l.fill)}</td>
+                <td className="whitespace-nowrap font-mono text-[13px] text-slate-400">{l.symbol}</td><td className="num">{usd(l.mark_entry)}</td><td className="num font-semibold">{usd(l.fill)}</td>
                 <td className="num">{l.market_in == null ? "—" : usd(l.market_in)}</td><td className="num">{usd(open ? l.mark_now : l.exit)}</td></tr>))}</tbody>
           </table></div>
           {c.market_credit != null && (
-            <p className="mt-2 text-[12px] text-slate-400" data-testid="sp-market">At the live best bid / ask the credit would have been <span className="font-mono text-slate-200">{usd(c.market_credit)}</span>
+            <p className="mt-2 text-[13px] text-slate-400" data-testid="sp-market">At the live best bid / ask the credit would have been <span className="font-mono text-slate-200">{usd(c.market_credit)}</span>
               {c.market_vs_rule ? <> ({Math.round(c.market_vs_rule * 100)}% of the rule's)</> : null}{c.market_net != null ? <>; result at market prices <span className={`font-mono ${tone(c.market_net)}`}>{signedUsd(c.market_net)}</span></> : null}.</p>)}
         </>
       ) : <Empty>The trade opens at the first 5-minute candle after Friday 21:30 IST.</Empty>}
@@ -94,9 +94,9 @@ function Switch({ s, onSaved }) {
   const save = async () => { setMsg(null); try { onSaved((await api.post("/satpaper/settings", { enabled: !s.enabled })).data); } catch (e) { setMsg(errText(e)); } };
   return (
     <Card title="Practice trading" testid="sp-settings" right={
-      <button type="button" data-testid="sp-toggle" onClick={save} className={`rounded-sm border px-2.5 py-1 text-[12.5px] font-semibold ${s.enabled ? "border-teal-400/50 bg-teal-500/10 text-teal-300" : "border-amber-400/50 bg-amber-500/10 text-amber-300"}`}>{s.enabled ? "On, click to pause" : "Paused, click to start"}</button>}>
-      <p className="text-[12.5px] text-slate-300">It uses the capital and the leverage at the top of this page from the next Friday. An open trade keeps its size.</p>
-      {msg && <p className="mt-1 text-[12.5px] text-red-300">{msg}</p>}
+      <button type="button" data-testid="sp-toggle" onClick={save} className={`rounded-sm border px-2.5 py-1 text-[13px] font-semibold ${s.enabled ? "border-teal-400/50 bg-teal-500/10 text-teal-300" : "border-amber-400/50 bg-amber-500/10 text-amber-300"}`}>{s.enabled ? "On, click to pause" : "Paused, click to start"}</button>}>
+      <p className="text-[13px] text-slate-300">It uses the capital and the leverage at the top of this page from the next Friday. An open trade keeps its size.</p>
+      {msg && <p className="mt-1 text-[13px] text-red-300">{msg}</p>}
     </Card>
   );
 }
@@ -121,57 +121,57 @@ export default function SaturdayPaper({ embedded = false, size = null }) {
   const livePnl = live ? (liveLots && live.pnl_now_btc != null ? live.pnl_now_btc * liveQ : live.pnl_now) : null;
   return (
     <div className="space-y-3" data-testid="saturday-paper">
-      <FlyRule lev={vs.size.lev} rv={d.vol?.rv30} />
+      {!embedded && <FlyRule lev={vs.size.lev} rv={d.vol?.rv30} />}
       {embedded ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 text-[12.5px] text-slate-400" data-testid="sp-next">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[13px] text-slate-400" data-testid="sp-next">
           <span>Next entry <span className="text-slate-200">{d.next_entry}</span> (in {Math.floor(h / 24) ? `${Math.floor(h / 24)} d ` : ""}{Math.floor(h % 24)} h) · the backtest's own rule on Delta's live prices</span>
           <Btn tone="ghost" onClick={reload}>Refresh</Btn>
         </div>
       ) : (
-        <PageHead title="Saturday Fly · Paper trading" sub={`Closed Saturday 17:04, no target, no stop, wings 5%, no trade in volatile weeks · live on Delta's prices with the backtest's own rule · paper only, no orders are placed · next entry ${d.next_entry} (in ${Math.floor(h / 24) ? `${Math.floor(h / 24)} d ` : ""}${Math.floor(h % 24)} h)`}
+        <PageHead title="Saturday Fly · Practice trading" sub={`Closed Saturday 17:04, no target, no stop, wings 5%, no trade in volatile weeks · live on Delta's prices with the backtest's own rule · practice only, no orders are placed · next entry ${d.next_entry} (in ${Math.floor(h / 24) ? `${Math.floor(h / 24)} d ` : ""}${Math.floor(h % 24)} h)`}
           right={<Btn tone="ghost" onClick={reload}>Refresh</Btn>} />
       )}
       {d.vol?.rv30 != null && (
         <Note tone={d.vol.share < 1 ? "amber" : "slate"} data-testid="sp-vol">Next Friday if nothing changes: <b>{d.vol.share < 1 ? "SKIP" : "TRADE"}</b>. BTC's 30-day volatility is {p1(d.vol.rv30)}; above {p1(d.vol.line)} there is no trade.</Note>)}
-      {!d.settings.enabled && <Note tone="amber">Paper trading is paused: no new trade opens on Friday until you switch it on.</Note>}
+      {!d.settings.enabled && <Note tone="amber">Practice trading is paused: no new trade opens on Friday until you switch it on.</Note>}
       <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_340px]">
         <div className="min-w-0 space-y-3">
-          {d.current ? <Current c={d.current} size={vs.size} /> : <Card title="This week"><Empty>No paper trade yet. The first one opens on {d.next_entry}.</Empty></Card>}
-          <Card title="Paper journal at your size" sub={`${s.trades} closed · ${s.wins} won · ${s.losses} lost · net ${signedUsd(myNet)} at $${n(vs.size.cap, 0)} × ${n(vs.size.lev, 0)}x · as traded by the bot ${signedUsd(s.net)}${s.market_weeks ? ` (at market prices ${signedUsd(s.market_net)}, ${s.market_weeks} weeks)` : ""}`} pad={false} testid="sp-journal">
+          {d.current ? <Current c={d.current} size={vs.size} /> : <Card title="This week"><Empty>No practice trade yet. The first one opens on {d.next_entry}.</Empty></Card>}
+          <Card title="Practice journal at your size" sub={`${s.trades} closed · ${s.wins} won · ${s.losses} lost · net ${signedUsd(myNet)} at $${n(vs.size.cap, 0)} × ${n(vs.size.lev, 0)}x · as traded by the bot ${signedUsd(s.net)}${s.market_weeks ? ` (at market prices ${signedUsd(s.market_net)}, ${s.market_weeks} weeks)` : ""}`} pad={false} testid="sp-journal">
             {d.journal.length || live ? (
               <div className="overflow-x-auto scroll-thin"><table className="desk-table">
                 <thead><tr><th>Expiry</th><th className="num">BTC at entry</th><th className="num">Put wing · sold · call wing</th><th className="num" title="At your size">Lots</th><th className="num" title="At your size">Credit</th><th>How it ended</th>
                   <th className="num" title="At your size">Gross</th><th className="num" title="At your size">Fees</th><th className="num" title="At your size">Net</th><th className="num" title="At your size">Cumulative</th>
-                  <th className="num" title="What the paper bot really did, at its own size">As traded (lots · net)</th><th className="num" title="Same trade at the live best bid / ask, at your size">Net at market</th></tr></thead>
+                  <th className="num" title="What the practice bot really did, at its own size">As traded (lots · net)</th><th className="num" title="Same trade at the live best bid / ask, at your size">Net at market</th></tr></thead>
                 <tbody>{live && (
-                  <tr key="live" className="bg-amber-500/5" data-testid="sp-open-row"><td className="whitespace-nowrap font-mono">{live.expiry} <span className="ml-1 rounded-sm border border-amber-400/40 px-1 py-0.5 text-[10px] text-amber-300">{live.status === "open" ? "OPEN" : "SETTLING"}</span></td><td className="num">{n(live.spot, 0)}</td>
-                    <td className="num whitespace-nowrap">{n(live.legs[2].strike, 0)} · {n(live.legs[0].strike, 0)} · {n(live.legs[3].strike, 0)}</td><td className="num">{liveLots || "—"}{live.share < 1 ? <span className="ml-1 text-[10.5px] text-slate-500">half</span> : null}</td><td className="num">{liveLots ? usd(live.credit_per_btc * liveQ) : usd(live.credit)}</td>
-                    <td className="whitespace-nowrap text-[12px] text-amber-200">{live.status === "open" ? `Open · cost to close ${usd(live.cost_now_per_btc, 0)} per BTC${live.checked_ist ? ` (to ${live.checked_ist})` : ""}` : "Waiting for Delta's settlement price"}</td>
+                  <tr key="live" className="bg-amber-500/5" data-testid="sp-open-row"><td className="whitespace-nowrap font-mono">{live.expiry} <span className="ml-1 rounded-sm border border-amber-400/40 px-1 py-0.5 text-[12px] text-amber-300">{live.status === "open" ? "OPEN" : "SETTLING"}</span></td><td className="num">{n(live.spot, 0)}</td>
+                    <td className="num whitespace-nowrap">{n(live.legs[2].strike, 0)} · {n(live.legs[0].strike, 0)} · {n(live.legs[3].strike, 0)}</td><td className="num">{liveLots || "—"}{live.share < 1 ? <span className="ml-1 text-[12px] text-slate-500">half</span> : null}</td><td className="num">{liveLots ? usd(live.credit_per_btc * liveQ) : usd(live.credit)}</td>
+                    <td className="whitespace-nowrap text-[13px] text-amber-200">{live.status === "open" ? `Open · cost to close ${usd(live.cost_now_per_btc, 0)} per BTC${live.checked_ist ? ` (to ${live.checked_ist})` : ""}` : "Waiting for Delta's settlement price"}</td>
                     <td className="num text-slate-500">—</td><td className="num text-slate-500">—</td><td className={`num font-semibold ${tone(livePnl)}`}>{livePnl == null ? "—" : `${signedUsd(livePnl)} now`}</td>
-                    <td className="num text-slate-500">—</td><td className="num whitespace-nowrap text-[12px] text-slate-400">{live.lots} · <span className={tone(live.pnl_now)}>{live.pnl_now == null ? "—" : signedUsd(live.pnl_now)}</span></td><td className="num text-slate-500">—</td></tr>)}
+                    <td className="num text-slate-500">—</td><td className="num whitespace-nowrap text-[13px] text-slate-400">{live.lots} · <span className={tone(live.pnl_now)}>{live.pnl_now == null ? "—" : signedUsd(live.pnl_now)}</span></td><td className="num text-slate-500">—</td></tr>)}
                 {J.map((j) => (
                   <tr key={j.expiry}><td className="whitespace-nowrap font-mono">{j.expiry}</td><td className="num">{n(j.spot, 0)}</td>
-                    <td className="num whitespace-nowrap">{n(j.strikes[2], 0)} · {n(j.strikes[0], 0)} · {n(j.strikes[3], 0)}</td><td className="num">{j.my_lots || "—"}{j.share < 1 ? <span className="ml-1 text-[10.5px] text-slate-500">half</span> : null}</td><td className="num">{usd(j.my_credit)}</td>
-                    <td className="whitespace-nowrap text-[12px] text-slate-400">{j.exit === "Stop" ? `Stop, ${j.exit_ist}` : j.exit === "Settle" ? `Settled at ${n(j.settle, 0)}` : "Closed at 17:04"}</td>
+                    <td className="num whitespace-nowrap">{n(j.strikes[2], 0)} · {n(j.strikes[0], 0)} · {n(j.strikes[3], 0)}</td><td className="num">{j.my_lots || "—"}{j.share < 1 ? <span className="ml-1 text-[12px] text-slate-500">half</span> : null}</td><td className="num">{usd(j.my_credit)}</td>
+                    <td className="whitespace-nowrap text-[13px] text-slate-400">{j.exit === "Stop" ? `Stop, ${j.exit_ist}` : j.exit === "Settle" ? `Settled at ${n(j.settle, 0)}` : "Closed at 17:04"}</td>
                     <td className={`num ${tone(j.my_gross)}`}>{signedUsd(j.my_gross)}</td><td className="num">{usd(j.my_fees)}</td><td className={`num font-semibold ${tone(j.my_net)}`}>{signedUsd(j.my_net)}</td>
                     <td className={`num ${tone(j.my_cum)}`}>{signedUsd(j.my_cum)}</td>
-                    <td className="num whitespace-nowrap text-[12px] text-slate-400">{j.lots} · <span className={tone(j.net)}>{signedUsd(j.net)}</span></td>
+                    <td className="num whitespace-nowrap text-[13px] text-slate-400">{j.lots} · <span className={tone(j.net)}>{signedUsd(j.net)}</span></td>
                     <td className={`num ${tone(j.my_market)}`}>{j.market_net == null ? <span className="text-slate-500">{j.seen_live ? "—" : "not seen live"}</span> : signedUsd(j.my_market ?? j.market_net)}</td></tr>))}</tbody>
-              </table></div>) : <div className="px-4 py-6 text-center text-[12.5px] text-slate-500">The first paper trade closes on Saturday at 17:04 IST.</div>}
+              </table></div>) : <div className="px-4 py-6 text-center text-[13px] text-slate-500">The first practice trade closes on Saturday at 17:04 IST.</div>}
           </Card>
         </div>
         <div className="space-y-3">
           <Switch s={d.settings} onSaved={setD} />
           <Card title="Event log" pad={false}>
-            <ul className="max-h-[360px] divide-y divide-line overflow-y-auto scroll-thin text-[12px]">
+            <ul className="max-h-[360px] divide-y divide-line overflow-y-auto scroll-thin text-[13px]">
               {d.events.length ? d.events.map((e, i) => (
-                <li key={i} className="px-3 py-2"><div className="font-mono text-[10.5px] text-slate-500">{new Date(e.at).toLocaleString("en-GB", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })} IST</div>
+                <li key={i} className="px-3 py-2"><div className="font-mono text-[12px] text-slate-500">{new Date(e.at).toLocaleString("en-GB", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })} IST</div>
                   <div className={e.level === "warn" ? "text-amber-200" : e.level === "good" ? "text-teal-200" : "text-slate-300"}>{e.text}</div></li>)) : <li className="px-3 py-4 text-slate-500">Nothing yet.</li>}
             </ul>
           </Card>
         </div>
       </div>
-      <RuleCard items={d.rules.map((t, i) => ({ label: `${i + 1}`, text: t }))} testid="sp-rule" />
+      {!embedded && <RuleCard items={d.rules.map((t, i) => ({ label: `${i + 1}`, text: t }))} testid="sp-rule" />}
     </div>
   );
 }

@@ -69,9 +69,9 @@ function useCountdown(to) {
 function Fig({ label, value, sub, cls = "" }) {
   return (
     <div className="rounded-sm border border-line bg-panel2 px-3 py-2">
-      <div className="text-[11px] text-slate-400">{label}</div>
+      <div className="text-[12px] text-slate-400">{label}</div>
       <div className={`font-mono text-[17px] font-semibold ${cls || "text-slate-50"}`}>{value}</div>
-      {sub && <div className="text-[11px] text-slate-500">{sub}</div>}
+      {sub && <div className="text-[12px] text-slate-500">{sub}</div>}
     </div>
   );
 }
@@ -85,7 +85,7 @@ function LiveTrade({ d }) {
           {["call", "put"].map((k) => {
             const l = v.legs[k], near = l.distance_pct != null && l.distance_pct < 25;
             return (
-              <div key={k} className="rounded-sm border border-line bg-panel2 px-3 py-2 text-[12px]" data-testid={`straddle-leg-${k}`}>
+              <div key={k} className="rounded-sm border border-line bg-panel2 px-3 py-2 text-[13px]" data-testid={`straddle-leg-${k}`}>
                 <div className="font-semibold capitalize text-slate-100">{k} {l.exit === "Stop" ? <span className="ml-1 text-amber-300">stopped at {num(l.exit_price)}</span> : <span className="ml-1 text-slate-400">{n(l.open_lots, 0)} lots open</span>}</div>
                 <div className="font-mono text-slate-300">sold {num(l.entry)} · stop {num(l.stop)} · mark {num(l.mark)}</div>
                 {l.exit !== "Stop" && <div className={near ? "text-amber-300" : "text-teal-300"}>{l.distance_pct == null ? "—" : `${n(l.distance_pct, 1)}% room before its stop`}</div>}
@@ -126,7 +126,7 @@ function LiveTrade({ d }) {
       : t.exit_reason === "Stop+Expiry" ? `one leg stopped (${t.call_exit === "Stop" ? `call at ${t.call_stop_time}` : `put at ${t.put_stop_time}`} IST), the other held to expiry` : "held to expiry"}.`
     : t?.status === "SKIPPED" ? `Today was skipped: ${t.skip_reason}.`
     : `No open trade. Next entry in ${cd} (${(d.entry_ist || "17:00").slice(0, 5)} IST).`;
-  return <Card title="Live trade" testid="straddle-idle"><p className="text-[13px] text-slate-200">{msg}</p></Card>;
+  return <Card title="Live trade" testid="straddle-idle"><p className="text-[13.5px] text-slate-200">{msg}</p></Card>;
 }
 
 function Controls({ d, act }) {
@@ -146,11 +146,11 @@ function Controls({ d, act }) {
           ? <><Btn tone="red" onClick={() => act(() => api.post(`/straddle/control${q}`, { action: "kill" }), "Flat. Bot is off.").then(() => setKillAsk(false))} data-testid="straddle-kill-confirm">Yes, flatten now</Btn><Btn tone="ghost" onClick={() => setKillAsk(false)}>Cancel</Btn></>
           : <Btn tone="red" onClick={() => setKillAsk(true)} data-testid="straddle-kill">Kill switch</Btn>}
       </div>
-      <p className="mt-2 text-[11.5px] text-slate-400">Kill switch: cancels this bot's orders, buys back its open legs at once and switches it off. The other bot and other strategies on the same Delta account are not touched.</p>
-      {r.other_on_exchange && <p className="mt-1 text-[11.5px] text-amber-300">{r.other_on_exchange}: this bot can only use Paper until that one is back on Paper (both sell the same contracts on the same account).</p>}
+      <p className="mt-2 text-[12px] text-slate-400">Kill switch: cancels this bot's orders, buys back its open legs at once and switches it off. The other bot and other strategies on the same Delta account are not touched.</p>
+      {r.other_on_exchange && <p className="mt-1 text-[12px] text-amber-300">{r.other_on_exchange}: this bot can only use Paper until that one is back on Paper (both sell the same contracts on the same account).</p>}
       {liveBox && d.mode !== "LIVE" && (
         <div className="mt-3 rounded-sm border border-red-500/40 bg-red-500/5 p-3" data-testid="straddle-live-box">
-          <ul className="mb-2 space-y-0.5 text-[12px] text-slate-300">
+          <ul className="mb-2 space-y-0.5 text-[13px] text-slate-300">
             <li>1. This bot ran on Paper for {r.paper_days_needed} trading days: {r.paper_days >= r.paper_days_needed ? "yes" : `no (${r.paper_days} so far)`}</li>
             <li>2. Live API key saved (Auto-Trade page, trading permission only, no withdrawal, IP whitelisted): {r.live_key ? "yes" : "no"}</li>
             <li>3. Live connection test passed (Rehearsal, below): {r.conn_ok_LIVE ? `yes, ${ist(r.conn_ok_LIVE)}` : "no"}</li>
@@ -186,9 +186,9 @@ function Rehearsal({ d, setPushed }) {
         <Btn tone="ghost" disabled={off || !r.testnet_key} onClick={() => go("connection", "TESTNET", "Testnet connection test")} data-testid="straddle-check-conn-testnet">Testnet connection test</Btn>
         <Btn tone="ghost" disabled={off || !r.testnet_key} onClick={() => go("round_trip", "TESTNET", "Testnet round trip")} data-testid="straddle-check-drill">Testnet round trip (1 lot)</Btn>
         <Btn tone="ghost" disabled={off || !r.live_key} onClick={() => go("connection", "LIVE", "Live connection test")} data-testid="straddle-check-conn-live">Live connection test (no trade)</Btn>
-        {busy && <span className="text-[12px] text-amber-300">{busy} is running, up to a minute…</span>}
+        {busy && <span className="text-[13px] text-amber-300">{busy} is running, up to a minute…</span>}
       </div>
-      <ul className="mt-2 space-y-0.5 text-[11.5px] text-slate-400">
+      <ul className="mt-2 space-y-0.5 text-[12px] text-slate-400">
         <li><b className="text-slate-300">Connection test:</b> key, clock, wallet, today's contracts, prices, order leverage, and one order far above the market that is cancelled at once. It cannot fill.</li>
         <li><b className="text-slate-300">Testnet round trip:</b> on Delta's practice exchange, sells 1 lot of each leg, checks the backup stops and the margin, {d.bot === "op" ? "buys the call back on its own (the per-leg stop path), then the put" : "buys both back"}, checks nothing is left.</li>
         {r.quiet && <li className="text-amber-300">Not available between 16:45 and 17:40 IST: the bot is trading then.</li>}
@@ -197,7 +197,7 @@ function Rehearsal({ d, setPushed }) {
       </ul>
       {d.checks.map((c, i) => (
         <div key={i} className="mt-3 rounded-sm border border-line" data-testid="straddle-check-result">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-panel2 px-2 py-1 text-[12px]">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-panel2 px-2 py-1 text-[13px]">
             <span className="text-slate-200">{c.kind === "connection" ? "Connection test" : "Round trip"} · {MODE_NAME[c.mode]} · {ist(c.at)}</span>
             <Chip status={c.ok ? "PASS" : c.waived ? "WARN" : "FAIL"} label={c.ok ? "PASSED" : c.waived ? "NO TESTNET MARKET" : "FAILED"} />
           </div>
@@ -221,7 +221,7 @@ function Compare({ bt, live, mode, variant, setVariant, op }) {
     <>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Tabs items={variantsOf(bt)} value={variant} onChange={setVariant} testid="straddle-variant" />
-        <span className="text-[11.5px] text-slate-500">Backtest: {bt.source}</span>
+        <span className="text-[12px] text-slate-500">Backtest: {bt.source}</span>
       </div>
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
         <Card title={`Backtest equity: ${b.name}`} sub={`$${n(bt.inputs.starting_capital, 0)} start, leverage ${n(bt.inputs.leverage, 0)}×${op ? " on each leg's half" : ""}`} testid="straddle-bt-equity">
@@ -331,7 +331,7 @@ function Journal({ mode, bot, bt }) {
                 </tbody>
               </table>
             </div>
-            <div className="flex items-center justify-between border-t border-line px-2 py-1.5 font-mono text-[11px] text-slate-500">
+            <div className="flex items-center justify-between border-t border-line px-2 py-1.5 font-mono text-[12px] text-slate-500">
               <span>Showing {n(page.rows.length, 0)} of {n(page.total, 0)} rows</span>
               {page.total > page.rows.length && <button type="button" className="text-amber-400 hover:text-amber-300" onClick={() => setLimit(1000)}>Show all</button>}
             </div>
@@ -364,7 +364,7 @@ function SettingsTab({ d, act, onImported }) {
         right={<Btn disabled={!dirty.length} onClick={save} data-testid="straddle-settings-save">{dirty.length ? `Save ${dirty.length} change${dirty.length > 1 ? "s" : ""}` : "Saved"}</Btn>}>
         {SETTINGS.map(([group, rows]) => (
           <div key={group} className="mb-4 last:mb-0">
-            <div className="mb-2 text-[12px] font-semibold text-slate-200">{group}</div>
+            <div className="mb-2 text-[13px] font-semibold text-slate-200">{group}</div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {rows.map(([k, label0, hint0]) => {
                 const [label, hint] = op && OP_LABEL[k] ? OP_LABEL[k] : [label0, hint0];
@@ -399,16 +399,16 @@ function SettingsTab({ d, act, onImported }) {
 }
 
 function BotSwitch({ bot, setBot, bots }) {
-  const btn = (on) => `rounded-sm border px-3 py-1.5 text-left text-[12.5px] ${on ? "border-amber-500 bg-amber-500/10 text-amber-200" : "border-line text-slate-300 hover:text-white"}`;
+  const btn = (on) => `rounded-sm border px-3 py-1.5 text-left text-[13px] ${on ? "border-amber-500 bg-amber-500/10 text-amber-200" : "border-line text-slate-300 hover:text-white"}`;
   const info = Object.fromEntries((bots || []).map((b) => [b.key, b]));
   const line = (k) => (info[k] ? `${MODE_NAME[info[k].mode]}${info[k].enabled ? "" : " · off"}${info[k].halted ? " · halted" : ""}` : "");
   return (
     <div className="flex flex-wrap gap-2" data-testid="straddle-bot-switch">
       <button type="button" className={btn(bot === "sb")} onClick={() => setBot("sb")} data-testid="straddle-bot-sb">
-        <div className="font-semibold">Straddle Bot rules</div><div className="text-[11px] text-slate-400">17:00 · stop on call + put together · {line("sb")}</div>
+        <div className="font-semibold">Straddle Bot rules</div><div className="text-[12px] text-slate-400">17:00 · stop on call + put together · {line("sb")}</div>
       </button>
       <button type="button" className={btn(bot === "op")} onClick={() => setBot("op")} data-testid="straddle-bot-op">
-        <div className="font-semibold">Option Picks bot <span className="text-amber-300">★ Recommended</span></div><div className="text-[11px] text-slate-400">17:07 · each leg stopped on its own · skip put &lt; $18 · compounded · {line("op")}</div>
+        <div className="font-semibold">Option Picks bot <span className="text-amber-300">★ Recommended</span></div><div className="text-[12px] text-slate-400">17:07 · each leg stopped on its own · skip put &lt; $18 · compounded · {line("op")}</div>
       </button>
     </div>
   );
@@ -425,12 +425,12 @@ function DayStrip({ bot, d }) {
   const list = Object.entries(why).sort((a, b) => b[1].k - a[1].k), at = d.next_entry ? Date.parse(d.next_entry) / 1000 : null;
   return (
     <div className="grid items-start gap-4 lg:grid-cols-[250px_minmax(0,1fr)]">
-      <Card title="Next entry" testid="straddle-next"><div className="flex flex-col items-center">{at ? <Countdown ts={at} now={now} color="#38bdf8" size={150} label="Next entry" sub={`to ${d.entry_ist?.slice(0, 5)}`} /> : <p className="text-[13px] text-slate-400">No entry is planned.</p>}<p className="mt-2 text-center text-[12px] leading-snug text-slate-400">{d.enabled && !d.halted ? "The bot is on and waiting." : "The bot is off or halted: it will not trade."}</p></div></Card>
-      <Card title="Every day of the bot" sub="press a day to see why" testid="straddle-days" right={<span className="text-[12px] text-slate-400"><b className="text-slate-100">{traded.length}</b> traded, <b className="text-slate-100">{skip.length}</b> skipped</span>}>
+      <Card title="Next entry" testid="straddle-next"><div className="flex flex-col items-center">{at ? <Countdown ts={at} now={now} color="#38bdf8" size={150} label="Next entry" sub={`to ${d.entry_ist?.slice(0, 5)}`} /> : <p className="text-[13.5px] text-slate-400">No entry is planned.</p>}<p className="mt-2 text-center text-[13px] leading-snug text-slate-400">{d.enabled && !d.halted ? "The bot is on and waiting." : "The bot is off or halted: it will not trade."}</p></div></Card>
+      <Card title="Every day of the bot" sub="press a day to see why" testid="straddle-days" right={<span className="text-[13px] text-slate-400"><b className="text-slate-100">{traded.length}</b> traded, <b className="text-slate-100">{skip.length}</b> skipped</span>}>
         {!rows.length ? <Empty>{data ? "No day yet in this mode." : "Loading the days…"}</Empty> : <>
-          <div className="flex flex-wrap gap-1.5">{rows.map((r, i) => { const t = r.lots > 0, c = whyOf(r.skip_reason)[2]; return <button key={r.date} type="button" onClick={() => setSel(i)} onMouseEnter={() => setSel(i)} aria-label={`${r.date}: ${t ? `traded, ${signedUsd(r.net)}` : `skipped, ${r.skip_reason}`}`} className={`grid h-10 w-10 place-content-center rounded-[5px] border text-center font-mono text-[11px] leading-none ${x === r ? "ring-1 ring-slate-100" : ""}`} style={t ? { background: r.net >= 0 ? "#2fcb84" : "#ff5f6d", borderColor: "transparent", color: "#0b0e13", fontWeight: 700 } : { borderColor: `${c}88`, background: `${c}14`, color: "#a3abb6" }}>{Number(r.date.slice(8))}</button>; })}</div>
-          {x && <p className="mt-2 text-[12.5px] leading-snug text-slate-300" aria-live="polite">{x.date}: {x.lots > 0 ? <>traded {n(x.lots, 0)} lots a leg, <b className={`font-mono ${tone(x.net)}`}>{signedUsd(x.net)}</b></> : <>skipped. {x.skip_reason}</>}</p>}
-          {list.length > 0 && <div className="mt-3 border-t border-line pt-2"><div className="mb-1.5 text-[12px] text-slate-400">Why days were skipped</div><ul className="space-y-1.5">{list.map(([w, { c, k }]) => <li key={w} className="grid grid-cols-[minmax(0,190px)_minmax(0,1fr)_28px] items-center gap-2 text-[12px]"><span className="truncate text-slate-200">{w}</span><span className="block h-3 rounded-sm bg-panel2/70"><i className="block h-full rounded-sm" style={{ width: `${(k / skip.length) * 100}%`, background: c }} /></span><b className="text-right font-mono text-slate-100">{k}</b></li>)}</ul></div>}
+          <div className="flex flex-wrap gap-1.5">{rows.map((r, i) => { const t = r.lots > 0, c = whyOf(r.skip_reason)[2]; return <button key={r.date} type="button" onClick={() => setSel(i)} onMouseEnter={() => setSel(i)} aria-label={`${r.date}: ${t ? `traded, ${signedUsd(r.net)}` : `skipped, ${r.skip_reason}`}`} className={`grid h-10 w-10 place-content-center rounded-[5px] border text-center font-mono text-[12px] leading-none ${x === r ? "ring-1 ring-slate-100" : ""}`} style={t ? { background: r.net >= 0 ? "#2fcb84" : "#ff5f6d", borderColor: "transparent", color: "#0b0e13", fontWeight: 700 } : { borderColor: `${c}88`, background: `${c}14`, color: "#a3abb6" }}>{Number(r.date.slice(8))}</button>; })}</div>
+          {x && <p className="mt-2 text-[13px] leading-snug text-slate-300" aria-live="polite">{x.date}: {x.lots > 0 ? <>traded {n(x.lots, 0)} lots a leg, <b className={`font-mono ${tone(x.net)}`}>{signedUsd(x.net)}</b></> : <>skipped. {x.skip_reason}</>}</p>}
+          {list.length > 0 && <div className="mt-3 border-t border-line pt-2"><div className="mb-1.5 text-[13px] text-slate-400">Why days were skipped</div><ul className="space-y-1.5">{list.map(([w, { c, k }]) => <li key={w} className="grid grid-cols-[minmax(0,190px)_minmax(0,1fr)_28px] items-center gap-2 text-[13px]"><span className="truncate text-slate-200">{w}</span><span className="block h-3 rounded-sm bg-panel2/70"><i className="block h-full rounded-sm" style={{ width: `${(k / skip.length) * 100}%`, background: c }} /></span><b className="text-right font-mono text-slate-100">{k}</b></li>)}</ul></div>}
         </>}
       </Card>
     </div>

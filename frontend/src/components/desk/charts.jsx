@@ -27,7 +27,7 @@ function Tip({ x, W, children }) {
   const left = `${(x / W) * 100}%`;
   const flip = x > W * 0.62;
   return (
-    <div className="pointer-events-none absolute top-1 z-10 rounded-md border border-line2 bg-chrome/95 px-2.5 py-1.5 text-[11px] leading-snug text-slate-200 shadow-xl"
+    <div className="pointer-events-none absolute top-1 z-10 rounded-md border border-line2 bg-chrome/95 px-2.5 py-1.5 text-[12px] leading-snug text-slate-200 shadow-xl"
       style={{ left, transform: flip ? "translateX(calc(-100% - 10px))" : "translateX(10px)" }}>{children}</div>
   );
 }
@@ -47,8 +47,8 @@ export function Ring({ value, max = 1, size = 64, stroke = 6, color = VIZ.brand,
         </text>
       </svg>
       <div className="min-w-0">
-        <div className="text-[13px] font-semibold text-slate-100">{label}</div>
-        {sub && <div className="text-[11.5px] text-slate-400">{sub}</div>}
+        <div className="text-[13.5px] font-semibold text-slate-100">{label}</div>
+        {sub && <div className="text-[12px] text-slate-400">{sub}</div>}
       </div>
     </div>
   );
@@ -67,7 +67,7 @@ export function Sparkline({ bars, height = 64, testid = "sparkline" }) {
     const up = bars[bars.length - 1].c >= bars[0].o;
     return { x, y, pts, up, area: `${x(0)},${H} ${pts} ${x(bars.length - 1)},${H}` };
   }, [bars, H]);
-  if (!g) return <div style={{ height }} className="grid place-items-center text-[11px] text-slate-500">loading</div>;
+  if (!g) return <div style={{ height }} className="grid place-items-center text-[12px] text-slate-500">loading</div>;
   const col = g.up ? VIZ.up : VIZ.down;
   const b = h.i != null ? bars[h.i] : null;
   return (
@@ -101,14 +101,14 @@ export function PillarBars({ pillars, names, live, testid = "pillar-bars" }) {
   const maxW = Math.max(...rows.map((r) => r.w || 0), 0.01);
   return (
     <div data-testid={testid}>
-      <div className="mb-2 flex items-center justify-between text-[11px] text-slate-400"><span>bearish</span><span>weighted contribution</span><span>bullish</span></div>
+      <div className="mb-2 flex items-center justify-between text-[12px] text-slate-400"><span>bearish</span><span>weighted contribution</span><span>bullish</span></div>
       <div className="space-y-2">
         {rows.map((r) => {
           const frac = r.c == null ? 0 : Math.min(1, Math.abs(r.c) / maxW);
           const pos = (r.c || 0) >= 0;
           return (
             <div key={r.k} className="grid grid-cols-[96px_1fr_52px] items-center gap-2" title={r.valid && r.w != null ? `${r.name}: score ${sgn(r.score, 2)} × share ${Math.round(r.w * 100)}%` : `${r.name}: unavailable`}>
-              <span className={`truncate text-[12.5px] ${r.valid ? "text-slate-200" : "text-slate-500"}`}>{r.name}</span>
+              <span className={`truncate text-[13px] ${r.valid ? "text-slate-200" : "text-slate-500"}`}>{r.name}</span>
               <div className="relative h-4 rounded bg-panel2">
                 <div className="absolute inset-y-0 left-1/2 w-px bg-slate-600" />
                 {r.valid ? (r.c ? (
@@ -116,12 +116,12 @@ export function PillarBars({ pillars, names, live, testid = "pillar-bars" }) {
                 ) : <div className="absolute left-1/2 top-1/2 h-1.5 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-slate-400" />)
                   : <div className="absolute inset-0 rounded" style={{ backgroundImage: "repeating-linear-gradient(135deg, transparent 0 5px, rgba(100,116,139,.25) 5px 6px)" }} />}
               </div>
-              <span className={`text-right font-mono text-[12px] ${!r.valid ? "text-slate-500" : r.c > 0 ? "text-teal-300" : r.c < 0 ? "text-red-300" : "text-slate-300"}`}>{r.valid ? `${r.c > 0 ? "▲" : r.c < 0 ? "▼" : "•"} ${Math.abs(r.c || 0).toFixed(2)}` : "n/a"}</span>
+              <span className={`text-right font-mono text-[13px] ${!r.valid ? "text-slate-500" : r.c > 0 ? "text-teal-300" : r.c < 0 ? "text-red-300" : "text-slate-300"}`}>{r.valid ? `${r.c > 0 ? "▲" : r.c < 0 ? "▼" : "•"} ${Math.abs(r.c || 0).toFixed(2)}` : "n/a"}</span>
             </div>
           );
         })}
       </div>
-      <div className="mt-3 flex items-center justify-between border-t border-line pt-2 text-[12px]">
+      <div className="mt-3 flex items-center justify-between border-t border-line pt-2 text-[13px]">
         <span className="text-slate-400">Model tilt (−1 … +1; ±0.15 or more = direction)</span>
         <span className={`font-mono font-semibold ${total > 0 ? "text-teal-300" : total < 0 ? "text-red-300" : "text-slate-300"}`}>{total > 0 ? "▲" : total < 0 ? "▼" : "•"} {sgn(total, 2)}</span>
       </div>
@@ -138,9 +138,9 @@ export function MtfStrip({ rows, testid = "mtf-strip" }) {
         const tone = t === "UP" ? "border-teal-500/40 bg-teal-500/10 text-teal-200" : t === "DOWN" ? "border-red-500/40 bg-red-500/10 text-red-200" : "border-slate-600/50 bg-slate-700/20 text-slate-300";
         return (
           <div key={r.tf} className={`rounded-md border px-2 py-2 text-center ${tone}`} title={r.close ? `${r.tf}: close ${n(r.close, 0)}, ${r.above_vwap ? "above" : "below"} VWAP, volume ×${n(r.volume_ratio, 2)}` : `${r.tf}: unavailable`}>
-            <div className="font-mono text-[11px] text-slate-400">{r.tf}</div>
+            <div className="font-mono text-[12px] text-slate-400">{r.tf}</div>
             <div className="mt-0.5 text-[15px] font-bold leading-none">{t === "UP" ? "▲" : t === "DOWN" ? "▼" : "◆"}</div>
-            <div className="mt-1 text-[10.5px]">{t === "UNAVAILABLE" ? "n/a" : t.toLowerCase()}</div>
+            <div className="mt-1 text-[12px]">{t === "UNAVAILABLE" ? "n/a" : t.toLowerCase()}</div>
           </div>
         );
       })}
@@ -166,7 +166,7 @@ export function LineChart({ series, height = 180, yFmt = (v) => n(v, 0), xFmt = 
     const y = (v) => T + (hi - v) / (hi - lo) * (H - T - B);
     return { x, y, lo, hi };
   }, [series, pts0.length, H]);
-  if (!g) return <div style={{ height }} className="grid place-items-center rounded border border-dashed border-line text-[12px] text-slate-500">Collecting history — the chart appears after a few snapshots.</div>;
+  if (!g) return <div style={{ height }} className="grid place-items-center rounded border border-dashed border-line text-[13px] text-slate-500">Collecting history — the chart appears after a few snapshots.</div>;
   return (
     <div className="relative" data-testid={testid}>
       <svg ref={h.ref} viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full" onMouseMove={h.onMove} onMouseLeave={h.onLeave} role="img" aria-label={series.map((s) => s.name).join(", ")}>
@@ -188,7 +188,7 @@ export function LineChart({ series, height = 180, yFmt = (v) => n(v, 0), xFmt = 
           {series.map((s) => <div key={s.name} className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ background: s.color }} />{s.name}: <b>{s.points[h.i]?.v == null ? "—" : `${yFmt(s.points[h.i].v)}${unit}`}</b></div>)}
         </Tip>
       )}
-      {series.length > 1 && <div className="mt-1 flex flex-wrap gap-3 text-[11.5px] text-slate-300">{series.map((s) => <span key={s.name} className="flex items-center gap-1.5"><span className="h-0.5 w-4 rounded" style={{ background: s.color }} />{s.name}</span>)}</div>}
+      {series.length > 1 && <div className="mt-1 flex flex-wrap gap-3 text-[12px] text-slate-300">{series.map((s) => <span key={s.name} className="flex items-center gap-1.5"><span className="h-0.5 w-4 rounded" style={{ background: s.color }} />{s.name}</span>)}</div>}
     </div>
   );
 }
@@ -197,7 +197,7 @@ export function LineChart({ series, height = 180, yFmt = (v) => n(v, 0), xFmt = 
 export function SignedBars({ points, height = 170, fmt = (v) => sgn(v, 4), xFmt = ist, testid = "signed-bars", unit = "" }) {
   const W = 460, H = height, L = 4, R = 52, T = 8, B = 8;
   const h = useHover(points?.length || 0, L, W - R, W);
-  if (!points?.length) return <div style={{ height }} className="grid place-items-center text-[12px] text-slate-500">No history yet.</div>;
+  if (!points?.length) return <div style={{ height }} className="grid place-items-center text-[13px] text-slate-500">No history yet.</div>;
   const m = Math.max(...points.map((p) => Math.abs(p.v || 0)), 1e-12);
   const mid = T + (H - T - B) / 2, half = (H - T - B) / 2;
   const bw = (W - L - R) / points.length;
@@ -221,13 +221,13 @@ export function SignedBars({ points, height = 170, fmt = (v) => sgn(v, 4), xFmt 
 /* ------------------------------------------------------------------ outcome split (stacked bar) */
 export function OutcomeBar({ counts, order, colors, testid = "outcome-bar" }) {
   const total = order.reduce((a, k) => a + (counts?.[k] || 0), 0);
-  if (!total) return <div className="text-[12px] text-slate-500">No outcomes yet.</div>;
+  if (!total) return <div className="text-[13px] text-slate-500">No outcomes yet.</div>;
   return (
     <div data-testid={testid}>
       <div className="flex h-3 gap-[2px] overflow-hidden rounded">
         {order.filter((k) => counts?.[k]).map((k) => <div key={k} title={`${k}: ${counts[k]}`} style={{ width: `${(counts[k] / total) * 100}%`, background: colors[k] }} />)}
       </div>
-      <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-[11.5px] text-slate-300">
+      <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-[12px] text-slate-300">
         {order.filter((k) => counts?.[k]).map((k) => <span key={k} className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-sm" style={{ background: colors[k] }} />{k.toLowerCase()} {counts[k]} ({Math.round((counts[k] / total) * 100)}%)</span>)}
       </div>
     </div>
@@ -239,7 +239,7 @@ export function MonthBars({ months, target, stop, height = 210, names = {}, test
   const W = 760, H = height, L = 6, R = 92, T = 12, B = 22;
   const pts = months || [];
   const h = useHover(pts.length, L, W - R, W);
-  if (!pts.length) return <div style={{ height }} className="grid place-items-center text-[12px] text-slate-500">No months yet.</div>;
+  if (!pts.length) return <div style={{ height }} className="grid place-items-center text-[13px] text-slate-500">No months yet.</div>;
   const hi = Math.max(target * 1.25, ...pts.map((p) => p.pct)), lo = Math.min(-stop * 1.25, ...pts.map((p) => p.pct));
   const y = (v) => T + ((hi - v) / (hi - lo)) * (H - T - B);
   const bw = (W - L - R) / pts.length;

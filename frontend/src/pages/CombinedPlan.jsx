@@ -79,9 +79,9 @@ function combine(rows, s) {
 function Tile({ label, value, sub, cls = "text-slate-50", testid }) {
   return (
     <div className="min-w-0 rounded-lg border border-line bg-panel2/60 px-3 py-2" data-testid={testid}>
-      <div className="truncate text-[11px] text-slate-400">{label}</div>
+      <div className="truncate text-[12px] text-slate-400">{label}</div>
       <div className={`truncate font-mono text-[17px] font-bold leading-snug ${cls}`}>{value}</div>
-      <div className="truncate text-[10.5px] text-slate-500">{sub || " "}</div>
+      <div className="truncate text-[12px] text-slate-500">{sub || " "}</div>
     </div>
   );
 }
@@ -90,21 +90,21 @@ function SettingsBar({ st, dropped }) {
   const { v, set, reset } = st;
   if (!v) return null;
   const f = ([k, label, w]) => (
-    <label key={k} className="flex items-center gap-2 whitespace-nowrap text-[12.5px] text-slate-300">{label}
+    <label key={k} className="flex items-center gap-2 whitespace-nowrap text-[13px] text-slate-300">{label}
       <span className={w}><Input data-testid={`cmb3-${k}`} type="number" min="0" step="any" value={v[k]} onWheel={(e) => e.currentTarget.blur()} onChange={(e) => set(k, e.target.value)} /></span></label>);
   return (
     <div className="rounded-lg border border-amber-400/40 bg-amber-500/[0.04] px-4 py-2.5" data-testid="cmb3-settings">
       <div className="flex flex-wrap items-center gap-3">
-        <span className="text-[13px] font-semibold text-amber-200">Your size for every figure on this page</span>
+        <span className="text-[13.5px] font-semibold text-amber-200">Your size for every figure on this page</span>
         {FIELDS.slice(0, 4).map(f)}
-        <label className="flex items-center gap-2 whitespace-nowrap text-[12.5px] text-slate-300">Saturday money split
-          <select value={String(v.sat_split)} onChange={(e) => set("sat_split", Number(e.target.value))} data-testid="cmb3-sat_split" className="h-9 rounded-md border border-line bg-panel2 px-2 text-[13px] text-slate-100">
+        <label className="flex items-center gap-2 whitespace-nowrap text-[13px] text-slate-300">Saturday money split
+          <select value={String(v.sat_split)} onChange={(e) => set("sat_split", Number(e.target.value))} data-testid="cmb3-sat_split" className="h-9 rounded-md border border-line bg-panel2 px-2 text-[13.5px] text-slate-100">
             <option value="1">1 · the site's backtest rule</option><option value="2">2 · about Delta's margin rule</option>
           </select></label>
         {FIELDS.slice(4).map(f)}
         <Btn tone="ghost" onClick={reset} data-testid="cmb3-reset">Reset</Btn>
       </div>
-      <div className="mt-1 text-[11.5px] text-slate-500">View only, kept in this browser; nothing on the server changes and no bot is touched. Size per leg = capital × leverage ÷ money split ÷ BTC price, rounded down to 0.001 BTC (Option Picks splits over its 2 legs, the plan over its sold legs).
+      <div className="mt-1 text-[12px] text-slate-500">View only, kept in this browser; nothing on the server changes and no bot is touched. Size per leg = capital × leverage ÷ money split ÷ BTC price, rounded down to 0.001 BTC (Option Picks splits over its 2 legs, the plan over its sold legs).
         Compounded = the same rule on the balance after the previous trade, but never on more than the cap, because Delta's option books cannot fill very large orders at the mark.{dropped?.op_saturday ? ` Option Picks skipped on ${dropped.op_saturday} Saturdays (the Saturday trade holds that expiry).` : ""}</div>
     </div>
   );
@@ -176,7 +176,7 @@ function Cycle({ c }) {
         <thead><tr>{c.columns.map((h) => <th key={h}>{h}</th>)}</tr></thead>
         <tbody>{c.rows.map((row) => (
           <tr key={row[0]}>{row.map((cell, i) => (
-            <td key={i} className={`align-top text-[12px] ${i === 0 ? "font-semibold text-slate-100 whitespace-nowrap" : String(cell).startsWith("SKIPPED") ? "bg-red-500/10 text-red-200" : i === 5 && cell !== "—" ? "bg-teal-500/10 text-teal-100" : "text-slate-300"}`} style={{ minWidth: i ? 170 : undefined }}>{cell}</td>))}</tr>))}</tbody>
+            <td key={i} className={`align-top text-[13px] ${i === 0 ? "font-semibold text-slate-100 whitespace-nowrap" : String(cell).startsWith("SKIPPED") ? "bg-red-500/10 text-red-200" : i === 5 && cell !== "—" ? "bg-teal-500/10 text-teal-100" : "text-slate-300"}`} style={{ minWidth: i ? 170 : undefined }}>{cell}</td>))}</tr>))}</tbody>
       </table></div>
     </Card>
   );
@@ -189,14 +189,14 @@ function Journal({ R }) {
   const years = R.yearly.map((y) => y.year);
   const list = useMemo(() => [...R.all.rows].reverse().filter((r) => (only === "all" || r.s === only) && (year === "all" || r.day.startsWith(year)) && (res === "all" || (res === "win" ? r.net > 0 : r.net <= 0))), [R, only, year, res]);
   const [shown, footer] = usePaged(list, 80, only + year + res);
-  const pill = (on) => `rounded-sm border px-2 py-1 text-[11.5px] ${on ? "border-amber-400/60 bg-amber-500/15 text-amber-300" : "border-line text-slate-400 hover:text-slate-100"}`;
+  const pill = (on) => `rounded-sm border px-2 py-1 text-[12px] ${on ? "border-amber-400/60 bg-amber-500/15 text-amber-300" : "border-line text-slate-400 hover:text-slate-100"}`;
   return (
     <Card title="Journal: every trade, newest first" sub={`${list.length} of ${R.all.trades} trades · one account in time order`} pad={false} testid="cmb3-journal">
       <div className="flex flex-wrap items-center gap-1.5 border-b border-line px-3 py-2">
         {[["all", "All"], ...STRATS.map((k) => [k, k])].map(([k, l]) => <button key={k} type="button" className={pill(only === k)} onClick={() => setOnly(k)}>{l}</button>)}
-        <span className="mx-1 text-slate-600">|</span>
+        <span className="mx-1 text-slate-500">|</span>
         {["all", ...years].map((y) => <button key={y} type="button" className={pill(year === y)} onClick={() => setYear(y)}>{y}</button>)}
-        <span className="mx-1 text-slate-600">|</span>
+        <span className="mx-1 text-slate-500">|</span>
         {[["all", "Wins + losses"], ["win", "Wins"], ["loss", "Losses"]].map(([k, l]) => <button key={k} type="button" className={pill(res === k)} onClick={() => setRes(k)}>{l}</button>)}
       </div>
       <div className="overflow-x-auto scroll-thin"><table className="desk-table">
@@ -205,7 +205,7 @@ function Journal({ R }) {
         <tbody>{shown.map((r) => (
           <tr key={r.entry + r.s} className={r.net <= 0 ? "bg-red-500/[0.06]" : ""}>
             <td className="whitespace-nowrap font-mono">{r.entry}</td><td className="whitespace-nowrap font-mono text-slate-400">{r.exit_ist.slice(5)}</td><td className="text-slate-400">{r.wd}</td><td className={`whitespace-nowrap ${SCOL[r.s]}`}>{r.s}</td>
-            <td className="min-w-[320px] text-[11.5px] text-slate-300">{r.detail}</td><td className="num">{n(r.price, 0)}</td><td className="num">{r.q.toFixed(3)}</td><td className="num">{usd2(r.credit * r.q)}</td>
+            <td className="min-w-[320px] text-[12px] text-slate-300">{r.detail}</td><td className="num">{n(r.price, 0)}</td><td className="num">{r.q.toFixed(3)}</td><td className="num">{usd2(r.credit * r.q)}</td>
             <td className={`num ${tone(r.gross)}`}>{signedUsd(r.gross)}</td><td className="num">{usd2(r.costs)}</td><td className={`num font-semibold ${tone(r.net)}`}>{signedUsd(r.net)}</td><td className="num">{usd0(r.bal)}</td>
             <td className="num text-red-300">{r.dd > 0 ? usd0(-r.dd) : "—"}</td><td className="num">{r.qc.toFixed(3)}</td><td className={`num ${tone(r.netC)}`}>{signedUsd(r.netC)}</td><td className="num">{usd0(r.balC)}</td></tr>))}</tbody>
       </table></div>
@@ -233,7 +233,7 @@ function Suggestions({ R, d }) {
   ].filter(Boolean);
   return (
     <Card title="What the numbers say, and suggestions" sub="written from the figures at the size set above; they change with the settings" testid="cmb3-notes">
-      <ol className="list-decimal space-y-1.5 pl-5 text-[12.5px] text-slate-300">{items.map((t, i) => <li key={i}>{t}</li>)}</ol>
+      <ol className="list-decimal space-y-1.5 pl-5 text-[13px] text-slate-300">{items.map((t, i) => <li key={i}>{t}</li>)}</ol>
     </Card>
   );
 }

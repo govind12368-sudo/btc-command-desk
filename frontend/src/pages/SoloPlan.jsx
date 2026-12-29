@@ -2,13 +2,14 @@ import React, { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useFetch } from "@/hooks/useFetch";
 import { api, errText } from "@/lib/api";
-import { Card, Empty, Note, RuleCard } from "@/components/desk/ui";
+import { Card, Empty, Note, PageHead, RuleCard } from "@/components/desk/ui";
 import { Btn } from "@/components/desk/forms";
 import { n, signedUsd } from "@/lib/fmt";
 import { LineChart, VIZ } from "@/components/desk/charts";
 import { Growth, MonthMap, Ruler } from "@/components/desk/PageViz";
 import TradeNow from "@/components/desk/TradeNow";
 import TradeCall from "@/components/desk/TradeCall";
+import PageTabs, { usePageTab } from "@/components/desk/PageTabs";
 import { OneSizeBar, useOneSize } from "@/components/desk/OneSize";
 import SignalCheck from "@/components/desk/SignalCheck";
 import { qtyFor, sizeRows } from "@/lib/sizing";
@@ -28,7 +29,7 @@ const KINDS = ["night", "down", "day_up", "day_range"];
 const LEV_OF = { night: "night", down: "down", day_up: "day", day_range: "day" };
 const whenIst = (s) => (!s ? "" : /^\d{4}-/.test(s) ? s.slice(5) : s.replace(/^[A-Za-z]{3} /, ""));
 const timeIst = (s) => (!s ? "" : s.split(" ").pop());
-const ExitCell = ({ exit, at }) => (<td className="whitespace-nowrap text-[11.5px] leading-tight text-slate-300">{exit}{at && exit && !exit.includes(timeIst(at)) ? <div className="font-mono text-[10.5px] text-slate-500">{timeIst(at)}</div> : null}</td>);
+const ExitCell = ({ exit, at }) => (<td className="whitespace-nowrap text-[12px] leading-tight text-slate-300">{exit}{at && exit && !exit.includes(timeIst(at)) ? <div className="font-mono text-[12px] text-slate-500">{timeIst(at)}</div> : null}</td>);
 const clock = (sec) => {
   if (sec == null) return "";
   const x = Math.max(0, Math.round(sec));
@@ -40,9 +41,9 @@ const lotsFor = (cap, lev, nlegs, price) => (cap > 0 && lev > 0 && price > 0 ? M
 function Tile({ label, value, sub, cls = "text-slate-50", testid }) {
   return (
     <div className="min-w-0 rounded-lg border border-line bg-panel2/60 px-3 py-2" data-testid={testid}>
-      <div className="truncate text-[11px] text-slate-400">{label}</div>
+      <div className="truncate text-[12px] text-slate-400">{label}</div>
       <div className={`truncate font-mono text-[17px] font-bold leading-snug ${cls}`}>{value}</div>
-      <div className="truncate text-[10.5px] text-slate-500">{sub || " "}</div>
+      <div className="truncate text-[12px] text-slate-500">{sub || " "}</div>
     </div>
   );
 }
@@ -67,31 +68,31 @@ function Ticket({ tk, size }) {
   const botLots = (tk.lines || [])[0]?.lots;
   const net = lines.reduce((a, l) => a + (l.amount || 0), 0);
   const box = open ? "border-amber-400/70 bg-amber-500/5" : tk.matches ? "border-teal-400/60 bg-teal-500/[0.04]" : "border-line bg-panel/40";
-  const title = open ? `Open trade (paper) · ${tk.name} · entered ${tk.entry_ist} IST` : tk.matches ? `Next trade · ${tk.name} · ${tk.entry_ist} IST` : `Next check · ${tk.entry_ist} IST · no trade expected`;
+  const title = open ? `Open trade (practice) · ${tk.name} · entered ${tk.entry_ist} IST` : tk.matches ? `Next trade · ${tk.name} · ${tk.entry_ist} IST` : `Next check · ${tk.entry_ist} IST · no trade expected`;
   return (
     <div className={`rounded-lg border-2 px-4 py-3 ${box}`} data-testid="solo-ticket">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <div className={`text-[15px] font-bold ${open ? "text-amber-300" : tk.matches ? "text-teal-300" : "text-slate-100"}`}>{title}</div>
-        <div className="font-mono text-[20px] font-bold text-slate-50">{clock(left)} <span className="text-[11.5px] font-normal text-slate-400">{open ? `to the ${tk.close_ist} ${tk.end_word}` : "to the check"}</span></div>
+        <div className="font-mono text-[20px] font-bold text-slate-50">{clock(left)} <span className="text-[12px] font-normal text-slate-400">{open ? `to the ${tk.close_ist} ${tk.end_word}` : "to the check"}</span></div>
       </div>
-      <div className="mt-1 text-[12.5px] text-slate-400">
+      <div className="mt-1 text-[13px] text-slate-400">
         {open ? <>It holds the seat: no other trade of the plan opens before it closes · </> : <>{tk.why}{tk.matches && tk.cond ? `. Needs ${tk.cond} at ${timeIst(tk.entry_ist)}` : ""} · </>}
         expiry {tk.expiry_label} · BTC now <b className="font-mono text-slate-100">${n(tk.btc, 0)}</b>{open && tk.market ? <> · entered in a <b className={MKT[tk.market]}>{tk.market}</b> market ({pct(tk.chg30)} in 30 days at the entry)</> : null}
       </div>
-      {tk.seat_note && <div className="mt-1 text-[12px] text-amber-200/90">{tk.seat_note}.</div>}
+      {tk.seat_note && <div className="mt-1 text-[13px] text-amber-200/90">{tk.seat_note}.</div>}
       {lines.length > 0 && (
         <ul className="mt-3 space-y-1.5 md:hidden" data-testid="solo-lines-mobile">{lines.map((l) => (
           <li key={l.symbol} className={`rounded-md border px-3 py-2 ${l.side === "BUY" ? "border-teal-500/30 bg-teal-500/5" : "border-amber-500/30 bg-amber-500/5"}`}>
             <div className="flex items-baseline justify-between gap-2">
-              <span className={`text-[13px] font-bold ${l.side === "BUY" ? "text-teal-300" : "text-amber-300"}`}>{l.side === "BUY" ? "BUY wing" : "SELL"}</span>
-              <span className="font-mono text-[15px] font-bold text-slate-50">{usd(l.price, 1)}{open && <span className="ml-1.5 text-[11px] font-normal text-slate-400">now {usd(l.now, 1)}</span>}</span>
+              <span className={`text-[13.5px] font-bold ${l.side === "BUY" ? "text-teal-300" : "text-amber-300"}`}>{l.side === "BUY" ? "BUY wing" : "SELL"}</span>
+              <span className="font-mono text-[15px] font-bold text-slate-50">{usd(l.price, 1)}{open && <span className="ml-1.5 text-[12px] font-normal text-slate-400">now {usd(l.now, 1)}</span>}</span>
             </div>
             <div className="text-[14px] font-semibold text-slate-50">{l.name}</div>
-            <div className="flex items-baseline justify-between gap-2 text-[12px] text-slate-400">
+            <div className="flex items-baseline justify-between gap-2 text-[13px] text-slate-400">
               <span>{n(l.lots, 0)} lots ({(l.btc ?? 0).toFixed(3)} BTC){l.side === "BUY" && l.share != null && l.share < 0.999 ? ` · ${n(l.share * 100, 0)}% of the lots` : ""}</span>
               <span className={`font-mono ${l.amount >= 0 ? "text-teal-300" : "text-slate-300"}`}>{signedUsd(l.amount)}</span>
             </div>
-            {l.order != null && <div className="mt-0.5 text-[13px] text-slate-300">Target order: buy at <b className="font-mono text-teal-300">{usd(l.order, 1)}</b></div>}
+            {l.order != null && <div className="mt-0.5 text-[13.5px] text-slate-300">Target order: buy at <b className="font-mono text-teal-300">{usd(l.order, 1)}</b></div>}
           </li>))}</ul>)}
       {lines.length ? (
         <div className="mt-3 hidden overflow-x-auto scroll-thin md:block"><table className="desk-table">
@@ -99,21 +100,21 @@ function Ticket({ tk, size }) {
           <tbody>{lines.map((l) => (
             <tr key={l.symbol} className={l.side === "BUY" ? "bg-teal-500/5" : ""}>
               <td className={`whitespace-nowrap text-[14px] font-bold ${l.side === "BUY" ? "text-teal-300" : "text-amber-300"}`}>{l.side === "BUY" ? "BUY wing" : "SELL"}</td>
-              <td className="whitespace-nowrap text-[14px] font-semibold text-slate-50">{l.name}{l.side === "BUY" && l.share != null && l.share < 0.999 ? <span className="ml-1.5 text-[11.5px] font-normal text-slate-400">{n(l.share * 100, 0)}% of the lots</span> : null}</td>
+              <td className="whitespace-nowrap text-[14px] font-semibold text-slate-50">{l.name}{l.side === "BUY" && l.share != null && l.share < 0.999 ? <span className="ml-1.5 text-[12px] font-normal text-slate-400">{n(l.share * 100, 0)}% of the lots</span> : null}</td>
               <td className="num text-[14px] font-semibold">{usd(l.price, 1)}</td>{open && <td className="num">{usd(l.now, 1)}</td>}{lines.some((x) => x.order != null) && <td className="num font-semibold text-teal-300">{l.order != null ? `buy at ${usd(l.order, 1)}` : ""}</td>}
-              <td className="num">{n(l.lots, 0)} <span className="text-[11px] text-slate-500">({(l.btc ?? 0).toFixed(3)} BTC)</span></td>
+              <td className="num">{n(l.lots, 0)} <span className="text-[12px] text-slate-500">({(l.btc ?? 0).toFixed(3)} BTC)</span></td>
               <td className={`num ${l.amount >= 0 ? "text-teal-300" : "text-slate-300"}`}>{signedUsd(l.amount)}</td></tr>))}</tbody>
-        </table></div>) : tk.matches ? <p className="mt-3 text-[12.5px] text-slate-400">Delta has not listed the options for this expiry yet, or no strike is near the rule's price right now.</p> : null}
+        </table></div>) : tk.matches ? <p className="mt-3 text-[13px] text-slate-400">Delta has not listed the options for this expiry yet, or no strike is near the rule's price right now.</p> : null}
       {lines.length > 0 && (
-        <div className="mt-1.5 text-[11.5px] text-slate-500">
+        <div className="mt-1.5 text-[12px] text-slate-500">
           {open ? <>At your size ({n(lev, 0)}x): net credit, wings paid, about <b className="text-slate-300">{usd(net, 0)}</b> · <b className={tone(tk.pnl_now_btc)}>P&L now {signedUsd(tk.pnl_now_btc != null && lots ? tk.pnl_now_btc * lots / 1000 : tk.pnl_now)}</b>
-              {botLots != null && botLots !== lots ? <span className="ml-2 text-slate-600">· the paper bot holds {n(botLots, 0)} lots, P&L now {signedUsd(tk.pnl_now)}</span> : null}</>
-            : <>A preview at prices now, at your size ({n(lev, 0)}x): sell at the bid, buy at the ask · 1 lot = 0.001 BTC · net credit, wings paid, about <b className="text-slate-300">{usd(net, 0)}</b>{botLots != null && botLots !== lots ? <span className="ml-2 text-slate-600">· the paper bot will trade {n(botLots, 0)} lots</span> : null}. The strikes are final one minute before the check.</>}
+              {botLots != null && botLots !== lots ? <span className="ml-2 text-slate-500">· the practice bot holds {n(botLots, 0)} lots, P&L now {signedUsd(tk.pnl_now)}</span> : null}</>
+            : <>A preview at prices now, at your size ({n(lev, 0)}x): sell at the bid, buy at the ask · 1 lot = 0.001 BTC · net credit, wings paid, about <b className="text-slate-300">{usd(net, 0)}</b>{botLots != null && botLots !== lots ? <span className="ml-2 text-slate-500">· the practice bot will trade {n(botLots, 0)} lots</span> : null}. The strikes are final one minute before the check.</>}
         </div>)}
       {tk.target_text && (
         <div className="mt-3 grid gap-2 md:grid-cols-3">
           {[["Target", tk.target_text, "text-teal-300"], ["Exit", tk.exit_text, "text-amber-300"], ["Stop", tk.stop_text, "text-red-300"]].map(([k, t, c]) => (
-            <div key={k} className="rounded-md border border-line bg-panel2/50 px-3 py-2"><div className={`text-[11px] font-semibold ${c}`}>{k}</div><div className="text-[12.5px] leading-snug text-slate-200">{t}</div></div>))}
+            <div key={k} className="rounded-md border border-line bg-panel2/50 px-3 py-2"><div className={`text-[12px] font-semibold ${c}`}>{k}</div><div className="text-[13px] leading-snug text-slate-200">{t}</div></div>))}
         </div>)}
     </div>
   );
@@ -159,7 +160,7 @@ function TodayCard({ d }) {
   ...((d.decision?.rows) || []).slice(0, 4).map((x) => ({ k: `n-${x.ts}`, at: `${x.day} ${x.time} check`, what: x.trade || "", txt: x.state === "run" && !x.seat_note ? `expected: ${x.why}` : x.why, cls: x.state === "run" ? (x.seat_note ? "text-amber-300" : "text-teal-300") : "text-slate-500" }))];
   return (
     <Card title="Checks: done and next" testid="solo-today">
-      <ul className="space-y-1 text-[12.5px]">{rows.length ? rows.map((r) => (
+      <ul className="space-y-1 text-[13px]">{rows.length ? rows.map((r) => (
         <li key={r.k} className="grid gap-x-3 sm:grid-cols-[minmax(170px,auto)_minmax(0,1fr)]"><span className="whitespace-nowrap text-slate-200">{r.at}{r.what ? <span className="text-slate-400"> · {r.what}</span> : null}</span><span className={`sm:text-right ${r.cls}`}>{r.txt}</span></li>)) : <li className="text-slate-500">Nothing yet.</li>}</ul>
     </Card>
   );
@@ -173,8 +174,8 @@ function PaperTab({ d, P, openRows, openPnl, size, sameSize }) {
     <div className="space-y-3">
       <Strip R={P} cap={size.cap} testid="solo-results" extra={<Tile label="Open now" value={openRows.length ? signedUsd(openPnl) : "none"} sub={openRows.length ? `${openRows[0].name} · P&L at the marks` : "the seat is free"} cls={openRows.length ? tone(openPnl) : "text-slate-400"} />} />
       <TodayCard d={d} />
-      {P.trades > 0 && <KindTable rows={P.rows} cap={size.cap} title="Paper trades by trade" />}
-      <Card title="Paper trades" sub={`Newest first · your size · Delta's live marks, the wing bought with every trade · no orders are sent${sameSize ? "" : " · the bot itself trades its own size (tab C)"}`} pad={false} testid="solo-journal">
+      {P.trades > 0 && <KindTable rows={P.rows} cap={size.cap} title="Practice trades by trade" />}
+      <Card title="Practice trades" sub={`Newest first · your size · Delta's live marks, the wing bought with every trade · no orders are sent${sameSize ? "" : " · the bot itself trades its own size (tab C)"}`} pad={false} testid="solo-journal">
         {closed.length || openRows.length ? (
           <div className="overflow-x-auto scroll-thin"><table className="desk-table">
             <thead><tr><th>Expiry</th><th>Status</th><th>Trade</th><th>Entry (IST)</th><th className="num">BTC</th><th className="num">Qty per leg</th><th>Legs: sell @ fill → exit</th>
@@ -183,26 +184,26 @@ function PaperTab({ d, P, openRows, openPnl, size, sameSize }) {
               {openRows.map((o) => (
                 <tr key={o.id} className="bg-sky-500/[0.05]" data-testid="solo-journal-open">
                   <td className="whitespace-nowrap font-mono">{o.expiry}</td><td className="text-sky-300">OPEN</td>
-                  <td className="whitespace-nowrap font-semibold">{o.name} <span className={`text-[11px] font-normal ${MKT[o.market]}`}>{o.market}</span></td>
+                  <td className="whitespace-nowrap font-semibold">{o.name} <span className={`text-[12px] font-normal ${MKT[o.market]}`}>{o.market}</span></td>
                   <td className="whitespace-nowrap font-mono">{whenIst(o.entry_ist)}</td><td className="num">{n(o.spot, 0)}</td><td className="num">{o.my_qty.toFixed(3)}</td>
-                  <td className="min-w-[230px] text-[11.5px]">{(o.legs || []).map((l) => <div key={l.symbol || l.strike}>{legLine(l, true)}</div>)}{(o.wings || []).map((w) => <div key={w.symbol || w.strike} className="text-teal-200">{wingLine(w, true)}</div>)}</td>
+                  <td className="min-w-[230px] text-[12px]">{(o.legs || []).map((l) => <div key={l.symbol || l.strike}>{legLine(l, true)}</div>)}{(o.wings || []).map((w) => <div key={w.symbol || w.strike} className="text-teal-200">{wingLine(w, true)}</div>)}</td>
                   <td className="num text-slate-500">—</td><td className="num text-slate-500">—</td>
-                  <td className={`num font-semibold ${tone(o.my_pnl)}`}>{o.my_pnl == null ? "open" : signedUsd(o.my_pnl)}<span className="ml-1 text-[10px] font-normal text-slate-500">now</span></td>
+                  <td className={`num font-semibold ${tone(o.my_pnl)}`}>{o.my_pnl == null ? "open" : signedUsd(o.my_pnl)}<span className="ml-1 text-[12px] font-normal text-slate-500">now</span></td>
                   <td className="num">{usd(size.cap + P.net + (o.my_pnl || 0), 0)}</td>
-                  <td className="whitespace-nowrap text-[11.5px] text-sky-200">{o.take_at_per_btc != null ? `target ${usd(o.take_at_per_btc, 1)}/BTC · now ${usd(o.cost_now_per_btc, 1)}` : `${o.end_word} ${timeIst(o.end_ist)}`}</td>
+                  <td className="whitespace-nowrap text-[12px] text-sky-200">{o.take_at_per_btc != null ? `target ${usd(o.take_at_per_btc, 1)}/BTC · now ${usd(o.cost_now_per_btc, 1)}` : `${o.end_word} ${timeIst(o.end_ist)}`}</td>
                 </tr>))}
               {closed.map((j) => { const r = atSize.get(j.id) || {}; return (
                 <tr key={j.id}>
                   <td className="whitespace-nowrap font-mono">{j.expiry}</td><td className="text-slate-200">CLOSED</td>
-                  <td className="whitespace-nowrap font-semibold">{j.name} <span className={`text-[11px] font-normal ${MKT[j.market]}`}>{j.market}</span></td>
+                  <td className="whitespace-nowrap font-semibold">{j.name} <span className={`text-[12px] font-normal ${MKT[j.market]}`}>{j.market}</span></td>
                   <td className="whitespace-nowrap font-mono">{whenIst(j.entry_ist)}</td><td className="num">{n(j.spot, 0)}</td><td className="num">{r.qty?.toFixed(3)}</td>
-                  <td className="min-w-[230px] text-[11.5px]">{(j.legs || []).map((l, i) => <div key={i}>{legLine(l, false)}</div>)}{(j.wings || []).map((w, i) => <div key={i} className="text-teal-200">{wingLine(w, false)}</div>)}</td>
+                  <td className="min-w-[230px] text-[12px]">{(j.legs || []).map((l, i) => <div key={i}>{legLine(l, false)}</div>)}{(j.wings || []).map((w, i) => <div key={i} className="text-teal-200">{wingLine(w, false)}</div>)}</td>
                   <td className={`num ${tone(r.gross)}`}>{signedUsd(r.gross)}</td><td className="num">{signedUsd(-(r.costs || 0))}</td>
                   <td className={`num font-semibold ${tone(r.net)}`}>{signedUsd(r.net)}</td><td className="num">{r.balance != null ? usd(r.balance, 0) : "—"}</td>
                   <ExitCell exit={j.exit} at={j.exit_ist} />
                 </tr>); })}
             </tbody>
-          </table></div>) : <div className="px-4 py-6 text-center text-[12.5px] text-slate-500">No paper trade yet. The first check is {d.first_check_ist} IST.</div>}
+          </table></div>) : <div className="px-4 py-6 text-center text-[13px] text-slate-500">No practice trade yet. The first check is {d.first_check_ist} IST.</div>}
       </Card>
     </div>
   );
@@ -222,7 +223,7 @@ function BacktestTab({ bt, size }) {
   const months = bt.summary?.months || 35, realNet = R.rows.reduce((a, r) => a + (r.net_real_btc ?? r.net_btc) * r.qty, 0), realShare = bt.trades.filter((r) => r.real_in).length / Math.max(bt.trades.length, 1);
   const mo = {}; R.rows.forEach((r) => { const k = r.day.slice(0, 7); mo[k] = (mo[k] || 0) + r.net; });
   const moVals = Object.values(mo), moWin = moVals.filter((x) => x > 0).length, moWorst = moVals.length ? Math.min(...moVals) : 0;
-  const chip = (on) => `rounded-sm border px-1.5 py-0.5 font-mono text-[10.5px] ${on ? "border-amber-400/60 bg-amber-500/15 text-amber-200" : "border-line2 text-slate-400"}`;
+  const chip = (on) => `rounded-sm border px-1.5 py-0.5 font-mono text-[12px] ${on ? "border-amber-400/60 bg-amber-500/15 text-amber-200" : "border-line2 text-slate-400"}`;
   const stress = bt.stress || {};
   return (
     <div className="space-y-3">
@@ -253,19 +254,19 @@ function BacktestTab({ bt, size }) {
           <thead><tr><th>Trade</th><th className="num">Leverage</th>{["3%", "5%", "8%", "10%"].map((m) => <th key={m} className="num">BTC ends {m} away</th>)}</tr></thead>
           <tbody>{KINDS.map((k) => { const lev = levOf(k, size); return (
             <tr key={k}><td className="whitespace-nowrap font-semibold text-slate-100">{KIND[k]}</td><td className="num">{n(lev, 0)}x</td>
-              {["0.03", "0.05", "0.08", "0.1"].map((m) => { const v = -(stress[k]?.[m] ?? 0) * lev; return <td key={m} className={`num ${tone(v)}`}>{signedUsd(v * size.cap, 0)} <span className="text-[11px] text-slate-500">({n(v * 100, 1)}%)</span></td>; })}</tr>); })}</tbody>
+              {["0.03", "0.05", "0.08", "0.1"].map((m) => { const v = -(stress[k]?.[m] ?? 0) * lev; return <td key={m} className={`num ${tone(v)}`}>{signedUsd(v * size.cap, 0)} <span className="text-[12px] text-slate-500">({n(v * 100, 1)}%)</span></td>; })}</tr>); })}</tbody>
         </table></div>
-        <p className="px-3 py-2 text-[11.5px] leading-snug text-slate-500">A Day Put has its wing on every lot, so a fall of 5% or 10% in the day costs about the same. A strangle's wing covers part of the lots: a big move overnight costs more the further it goes. Down for a Day Put; the worse side for a strangle.</p>
+        <p className="px-3 py-2 text-[12px] leading-snug text-slate-500">A Day Put has its wing on every lot, so a fall of 5% or 10% in the day costs about the same. A strangle's wing covers part of the lots: a big move overnight costs more the further it goes. Down for a Day Put; the worse side for a strangle.</p>
       </Card>
       <Card title="Backtest trades" sub={`Newest first · ${rows.length} trades · backtest, not live trades`} pad={false} testid="solo-bt-journal"
         right={<div className="flex flex-wrap items-center gap-1">{["all", ...years].map((y) => (<button key={y} type="button" onClick={() => { setYear(y); setShowAll(false); }} className={chip(year === y)}>{y}</button>))}
-          <span className="mx-1 text-slate-600">|</span>{["all", ...KINDS].map((k) => (<button key={k} type="button" onClick={() => { setKind(k); setShowAll(false); }} className={chip(kind === k)}>{k === "all" ? "all trades" : KIND[k]}</button>))}</div>}>
+          <span className="mx-1 text-slate-500">|</span>{["all", ...KINDS].map((k) => (<button key={k} type="button" onClick={() => { setKind(k); setShowAll(false); }} className={chip(kind === k)}>{k === "all" ? "all trades" : KIND[k]}</button>))}</div>}>
         <div className="overflow-x-auto scroll-thin"><table className="desk-table">
           <thead><tr><th>Expiry</th><th>Trade</th><th>Entry (IST)</th><th className="num">BTC</th><th className="num">Qty per leg</th><th>Legs: sell @ mark → exit</th><th className="num">Gross</th><th className="num">Costs</th><th className="num">Net</th><th className="num">Balance</th><th>Exit</th></tr></thead>
           <tbody>{shown.map((r) => (
-            <tr key={`${r.day}-${r.kind}`}><td className="whitespace-nowrap font-mono">{r.day}</td><td className="whitespace-nowrap font-semibold">{r.name} <span className={`text-[11px] font-normal ${MKT[r.market]}`}>{r.market}</span></td>
+            <tr key={`${r.day}-${r.kind}`}><td className="whitespace-nowrap font-mono">{r.day}</td><td className="whitespace-nowrap font-semibold">{r.name} <span className={`text-[12px] font-normal ${MKT[r.market]}`}>{r.market}</span></td>
               <td className="whitespace-nowrap font-mono">{whenIst(r.entry_ist)}</td><td className="num">{n(r.spot, 0)}</td><td className="num">{r.qty.toFixed(3)}</td>
-              <td className="min-w-[210px] whitespace-nowrap text-[11.5px]">{r.strikes.map((k, i) => <div key={i}>SELL {n(k, 0)} {legName(r.types[i])} @ {usd(r.marks[i], 1)}{r.exits?.[i] != null ? ` → ${usd(r.exits[i], 1)}` : ""}</div>)}
+              <td className="min-w-[210px] whitespace-nowrap text-[12px]">{r.strikes.map((k, i) => <div key={i}>SELL {n(k, 0)} {legName(r.types[i])} @ {usd(r.marks[i], 1)}{r.exits?.[i] != null ? ` → ${usd(r.exits[i], 1)}` : ""}</div>)}
                 {r.wings.map((w, i) => <div key={i} className="text-teal-200">BUY wing {n(w.strike, 0)} {legName(w.type)}{w.share < 0.999 ? ` (${n(w.share * 100, 0)}% of lots)` : ""} @ {usd(w.mark, 1)}{w.exit != null ? ` → ${usd(w.exit, 1)}` : ""}</div>)}</td>
               <td className={`num ${tone(r.gross)}`}>{signedUsd(r.gross)}</td><td className="num">{signedUsd(-r.costs)}</td><td className={`num font-semibold ${tone(r.net)}`}>{signedUsd(r.net)}</td>
               <td className="num">{usd(r.balance, 0)}</td><ExitCell exit={r.exit} at={r.exit_ist} /></tr>))}</tbody>
@@ -276,7 +277,7 @@ function BacktestTab({ bt, size }) {
         <div className="max-h-[320px] overflow-auto scroll-thin"><table className="desk-table">
           <thead><tr><th>Expiry</th><th>Check (IST)</th><th>Trade not taken</th><th>Why</th></tr></thead>
           <tbody>{[...bt.skipped_seat, ...bt.skipped_fall].sort((a, b) => (a.entry_ist < b.entry_ist ? 1 : -1)).map((s) => (
-            <tr key={`${s.day}-${s.kind}-${s.why.length}`}><td className="whitespace-nowrap font-mono">{s.day}</td><td className="whitespace-nowrap font-mono">{whenIst(s.entry_ist)}</td><td className="whitespace-nowrap">{s.name}</td><td className="text-[12px] text-slate-400">{s.why}</td></tr>))}</tbody>
+            <tr key={`${s.day}-${s.kind}-${s.why.length}`}><td className="whitespace-nowrap font-mono">{s.day}</td><td className="whitespace-nowrap font-mono">{whenIst(s.entry_ist)}</td><td className="whitespace-nowrap">{s.name}</td><td className="text-[13px] text-slate-400">{s.why}</td></tr>))}</tbody>
         </table></div>
       </Card>
     </div>
@@ -301,7 +302,7 @@ function Zones({ d, now }) {
   return (
     <Card title={`Which trade at ${x.time} ${x.day}?`} sub="decided by BTC's price against 30 days ago" testid="solo-zones">
       <Ruler min={min} max={max} value={btc} zones={[{ name: "Down", sub: x.cells?.Down, to: L.down_below, color: "#ff5f6d" }, { name: "Range", sub: x.cells?.Range, to: L.up_above, color: "#f0a000" }, { name: "Up", sub: x.cells?.Up, color: "#2fcb84" }]} />
-      <p className="mt-1 text-[12.5px] text-slate-400">BTC must move <b className="font-mono text-slate-100">{near > btc ? "+" : "−"}{(Math.abs(near / btc - 1) * 100).toFixed(1)}%</b> to change the zone. The price one minute before the check decides.</p>
+      <p className="mt-1 text-[13px] text-slate-400">BTC must move <b className="font-mono text-slate-100">{near > btc ? "+" : "−"}{(Math.abs(near / btc - 1) * 100).toFixed(1)}%</b> to change the zone. The price one minute before the check decides.</p>
     </Card>
   );
 }
@@ -311,9 +312,9 @@ function BotSwitch({ s, onSaved }) {
   const save = async () => { setMsg(null); try { onSaved((await api.post("/solo/settings", { enabled: !s.enabled })).data); } catch (e) { setMsg(errText(e)); } };
   return (
     <div className="flex flex-wrap items-center gap-3 rounded-lg border border-line bg-panel/60 px-4 py-2.5" data-testid="solo-bot">
-      <span className="text-[13px] font-semibold text-slate-200">Practice trading</span>
-      <button type="button" data-testid="solo-bot-toggle" onClick={save} className={`rounded-sm border px-2.5 py-1 text-[12.5px] font-semibold ${s.enabled ? "border-teal-400/50 bg-teal-500/10 text-teal-300" : "border-amber-400/50 bg-amber-500/10 text-amber-300"}`}>{s.enabled ? "On, click to pause" : "Paused, click to start"}</button>
-      {msg && <span className="text-[12.5px] text-red-300">{msg}</span>}
+      <span className="text-[13.5px] font-semibold text-slate-200">Practice trading</span>
+      <button type="button" data-testid="solo-bot-toggle" onClick={save} className={`rounded-sm border px-2.5 py-1 text-[13px] font-semibold ${s.enabled ? "border-teal-400/50 bg-teal-500/10 text-teal-300" : "border-amber-400/50 bg-amber-500/10 text-amber-300"}`}>{s.enabled ? "On, click to pause" : "Paused, click to start"}</button>
+      {msg && <span className="text-[13px] text-red-300">{msg}</span>}
     </div>
   );
 }
@@ -328,9 +329,9 @@ function RulesTab({ d, onSaved }) {
           <div key={t.kind} className="rounded-lg border border-line bg-panel/60 px-3 py-2.5">
             <div className="flex flex-wrap items-baseline justify-between gap-x-2">
               <h3 className="text-[14px] font-semibold text-slate-50">{t.name}</h3>
-              <span className="text-[12px]"><span className="font-mono text-slate-100">{t.time}</span> · <span className={MKT[t.market]}>{t.market} market</span></span>
+              <span className="text-[13px]"><span className="font-mono text-slate-100">{t.time}</span> · <span className={MKT[t.market]}>{t.market} market</span></span>
             </div>
-            <dl className="mt-1.5 space-y-1 text-[12.5px] leading-snug">
+            <dl className="mt-1.5 space-y-1 text-[13px] leading-snug">
               {[["Sell", t.sell, "text-amber-300"], ["Wing", t.wing, "text-teal-300"], ["Exit", t.exit, "text-sky-300"], ["Stop", t.stop, "text-red-300"]].map(([k, v, c]) => (
                 <div key={k} className="grid grid-cols-[40px_minmax(0,1fr)] gap-x-2"><dt className={`font-semibold ${c}`}>{k}</dt><dd className="text-slate-300">{v}</dd></div>))}
             </dl>
@@ -340,14 +341,14 @@ function RulesTab({ d, onSaved }) {
         <div className="overflow-x-auto scroll-thin"><table className="desk-table">
           <thead><tr><th>When</th><th>Do</th><th>Do not</th></tr></thead>
           <tbody>{(d.playbook || []).map((p) => (
-            <tr key={p.when}><td className="align-top font-semibold text-slate-100 sm:whitespace-nowrap">{p.when}</td><td className="align-top text-[12.5px] text-teal-100">{p.do}</td><td className="align-top text-[12.5px] text-red-200">{p.dont}</td></tr>))}</tbody>
+            <tr key={p.when}><td className="align-top font-semibold text-slate-100 sm:whitespace-nowrap">{p.when}</td><td className="align-top text-[13px] text-teal-100">{p.do}</td><td className="align-top text-[13px] text-red-200">{p.dont}</td></tr>))}</tbody>
         </table></div>
       </Card>
       <BotSwitch s={d.settings} onSaved={onSaved} />
       <Card title="Decision log" sub="every check: which trade, or why none" pad={false} testid="solo-events">
-        <ul className="max-h-[360px] divide-y divide-line overflow-y-auto scroll-thin text-[12px]">
+        <ul className="max-h-[360px] divide-y divide-line overflow-y-auto scroll-thin text-[13px]">
           {d.events.length ? d.events.map((e, i) => (
-            <li key={i} className="px-3 py-2"><div className="font-mono text-[10.5px] text-slate-500">{new Date(e.at).toLocaleString("en-GB", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })} IST</div>
+            <li key={i} className="px-3 py-2"><div className="font-mono text-[12px] text-slate-500">{new Date(e.at).toLocaleString("en-GB", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })} IST</div>
               <div className={e.level === "warn" ? "text-amber-200" : e.level === "good" ? "text-teal-200" : "text-slate-300"}>{e.text}</div></li>)) : <li className="px-3 py-4 text-slate-500">Nothing yet. The first check is {d.first_check_ist} IST.</li>}
         </ul>
       </Card>
@@ -358,7 +359,7 @@ function RulesTab({ d, onSaved }) {
 export default function SoloPlan() {
   const { data, error, reload } = useFetch("/solo", 30000, { topic: null });
   const [d, setD] = useState(null);
-  const [tab, setTab] = useState("A");
+  const [tab, setTab] = usePageTab();
   const { data: bt } = useFetch("/solo/backtest", 0, { topic: null });
   useEffect(() => { if (data) setD(data); }, [data]);
   const st = d?.settings;
@@ -374,43 +375,36 @@ export default function SoloPlan() {
   const P = sizeRows([...d.journal].reverse().map((j) => ({ ...j, day: j.expiry })), qty, size.cap);
   const openRows = (d.open || []).map((o) => { const q = qty({ kind: o.kind, nlegs: o.nlegs, spot: o.spot }, size.cap); return { ...o, my_qty: q, my_pnl: o.pnl_now_btc != null ? o.pnl_now_btc * q : null }; });
   const openPnl = openRows.reduce((a, o) => a + (o.my_pnl || 0), 0);
-  const btn = (on) => `rounded px-3 py-1.5 text-xs font-semibold ${on ? "bg-amber-500 text-slate-950" : "border border-line text-slate-300 hover:text-white"}`;
   const sameSize = st.capital === size.cap && st.lev_day === size.lev && st.lev_night === size.lev && st.lev_down === size.lev;
   const openKind = (d.open || [])[0]?.kind || null;
   const nextRow = (d.decision?.rows || []).find((x) => x.state === "run");
   const next = nextRow ? { kind: nextRow.pick, sure: !nextRow.seat_note } : null;
   return (
     <div className="space-y-3" data-testid="solo-plan">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div><h1 className="text-[20px] font-bold text-slate-50">{ONE}</h1>
-          <div className="max-w-[100ch] text-[12px] text-slate-400">One trade at a time, chosen by the clock and the market type: a strangle by night, a Day Put by day, never two at once. Paper trading; no real orders are placed.</div></div>
-        <div className="flex items-center gap-2">
-          <span className={`rounded-md border border-line2 px-2.5 py-1 text-[12.5px] ${MKT[m?.market] || "text-slate-300"}`} data-testid="solo-market">Market now: <b>{m?.market || "—"}</b> · BTC {pct(m?.chg30)} in 30 days · ${n(m?.btc, 0)}</span>
-          <Link to="/lot-calculator?s=solo" className="rounded-sm border border-line2 px-2.5 py-1 text-[12px] text-amber-300 hover:text-amber-200">Lot Calculator</Link>
-          <Btn tone="ghost" onClick={reload}>Refresh</Btn>
-        </div>
-      </div>
-      {!st.enabled && <Note tone="amber">Paper trading is paused: no check is traded until you start it again (tab C).</Note>}
+      <PageHead title={ONE} sub="One trade at a time: a strangle at night or a Day Put by day. Practice only, no orders are placed" right={<>
+        <span className={`rounded-md border border-line2 px-2.5 py-1 text-[13.5px] ${MKT[m?.market] || "text-slate-300"}`} data-testid="solo-market">Market now: <b>{m?.market || "—"}</b>, BTC {pct(m?.chg30)} in 30 days</span>
+        <Link to="/lot-calculator?s=solo" className="rounded-sm border border-line2 px-2.5 py-1 text-[13.5px] text-amber-300 hover:text-amber-200">Lot Calculator</Link></>} />
+      {!st.enabled && <Note tone="amber">Practice trading is paused: no check is traded until you start it again under Rule.</Note>}
       <TradeCall s="solo" />
-      <OneSizeBar s="solo" vs={vs} forms={[["Day Put", 1], ["Night Strangle or Down Strangle", 2]]} />
-      <PlanRule trades={d.trades} size={{ ...st, capital: size.cap, lev_day: size.lev, lev_night: size.lev, lev_down: size.lev }} next={next} openKind={openKind} />
-      <Zones d={d} now={m} />
-      <SignalCheck s="solo" />
-      <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
+      <PageTabs value={tab} onChange={setTab} note={s.trades ? `${s.trades} practice trades closed` : undefined} />
+      {tab === "today" && <>
+        <OneSizeBar s="solo" vs={vs} forms={[["Day Put", 1], ["Night Strangle or Down Strangle", 2]]} />
+        <Ticket tk={tk} size={size} />
+        <Zones d={d} now={m} />
+        <SignalCheck s="solo" />
         <TradeNow s="solo" />
-        {months.length > 0 && <div className="min-w-0 space-y-3"><MonthMap title="Every month since April 2024" sub={`backtest at your size, $${n(size.cap, 0)}, after costs`} months={months} testid="solo-months" />
+      </>}
+      {tab === "rule" && <>
+        <PlanRule trades={d.trades} size={{ ...st, capital: size.cap, lev_day: size.lev, lev_night: size.lev, lev_down: size.lev }} next={next} openKind={openKind} />
+        <SoloDecision s={d.decision} />
+        <RulesTab d={d} onSaved={setD} />
+      </>}
+      {tab === "results" && <>
+        {months.length > 0 && <div className="grid items-start gap-3 xl:grid-cols-2"><MonthMap title="Every month since April 2024" sub={`backtest at your size, $${n(size.cap, 0)}, after costs`} months={months} testid="solo-months" />
           <Growth title="Balance" sub="same backtest, same size every trade" points={curve} start={size.cap} drop color="#f3e0b5" height={150} testid="solo-growth" /></div>}
-      </div>
-      <SoloDecision s={d.decision} />
-      <Ticket tk={tk} size={size} />
-      <div className="flex flex-wrap gap-2" data-testid="solo-tabs">
-        <button className={btn(tab === "A")} onClick={() => setTab("A")} data-testid="solo-tab-A">A · Paper trading{s.trades ? ` · ${s.trades} closed` : ""}</button>
-        <button className={btn(tab === "B")} onClick={() => setTab("B")} data-testid="solo-tab-B">B · Backtest since April 2024</button>
-        <button className={btn(tab === "C")} onClick={() => setTab("C")} data-testid="solo-tab-C">C · Rules & bot{st.enabled ? "" : " · PAUSED"}</button>
-      </div>
-      {tab === "A" && <PaperTab d={d} P={P} openRows={openRows} openPnl={openPnl} size={size} sameSize={sameSize} />}
-      {tab === "B" && <BacktestTab bt={bt} size={size} />}
-      {tab === "C" && <RulesTab d={d} onSaved={setD} />}
+        <BacktestTab bt={bt} size={size} />
+      </>}
+      {tab === "records" && <PaperTab d={d} P={P} openRows={openRows} openPnl={openPnl} size={size} sameSize={sameSize} />}
     </div>
   );
 }

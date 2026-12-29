@@ -67,11 +67,11 @@ export function PushCard() {
 
   let body;
   if (isIOS() && !isStandalone()) {
-    body = <p className="text-[13px] text-slate-300">On iPhone, notifications only work in the installed app. In Safari tap <b>Share → Add to Home Screen</b>, open <b>{APP_NAME}</b> from the home screen, sign in and come back to this card.</p>;
+    body = <p className="text-[13.5px] text-slate-300">On iPhone, notifications only work in the installed app. In Safari tap <b>Share → Add to Home Screen</b>, open <b>{APP_NAME}</b> from the home screen, sign in and come back to this card.</p>;
   } else if (!supported()) {
-    body = <p className="text-[13px] text-slate-300">This browser can't show notifications. On iPhone you need iOS 16.4 or newer and the home-screen app.</p>;
+    body = <p className="text-[13.5px] text-slate-300">This browser can't show notifications. On iPhone you need iOS 16.4 or newer and the home-screen app.</p>;
   } else if (perm === "denied") {
-    body = <p className="text-[13px] text-slate-300">Notifications are blocked for this app. Turn them on in <b>iPhone Settings → Notifications → {IOS_NAME}</b>, then reopen the app.</p>;
+    body = <p className="text-[13.5px] text-slate-300">Notifications are blocked for this app. Turn them on in <b>iPhone Settings → Notifications → {IOS_NAME}</b>, then reopen the app.</p>;
   } else if (sub) {
     body = (
       <div className="flex flex-wrap items-center gap-2">
@@ -88,7 +88,7 @@ export function PushCard() {
       sub="Pop-ups for trade entered, exit (target, stop, 6-hour), daily limit hit, errors and new signals. Sent by the server, so they arrive with the app closed and your PC off. They follow the alert switch: off means paper-trade and signal pop-ups stop too.">
       {body}
       {devices.length > 0 && (
-        <ul className="mt-3 space-y-1 text-[11.5px] text-slate-400">
+        <ul className="mt-3 space-y-1 text-[12px] text-slate-400">
           {devices.map((d, i) => (
             <li key={i}>{d.mine ? "Your device" : "Device"}: {(d.device || "unknown").replace(/\(KHTML.*$/, "").slice(0, 70)} · since {ist(d.since)}{d.last_ok ? ` · last delivered ${ist(d.last_ok)}` : ""}{d.last_error ? ` · last problem: ${d.last_error}` : ""}</li>
           ))}

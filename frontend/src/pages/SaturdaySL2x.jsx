@@ -1,6 +1,5 @@
 import React, { useMemo, useState } from "react";
 import { useFetch } from "@/hooks/useFetch";
-import { useSearchParams } from "react-router-dom";
 import { Card, PageHead, Empty, RuleCard, usePaged, Tabs } from "@/components/desk/ui";
 import SaturdayPaper from "@/pages/SaturdayPaper";
 import { Btn } from "@/components/desk/forms";
@@ -10,6 +9,7 @@ import TradeNow from "@/components/desk/TradeNow";
 import SignalCheck from "@/components/desk/SignalCheck";
 import { FlyRule } from "@/components/desk/RuleEasy";
 import TradeCall from "@/components/desk/TradeCall";
+import PageTabs, { usePageTab } from "@/components/desk/PageTabs";
 import { OneSizeBar, useOneSize } from "@/components/desk/OneSize";
 import { qtyFor, satflyAtSize } from "@/lib/sizing";
 
@@ -26,9 +26,9 @@ const dmy = (iso) => (iso ? new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-
 function Stat({ label, value, sub, cls = "text-slate-50", testid }) {
   return (
     <div className="rounded-lg border border-line bg-panel2/60 px-3 py-2.5" data-testid={testid}>
-      <div className="text-[11.5px] text-slate-400">{label}</div>
+      <div className="text-[12px] text-slate-400">{label}</div>
       <div className={`font-mono text-lg font-bold ${cls}`}>{value}</div>
-      {sub && <div className="text-[11px] text-slate-500">{sub}</div>}
+      {sub && <div className="text-[12px] text-slate-500">{sub}</div>}
     </div>
   );
 }
@@ -114,7 +114,7 @@ function Journal({ trades, viewer, capital }) {
     return order === "new" ? [...f].reverse() : f;
   }, [trades, order, only]);
   const [shown, footer] = usePaged(list, 60, order + only);
-  const pill = (on) => `rounded-sm border px-2 py-1 text-[11.5px] ${on ? "border-amber-400/60 bg-amber-500/15 text-amber-300" : "border-line text-slate-400 hover:text-slate-100"}`;
+  const pill = (on) => `rounded-sm border px-2 py-1 text-[12px] ${on ? "border-amber-400/60 bg-amber-500/15 text-amber-300" : "border-line text-slate-400 hover:text-slate-100"}`;
   const filters = [["all", "All"], ["win", "Wins"], ["loss", "Losses"], ...(viewer || !trades.some((r) => r.exit === "Stop") ? [] : [["stop", "Closed by the stop"]])];
   return (
     <Card title="Journal: every entry" sub={`${list.length} of ${trades.length} trades · ${order === "new" ? "newest first" : "oldest first"}`} testid="sat-journal" pad={false}
@@ -136,7 +136,7 @@ function Journal({ trades, viewer, capital }) {
               {!viewer && <>
                 <td className="num">{n(r.spot, 0)}</td><td className="num">{n(r.body, 0)}</td><td className="num whitespace-nowrap">{n(r.wing_put, 0)} / {n(r.wing_call, 0)}</td>
                 <td className="num whitespace-nowrap">{r.qty.toFixed(3)}</td><td className="num" title="Above 55.2% there is no trade">{r.rv30 == null ? "—" : pct(r.rv30, 0)}</td><td className="num">{usd2(r.credit_usd)}</td>
-                <td className="whitespace-nowrap text-[12px]">{r.exit === "Stop" ? <span className="text-amber-300">Stop {r.exit_ist.slice(5)}</span> : <span className="text-slate-400">{r.exit === "Settle" ? `Settled ${n(r.settle, 0)}` : `Closed 17:04, cost ${n(r.cost_close, 0)}`}</span>}</td>
+                <td className="whitespace-nowrap text-[13px]">{r.exit === "Stop" ? <span className="text-amber-300">Stop {r.exit_ist.slice(5)}</span> : <span className="text-slate-400">{r.exit === "Settle" ? `Settled ${n(r.settle, 0)}` : `Closed 17:04, cost ${n(r.cost_close, 0)}`}</span>}</td>
               </>}
               <td className={`num ${tone(r.gross)}`}>{signedUsd(r.gross)}</td><td className="num">{signedUsd(-r.fees)}</td>
               <td className={`num font-semibold ${tone(r.net)}`}>{signedUsd(r.net)}</td>
@@ -152,8 +152,7 @@ function Journal({ trades, viewer, capital }) {
 
 export default function SaturdaySL2x() {
   const { data: d, error, reload } = useFetch("/saturday-sl2x");
-  const [params, setParams] = useSearchParams();
-  const tab = params.get("tab") === "paper" ? "paper" : "backtest";
+  const [tab, setTab] = usePageTab();
   const vs = useOneSize("fly", d?.size ? { cap: d.size.capital, lev: d.size.leverage } : null, reload);
   // the admin's figures at the chosen size, from the per-BTC rows; users get the server's fixed $4,000 figures unchanged
   const sized = useMemo(() => (d && !d.viewer && d.trades?.[0]?.net_btc != null && vs.ready ? satflyAtSize(d.trades, (t, bal) => qtyFor(bal ?? vs.size.cap, vs.size.lev, 2, t.spot), vs.size.cap) : null), [d, vs.ready, vs.size.cap, vs.size.lev]);
@@ -164,31 +163,28 @@ export default function SaturdaySL2x() {
   const yearly = sized ? sized.yearly : d.yearly, monthly = sized ? sized.monthly : d.monthly, trades = sized ? sized.rows : d.trades, curve = sized ? sized.curve : d.curve;
   const capital = sized ? vs.size.cap : d.capital;
   const sizeLabel = sized ? `$${n(vs.size.cap, 0)} × ${n(vs.size.lev, 1)}x, same size every week, volatile weeks skipped` : d.size_label;
-  // Paper trading sits under this page as an admin-only tab (owner, 5 Dec 2026). Users see the backtest page only, as before.
-  const tabs = !viewer && <Tabs testid="sat-tabs" value={tab} onChange={(k) => setParams(k === "paper" ? { tab: "paper" } : {}, { replace: true })} items={[["backtest", "Backtest"], ["paper", "Paper trading"]]} />;
-  if (!viewer && tab === "paper") {
+  // The admin's page has the four tabs of every strategy page (29 Dec 2026). Users see the backtest page only, as before.
+  if (!viewer && (tab !== "results" || !s?.trades)) {
     return (
       <div className="space-y-4" data-testid="saturday-sl2x">
-        <PageHead title={d.name} sub="Paper trading · live on Delta's prices · paper only, no orders are placed" right={tabs} />
+        <PageHead title={d.name} sub="One trade a week, Friday night to Saturday. Practice only, no orders are placed" />
         <TradeCall s="fly" />
-        <OneSizeBar s="fly" vs={vs} forms={[["Saturday Fly, each of the four options", 2]]} />
-        <SaturdayPaper embedded size={vs.size} />
-        <SignalCheck s="fly" />
-        <TradeNow s="fly" />
+        <PageTabs value={tab} onChange={setTab} />
+        {tab === "today" && <><OneSizeBar s="fly" vs={vs} forms={[["Saturday Fly, each of the four options", 2]]} /><SignalCheck s="fly" /><TradeNow s="fly" /></>}
+        {tab === "rule" && <><FlyRule lev={vs.size.lev} rv={d.vol?.rv30} /><RuleCard title="The rules, in full" items={d.rules} testid="sat-rule" /></>}
+        {tab === "records" && <SaturdayPaper embedded size={vs.size} />}
+        {tab === "results" && <Empty>No trades to show yet.</Empty>}
       </div>
     );
   }
   if (!s?.trades) return <Empty>No trades to show yet.</Empty>;
   return (
     <div className="space-y-4" data-testid="saturday-sl2x">
-      <PageHead title={d.name} sub={`${sizeLabel} · backtest ${dmy(d.first_day)} → ${dmy(d.last_day)}`} right={tabs || undefined} />
+      <PageHead title={d.name} sub={`${sizeLabel} · backtest ${dmy(d.first_day)} → ${dmy(d.last_day)}`} />
       {!viewer && <TradeCall s="fly" />}
-      {!viewer && <OneSizeBar s="fly" vs={vs} forms={[["Saturday Fly, each of the four options", 2]]} />}
-      {!viewer && <FlyRule lev={vs.size.lev} rv={d.vol?.rv30} />}
-      {!viewer && <SignalCheck s="fly" />}
-      <div className={`grid items-start gap-4 ${viewer ? "" : "xl:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]"}`}>
-        {!viewer && <TradeNow s="fly" />}
-        <div className="min-w-0 space-y-4"><TradeWall title="Every traded Saturday since April 2024" sub="backtest, one square a trade" testid="sat-wall" items={trades.map((t) => ({ day: t.day, net: t.net, text: viewer ? "" : `BTC ${n(t.spot, 0)} to ${n(t.settle, 0)}, profit zone ${n(t.wing_put, 0)} to ${n(t.wing_call, 0)} around ${n(t.body, 0)}` }))} />
+      {!viewer && <PageTabs value={tab} onChange={setTab} />}
+      <div>
+        <div className={`min-w-0 ${viewer ? "space-y-4" : "grid items-start gap-4 xl:grid-cols-2"}`}><TradeWall title="Every traded Saturday since April 2024" sub="backtest, one square a trade" testid="sat-wall" items={trades.map((t) => ({ day: t.day, net: t.net, text: viewer ? "" : `BTC ${n(t.spot, 0)} to ${n(t.settle, 0)}, profit zone ${n(t.wing_put, 0)} to ${n(t.wing_call, 0)} around ${n(t.body, 0)}` }))} />
           {curve?.length > 1 && <Growth title="Capital after each trade" sub={viewer ? `From ${usd0(capital)}, fixed capital` : `From ${usd0(capital)}, same size every week`} points={curve.map((c) => [c.t, c.v])} start={capital} drop={!viewer} color="#8b5cf6" testid="sat-curve" />}</div>
       </div>
       <Totals s={s} viewer={viewer} />
@@ -197,8 +193,6 @@ export default function SaturdaySL2x() {
         <Monthly rows={monthly} />
       </div>
       <Journal trades={trades} viewer={viewer} capital={capital} />
-      {/* The strategy rule sits at the bottom of the page (owner, 1 Dec 2026). Admin only. */}
-      {!viewer && <RuleCard items={d.rules} testid="sat-rule" />}
     </div>
   );
 }

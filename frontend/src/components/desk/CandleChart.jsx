@@ -61,11 +61,11 @@ export function CandleChart({ tf: tf0 = "5m", levels, testid = "candle-chart" })
         <div className="flex rounded-md border border-line p-0.5" role="tablist" aria-label="Candle timeframe">
           {Object.keys(TF_SEC).map((t) => (
             <button key={t} role="tab" aria-selected={tf === t} data-testid={`${testid}-tf-${t}`} onClick={() => setTf(t)}
-              className={`rounded px-2.5 py-1 font-mono text-[11.5px] transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-400 ${tf === t ? "bg-amber-500/15 text-amber-200" : "text-slate-400 hover:text-slate-100"}`}>{t}</button>
+              className={`rounded px-2.5 py-1 font-mono text-[12px] transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-400 ${tf === t ? "bg-amber-500/15 text-amber-200" : "text-slate-400 hover:text-slate-100"}`}>{t}</button>
           ))}
         </div>
         {show && (
-          <div className="ml-1 flex flex-wrap items-baseline gap-x-3 gap-y-0.5 font-mono text-[11.5px]" data-testid={`${testid}-ohlc`}>
+          <div className="ml-1 flex flex-wrap items-baseline gap-x-3 gap-y-0.5 font-mono text-[12px]" data-testid={`${testid}-ohlc`}>
             <span className="text-slate-400">{ist(show.t)}</span>
             <span>O <b className="text-slate-100">{n(show.o, 1)}</b></span>
             <span>H <b className="text-slate-100">{n(show.h, 1)}</b></span>
@@ -114,11 +114,11 @@ export function CandleChart({ tf: tf0 = "5m", levels, testid = "candle-chart" })
           {hi != null && <line x1={g.x(hi)} x2={g.x(hi)} y1={TOP} y2={TOP + PH + GAP + VH} stroke={VIZ.muted} strokeDasharray="2 3" />}
         </svg>
       )}
-      <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11.5px] text-slate-300">
+      <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-slate-300">
         <span className="flex items-center gap-1.5"><span className="h-0.5 w-4 rounded" style={{ background: VIZ.s1 }} />EMA 20</span>
         <span className="flex items-center gap-1.5"><span className="h-0.5 w-4 rounded" style={{ background: VIZ.s2 }} />EMA 50</span>
         {levels && <span className="text-slate-400">dashed lines: entry (E), stop (S), target (T)</span>}
-        <span className="ml-auto font-mono text-[10.5px] text-slate-500">Delta BTCUSD · completed candles only · retrieved {ist(d?.retrieved)}</span>
+        <span className="ml-auto font-mono text-[12px] text-slate-500">Delta BTCUSD · completed candles only · retrieved {ist(d?.retrieved)}</span>
       </div>
     </div>
   );

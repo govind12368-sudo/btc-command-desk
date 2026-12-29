@@ -27,7 +27,7 @@ export function TwoFactor({ bare }) {
   if (!data) return null;
   return (
     <div data-testid="twofa-card">
-      <div className="flex items-center gap-2">{bare ? <span className="text-[13px] text-slate-300">Now</span> : <span className="font-semibold">Two-factor sign-in</span>}<Chip status={data.enabled ? "PASS" : "FAIL"} label={data.enabled ? "ON" : "OFF"} testid="twofa-status" /></div>
+      <div className="flex items-center gap-2">{bare ? <span className="text-[13.5px] text-slate-300">Now</span> : <span className="font-semibold">Two-factor sign-in</span>}<Chip status={data.enabled ? "PASS" : "FAIL"} label={data.enabled ? "ON" : "OFF"} testid="twofa-status" /></div>
       {codes && (
         <div className="mt-3 rounded border border-amber-500/40 bg-amber-500/10 p-3" data-testid="twofa-recovery-codes">
           <p className="text-sm text-amber-200">Save these 8 recovery codes somewhere safe and offline. Each works once if you lose your phone. They will not be shown again.</p>
@@ -74,15 +74,15 @@ function Events() {
   return (
     <div data-testid="security-events">
       <div className="flex flex-wrap items-center justify-between gap-2"><span className="font-semibold">What happened <span className="text-xs font-normal text-slate-500">kept {data?.retention_days ?? 90} days</span></span>
-        <label className="flex cursor-pointer items-center gap-2 text-[12.5px] text-slate-400"><input type="checkbox" checked={other} onChange={(e) => setOther(e.target.checked)} className="accent-amber-500" /> without normal sign-ins</label></div>
+        <label className="flex cursor-pointer items-center gap-2 text-[13px] text-slate-400"><input type="checkbox" checked={other} onChange={(e) => setOther(e.target.checked)} className="accent-amber-500" /> without normal sign-ins</label></div>
       {(data?.config_warnings || []).map((w, i) => <div key={i} className="mt-2"><Note tone="amber">{w}</Note></div>)}
       <div className={`mt-2 overflow-x-auto scroll-thin ${all ? "max-h-96 overflow-y-auto" : ""}`}><table className="desk-table">
         <thead><tr><th>Time (IST)</th><th>What</th><th>Who</th><th>Address</th><th>Detail</th></tr></thead>
         <tbody>{rows.map((e) => (
-          <tr key={e.id}><td className="whitespace-nowrap font-mono text-[11px]">{ist(e.at)}</td><td className={`whitespace-nowrap text-[12.5px] ${e.ok ? "text-slate-200" : "font-semibold text-amber-300"}`}>{WORD[e.kind] || e.kind}</td><td className="font-mono text-[11px]">{e.user || "—"}</td><td className="font-mono text-[11px]">{e.ip || "—"}</td><td className="text-[11px] text-slate-400">{e.detail || ""}</td></tr>
+          <tr key={e.id}><td className="whitespace-nowrap font-mono text-[12px]">{ist(e.at)}</td><td className={`whitespace-nowrap text-[13px] ${e.ok ? "text-slate-200" : "font-semibold text-amber-300"}`}>{WORD[e.kind] || e.kind}</td><td className="font-mono text-[12px]">{e.user || "—"}</td><td className="font-mono text-[12px]">{e.ip || "—"}</td><td className="text-[12px] text-slate-400">{e.detail || ""}</td></tr>
         ))}</tbody>
       </table></div>
-      {list.length > 8 && <button type="button" onClick={() => setAll(!all)} className="mt-2 text-[12.5px] text-amber-300 hover:underline">{all ? "Show fewer" : `Show all ${list.length}`}</button>}
+      {list.length > 8 && <button type="button" onClick={() => setAll(!all)} className="mt-2 text-[13px] text-amber-300 hover:underline">{all ? "Show fewer" : `Show all ${list.length}`}</button>}
     </div>
   );
 }

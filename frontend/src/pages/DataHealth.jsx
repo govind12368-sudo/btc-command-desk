@@ -18,12 +18,12 @@ function Row({ x }) {
     <li>
       <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} data-testid={`dh-${x.key}`} className="grid w-full grid-cols-[12px_minmax(0,1fr)_auto_14px] items-center gap-x-3 py-2 text-left sm:grid-cols-[12px_minmax(0,1.25fr)_minmax(90px,.6fr)_78px_14px]">
         <i className="h-2.5 w-2.5 rounded-[3px]" style={{ background: FEED[x.status] || "#6b7684" }} />
-        <span className="min-w-0"><span className="block truncate text-[13.5px] font-semibold text-slate-100">{x.plain}</span><span className={`block text-[12px] ${ok ? "truncate text-slate-500" : "leading-snug text-amber-200"}`}>{ok ? x.what : x.status === "WAITING" ? "starting after an update of the site: a few minutes" : `${SAY[x.status]}. ${x.down}`}</span></span>
+        <span className="min-w-0"><span className="block truncate text-[13.5px] font-semibold text-slate-100">{x.plain}</span><span className={`block text-[13px] ${ok ? "truncate text-slate-500" : "leading-snug text-amber-200"}`}>{ok ? x.what : x.status === "WAITING" ? "starting after an update of the site: a few minutes" : `${SAY[x.status]}. ${x.down}`}</span></span>
         <span className="hidden sm:block" title={`Oldest age allowed: ${since(limit)}`}><span className="block h-1.5 overflow-hidden rounded-full bg-line"><span className="block h-full rounded-full" style={{ width: `${Math.max(3, f * 100)}%`, background: !ok ? BAD : f > 0.85 ? WATCH : GOOD }} /></span></span>
-        <span className="whitespace-nowrap text-right font-mono text-[12.5px] text-slate-300">{since(x.age_sec)}</span>
-        <ChevronDown size={14} className={`text-slate-600 transition-transform ${open ? "rotate-180" : ""}`} aria-hidden="true" />
+        <span className="whitespace-nowrap text-right font-mono text-[13px] text-slate-300">{since(x.age_sec)}</span>
+        <ChevronDown size={14} className={`text-slate-500 transition-transform ${open ? "rotate-180" : ""}`} aria-hidden="true" />
       </button>
-      {open && <dl className="mb-2 ml-6 grid gap-x-4 gap-y-1 rounded-sm border border-line bg-panel2/50 p-3 text-[12.5px] sm:grid-cols-[130px_minmax(0,1fr)]">
+      {open && <dl className="mb-2 ml-6 grid gap-x-4 gap-y-1 rounded-sm border border-line bg-panel2/50 p-3 text-[13px] sm:grid-cols-[130px_minmax(0,1fr)]">
         {[["What it is for", x.what], ["If it stops", x.down], ["Asked", every(x.every_sec)], ["Last update", x.age_sec == null ? "not yet" : `${since(x.age_sec)} ago`], x.fails ? ["Failed in a row", x.fails] : null, x.error ? ["Last problem", x.error] : null, x.next_retry ? ["Tried again", ist(x.next_retry)] : null, ["Technical name", x.name]].filter(Boolean).map(([k, v]) => <React.Fragment key={k}><dt className="text-slate-500">{k}</dt><dd className="mb-1 break-words text-slate-300 sm:mb-0">{v}</dd></React.Fragment>)}
       </dl>}
     </li>
@@ -32,7 +32,7 @@ function Row({ x }) {
 
 function Group({ g, rows }) {
   const ok = rows.filter((x) => FINE.includes(x.status)).length, list = [...rows].sort((a, b) => (RANK[a.status] ?? 9) - (RANK[b.status] ?? 9));
-  return <Card title={g.name} testid={`dh-group-${g.key}`} right={<span className={`font-mono text-[12.5px] ${ok === rows.length ? "text-teal-300" : "text-amber-300"}`}>{ok}/{rows.length}</span>}><ul className="-my-1.5 divide-y divide-line/60">{list.map((x) => <Row key={x.key} x={x} />)}</ul></Card>;
+  return <Card title={g.name} testid={`dh-group-${g.key}`} right={<span className={`font-mono text-[13px] ${ok === rows.length ? "text-teal-300" : "text-amber-300"}`}>{ok}/{rows.length}</span>}><ul className="-my-1.5 divide-y divide-line/60">{list.map((x) => <Row key={x.key} x={x} />)}</ul></Card>;
 }
 
 function Week({ h, groups }) {
@@ -42,10 +42,10 @@ function Week({ h, groups }) {
   return (
     <Card title="The last 7 days" sub="how often a source stopped and the site repaired it" testid="dh-week">
       <div className="grid grid-cols-[96px_repeat(7,minmax(0,1fr))] items-center gap-1.5">
-        <span />{h.days.map((d) => <span key={d} className="text-center text-[11px] text-slate-500">{dayName(d).slice(0, 3)}</span>)}
-        {rows.map((g) => <React.Fragment key={g.key}><span className="truncate text-[12.5px] text-slate-300">{g.name}</span>{of(g.key).map((v, i) => <button key={h.days[i]} type="button" onMouseEnter={() => setSel([g, i, v])} onFocus={() => setSel([g, i, v])} onClick={() => setSel([g, i, v])} aria-label={`${g.name}, ${dayName(h.days[i])}: ${v} interruptions`} className="grid h-7 place-content-center rounded-[3px] font-mono text-[11.5px] font-semibold text-slate-50" style={{ background: tint(v) }}>{v || ""}</button>)}</React.Fragment>)}
+        <span />{h.days.map((d) => <span key={d} className="text-center text-[12px] text-slate-500">{dayName(d).slice(0, 3)}</span>)}
+        {rows.map((g) => <React.Fragment key={g.key}><span className="truncate text-[13px] text-slate-300">{g.name}</span>{of(g.key).map((v, i) => <button key={h.days[i]} type="button" onMouseEnter={() => setSel([g, i, v])} onFocus={() => setSel([g, i, v])} onClick={() => setSel([g, i, v])} aria-label={`${g.name}, ${dayName(h.days[i])}: ${v} interruptions`} className="grid h-7 place-content-center rounded-[3px] font-mono text-[12px] font-semibold text-slate-50" style={{ background: tint(v) }}>{v || ""}</button>)}</React.Fragment>)}
       </div>
-      <p className="mt-2.5 text-[12.5px] leading-snug text-slate-400" aria-live="polite">{sel ? <><b className="text-slate-200">{sel[0].name}</b>, {dayName(h.days[sel[1]])}: {sel[2] ? `${sel[2]} short interruption${sel[2] === 1 ? "" : "s"}, repaired by the site` : "no interruption"}.</> : total ? `${total} short interruptions in 7 days, each repaired by the site itself. A long one is counted every time the site tries again.` : "No interruption in 7 days."}</p>
+      <p className="mt-2.5 text-[13px] leading-snug text-slate-400" aria-live="polite">{sel ? <><b className="text-slate-200">{sel[0].name}</b>, {dayName(h.days[sel[1]])}: {sel[2] ? `${sel[2]} short interruption${sel[2] === 1 ? "" : "s"}, repaired by the site` : "no interruption"}.</> : total ? `${total} short interruptions in 7 days, each repaired by the site itself. A long one is counted every time the site tries again.` : "No interruption in 7 days."}</p>
     </Card>
   );
 }
@@ -64,7 +64,7 @@ export default function DataHealth() {
       <PageHead title="Data Health" sub="Does every price source and bot work, and what happens if one stops." />
       <div className="grid gap-4 lg:grid-cols-2">
         <Answer testid="dh-answer" dial={<Dial value={s.ok} total={total} color={mine.length ? BAD : bad.length || late.length ? WATCH : GOOD} />} head={head} sub={sub} foot={`Checked ${ist(d.at)}, again every 15 seconds`}>
-          <dl className="grid grid-cols-3 gap-3 text-[12px]"><div><dt className="text-slate-500">Database</dt><dd className={`font-mono text-[14px] font-semibold ${db.status === "OK" ? "text-slate-100" : "text-red-300"}`}>{db.status === "OK" ? `${n(db.ping_ms, 1)} ms` : "not working"}</dd></div>
+          <dl className="grid grid-cols-3 gap-3 text-[13px]"><div><dt className="text-slate-500">Database</dt><dd className={`font-mono text-[14px] font-semibold ${db.status === "OK" ? "text-slate-100" : "text-red-300"}`}>{db.status === "OK" ? `${n(db.ping_ms, 1)} ms` : "not working"}</dd></div>
             <div><dt className="text-slate-500">Pages open now</dt><dd className="font-mono text-[14px] font-semibold text-slate-100">{d.stream.clients}</dd></div><div><dt className="text-slate-500">Slowest strategy bot</dt><dd className="font-mono text-[14px] font-semibold text-slate-100">{since(Math.max(0, ...all.filter((x) => x.group === "strategies").map((x) => x.age_sec || 0)))}</dd></div></dl>
         </Answer>
         <Week h={d.history} groups={d.groups} />

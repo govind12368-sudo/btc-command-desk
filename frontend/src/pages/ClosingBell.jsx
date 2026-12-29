@@ -8,6 +8,7 @@ import { Btn } from "@/components/desk/forms";
 import { Growth, MonthMap } from "@/components/desk/PageViz";
 import SignalCheck from "@/components/desk/SignalCheck";
 import TradeCall from "@/components/desk/TradeCall";
+import PageTabs, { usePageTab } from "@/components/desk/PageTabs";
 import { OneSizeBar, useOneSize } from "@/components/desk/OneSize";
 import { dmy, n, signedUsd } from "@/lib/fmt";
 
@@ -34,7 +35,7 @@ function Rail({ times, now }) {
     <ol className="grid grid-cols-4" data-testid="cb-rail">{STEPS.map(([k, t, label], i) => { const done = next === -1 || i < next, on = i === next; return (
       <li key={k} className={`border-t-[3px] pt-2 ${done ? "border-teal-400" : on ? "border-amber-400" : "border-line2"}`}>
         <div className={`font-mono text-[15px] font-bold ${done ? "text-slate-300" : on ? "text-amber-300" : "text-slate-400"}`}>{t}</div>
-        <div className="pr-2 text-[12px] leading-snug text-slate-400">{label}{on && <span className="block font-mono text-amber-200">in {left(times[k] - now)}</span>}</div>
+        <div className="pr-2 text-[13px] leading-snug text-slate-400">{label}{on && <span className="block font-mono text-amber-200">in {left(times[k] - now)}</span>}</div>
       </li>); })}</ol>
   );
 }
@@ -42,7 +43,7 @@ function Rail({ times, now }) {
 function Checks({ v }) {
   return (
     <ul className="space-y-1.5" data-testid="cb-checks">{(v.checks || []).map((c) => (
-      <li key={c.key} className="flex items-center justify-between gap-3 text-[13px] text-slate-300"><span className="flex items-center gap-2">{c.ok ? <Check size={15} className="shrink-0 text-teal-300" aria-label="passed" /> : <X size={15} className="shrink-0 text-red-300" aria-label="failed" />}{c.label}</span>
+      <li key={c.key} className="flex items-center justify-between gap-3 text-[13.5px] text-slate-300"><span className="flex items-center gap-2">{c.ok ? <Check size={15} className="shrink-0 text-teal-300" aria-label="passed" /> : <X size={15} className="shrink-0 text-red-300" aria-label="failed" />}{c.label}</span>
         <b className={`font-mono ${c.ok ? "text-slate-100" : "text-red-300"}`}>{c.key === "put" ? usd(c.value) : pct(c.value)}</b></li>))}</ul>
   );
 }
@@ -64,23 +65,23 @@ function Signal({ d, now }) {
     <section className={`rounded-lg border-2 p-4 sm:p-5 ${box}`} data-testid="cb-signal" aria-live="polite">
       {state === "rest" ? (
         <div className="flex flex-wrap items-end justify-between gap-4">
-          <div><p className="text-[13px] text-slate-400">{missed && !over ? "No signal today" : "Next signal"}</p>
+          <div><p className="text-[13.5px] text-slate-400">{missed && !over ? "No signal today" : "Next signal"}</p>
             <p className="font-mono text-[34px] font-bold leading-tight text-slate-50" data-testid="cb-next">{missed && !over ? "Do it yourself or skip" : `in ${left(nextTs - now)}`}</p>
             <p className="mt-1 max-w-[62ch] text-[13.5px] leading-relaxed text-slate-300">{missed && !over ? d.today.why : "Every day at 5:01 PM. From 4:30 PM this page shows the live prices and what the signal would be, so you can prepare."}</p></div>
-          {d.today?.net != null && <div className="text-right"><p className="text-[13px] text-slate-400">Today's practice result</p><p className={`font-mono text-[26px] font-bold ${tone(d.today.net)}`}>{signedUsd(d.today.net)}</p></div>}
+          {d.today?.net != null && <div className="text-right"><p className="text-[13.5px] text-slate-400">Today's practice result</p><p className={`font-mono text-[26px] font-bold ${tone(d.today.net)}`}>{signedUsd(d.today.net)}</p></div>}
         </div>
       ) : (
         <div className="grid gap-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
           <div>
-            <p className="text-[13px] text-slate-400">{s ? `Signal given at ${s.at} IST${s.late ? ", later than planned" : ""}` : `Not the signal yet. If it came now:`}</p>
+            <p className="text-[13.5px] text-slate-400">{s ? `Signal given at ${s.at} IST${s.late ? ", later than planned" : ""}` : `Not the signal yet. If it came now:`}</p>
             <p className={`mt-0.5 font-mono text-[44px] font-bold leading-none tracking-tight sm:text-[56px] ${skip ? "text-red-300" : s ? "text-teal-300" : "text-amber-300"}`} data-testid="cb-action">{v.action}</p>
             {!skip && <p className="mt-2 text-[19px] font-semibold text-slate-50" data-testid="cb-lots"><span className="font-mono">{n(v.lots, 0)}</span> lots of each option</p>}
             <p className="mt-1 text-[14px] text-slate-300">{v.why}.</p>
             <p className="mt-3 max-w-[56ch] rounded-md border border-line2 bg-panel2 px-3 py-2 text-[14px] leading-relaxed text-slate-100" data-testid="cb-todo">{s ? todo(v) : `The signal comes in ${left(T.signal - now)}. Prices can still change it.`}</p>
-            {first && <p className="mt-2 text-[12.5px] text-amber-200">Today is a preview only. The practice record starts on {dmy(d.first_day)}.</p>}
+            {first && <p className="mt-2 text-[13px] text-amber-200">Today is a preview only. The practice record starts on {dmy(d.first_day)}.</p>}
           </div>
           <div className="space-y-4"><Checks v={v} />
-            <p className="font-mono text-[12.5px] text-slate-400">BTC {usd(v.price, 0)} · strike {n(v.put.k, 0)} · put bid {usd(v.put.bid)} · call bid {usd(v.call.bid)}</p></div>
+            <p className="font-mono text-[13px] text-slate-400">BTC {usd(v.price, 0)} · strike {n(v.put.k, 0)} · put bid {usd(v.put.bid)} · call bid {usd(v.call.bid)}</p></div>
         </div>
       )}
       <div className="mt-5"><Rail times={T} now={now} /></div>
@@ -91,9 +92,9 @@ function Signal({ d, now }) {
 function Order({ title, when, side, rows, off }) {
   return (
     <section className={`rounded-lg border bg-panel ${off ? "border-line opacity-60" : side === "Buy" ? "border-teal-400/40" : "border-red-400/40"}`}>
-      <header className="flex items-baseline justify-between gap-3 border-b border-line px-4 py-2.5"><h3 className="text-[15px] font-semibold text-slate-50">{title}</h3><span className="font-mono text-[13px] text-slate-300">{when}</span></header>
+      <header className="flex items-baseline justify-between gap-3 border-b border-line px-4 py-2.5"><h3 className="text-[15px] font-semibold text-slate-50">{title}</h3><span className="font-mono text-[13.5px] text-slate-300">{when}</span></header>
       <dl className="divide-y divide-line/70 px-4">{rows.map(([k, val, note]) => (
-        <div key={k} className="flex items-baseline justify-between gap-4 py-2"><dt className="text-[13px] text-slate-400">{k}</dt><dd className="text-right font-mono text-[15px] font-semibold text-slate-50">{val}{note && <span className="block font-sans text-[11.5px] font-normal text-slate-400">{note}</span>}</dd></div>))}</dl>
+        <div key={k} className="flex items-baseline justify-between gap-4 py-2"><dt className="text-[13.5px] text-slate-400">{k}</dt><dd className="text-right font-mono text-[15px] font-semibold text-slate-50">{val}{note && <span className="block font-sans text-[12px] font-normal text-slate-400">{note}</span>}</dd></div>))}</dl>
     </section>
   );
 }
@@ -106,13 +107,13 @@ function OnDelta({ d }) {
   return (
     <section data-testid="cb-delta">
       <h2 className="text-[16px] font-semibold text-slate-50">What to type on Delta</h2>
-      <p className="mb-3 mt-0.5 text-[13px] text-slate-400">Options, then New, then Automate. Make the protection first.</p>
+      <p className="mb-3 mt-0.5 text-[13.5px] text-slate-400">Options, then New, then Automate. Make the protection first.</p>
       <div className="grid gap-3 md:grid-cols-2">
         <Order title="1. Protection" side="Buy" when="enters 17:02" off={skip} rows={[["Type", "Strangle, Buy"], ["Call", otm(v?.otm_call), v && usd(v.call_wing.k, 0)], ["Put", otm(v?.otm_put), v && usd(v.put_wing.k, 0)], ["Lots", lots], ["TP and SL", "Empty"], ["Exits at", "Expiry"]]} />
         <Order title="2. Sale" side="Sell" when="enters 17:03" off={skip} rows={[["Type", "Straddle, Sell"], ["Strike", "ATM", v && usd(v.put.k, 0)], ["Leverage", v?.delta_leverage ? `${v.delta_leverage}x` : skip ? "none today" : "from the signal", "so the margin of both options fits your capital"], ["Lots", lots], ["SL", "99%", "safety stop, not part of the rule. TP empty"], ["Exits at", "Expiry"]]} />
       </div>
       {far && <Note tone="amber" className="mt-3">Delta's automation goes up to 5 strikes away. The rule wants the protection a little further out today; OTM 5 is closer and costs a little more.</Note>}
-      <p className="mt-3 text-[13px] leading-relaxed text-slate-300">After 5:02, look at Positions on Delta. If one of the two bought options is missing, delete the sale before 5:03.</p>
+      <p className="mt-3 text-[13.5px] leading-relaxed text-slate-300">After 5:02, look at Positions on Delta. If one of the two bought options is missing, delete the sale before 5:03.</p>
     </section>
   );
 }
@@ -121,7 +122,7 @@ function Switch({ s, onSaved }) {
   const [msg, setMsg] = useState(null);
   const save = async () => { setMsg(null); try { await api.post("/closing/settings", { enabled: !s.enabled }); await onSaved(); } catch (e) { setMsg(errText(e)); } };
   return (
-    <div className="flex items-center gap-3"><button type="button" data-testid="cb-toggle" onClick={save} className={`rounded-sm border px-2.5 py-1.5 text-[13px] font-semibold ${s.enabled ? "border-teal-400/50 bg-teal-500/10 text-teal-300" : "border-amber-400/50 bg-amber-500/10 text-amber-300"}`}>{s.enabled ? "Signal is on" : "Signal is off"}</button>{msg && <span className="text-[12.5px] text-red-300">{msg}</span>}</div>
+    <div className="flex items-center gap-3"><button type="button" data-testid="cb-toggle" onClick={save} className={`rounded-sm border px-2.5 py-1.5 text-[13.5px] font-semibold ${s.enabled ? "border-teal-400/50 bg-teal-500/10 text-teal-300" : "border-amber-400/50 bg-amber-500/10 text-amber-300"}`}>{s.enabled ? "Signal is on" : "Signal is off"}</button>{msg && <span className="text-[13px] text-red-300">{msg}</span>}</div>
   );
 }
 
@@ -130,11 +131,11 @@ function Journal({ d }) {
   const s = d.summary;
   return (
     <Card title="Practice record" sub={d.journal.length ? `${s.trades} trades, ${s.wins} won, ${s.skipped} skipped` : undefined} testid="cb-journal"
-      right={d.journal.length ? <span className="text-[12.5px] text-slate-400">Signal <b className={`font-mono ${tone(s.net)}`}>{signedUsd(s.net)}</b> · Decided at 5:03 <b className={`font-mono ${tone(s.rule_net)}`}>{signedUsd(s.rule_net)}</b></span> : null}>
+      right={d.journal.length ? <span className="text-[13px] text-slate-400">Signal <b className={`font-mono ${tone(s.net)}`}>{signedUsd(s.net)}</b> · Decided at 5:03 <b className={`font-mono ${tone(s.rule_net)}`}>{signedUsd(s.rule_net)}</b></span> : null}>
       {d.journal.length ? (
         <div className="overflow-x-auto scroll-thin"><table className="desk-table"><thead><tr><th>Day</th><th>Signal</th><th className="num">Lots</th><th className="num">Strike</th><th className="num">Sold put + call</th><th className="num">Settled</th><th className="num">Net</th><th className="num">Total</th><th className="num">Decided at 5:03, net</th></tr></thead>
           <tbody>{d.journal.map((j) => (
-            <tr key={j.day}><td className="whitespace-nowrap font-mono">{dmy(j.day)}</td><td className="whitespace-nowrap">{j.action === "TRADE" ? "Trade" : STATUS[j.status]}{j.old_rule && <span className="ml-2 rounded-sm border border-slate-500/50 px-1 text-[11px] text-slate-400">old rule{j.action === "TRADE" ? `, ${OLD[j.step]}` : ""}</span>}{j.status !== "closed" && j.action === "TRADE" && <span className="ml-2 text-[12px] text-amber-200">{STATUS[j.status]}</span>}{j.action !== "TRADE" && <span className="ml-2 text-[12px] text-slate-500">{j.why}</span>}</td>
+            <tr key={j.day}><td className="whitespace-nowrap font-mono">{dmy(j.day)}</td><td className="whitespace-nowrap">{j.action === "TRADE" ? "Trade" : STATUS[j.status]}{j.old_rule && <span className="ml-2 rounded-sm border border-slate-500/50 px-1 text-[12px] text-slate-400">old rule{j.action === "TRADE" ? `, ${OLD[j.step]}` : ""}</span>}{j.status !== "closed" && j.action === "TRADE" && <span className="ml-2 text-[13px] text-amber-200">{STATUS[j.status]}</span>}{j.action !== "TRADE" && <span className="ml-2 text-[13px] text-slate-500">{j.why}</span>}</td>
               <td className="num">{j.lots ? n(j.lots, 0) : "—"}</td><td className="num">{j.strike ? n(j.strike, 0) : "—"}</td><td className="num">{j.sold ? `${usd(j.sold[0])} + ${usd(j.sold[1])}` : "—"}</td><td className="num">{j.settle ? n(j.settle, 1) : "—"}</td>
               <td className={`num font-semibold ${tone(j.net)}`}>{j.net == null ? "—" : signedUsd(j.net)}</td><td className={`num ${tone(j.total)}`}>{signedUsd(j.total)}</td><td className={`num ${tone(j.rule_net)}`}>{j.rule_net == null ? "—" : j.rule_action === "SKIP" ? "skip" : signedUsd(j.rule_net)}</td></tr>))}</tbody></table></div>
       ) : <Empty>The first practice trade is on {dmy(d.first_day)}. It uses the live prices buyers pay at 5:03 PM.</Empty>}
@@ -148,8 +149,8 @@ function Backtest({ b }) {
   const [set, setSet] = useState("signal"), [all, setAll] = useState(false), x = b[set], trades = x.trades.slice().reverse();
   return (
     <section className="space-y-3" data-testid="cb-backtest">
-      <div className="flex flex-wrap items-end justify-between gap-3"><div><h2 className="text-[16px] font-semibold text-slate-50">Backtest</h2><p className="mt-0.5 text-[13px] text-slate-400">{dmy(b.from)} to {dmy(b.to)}, ${n(b.capital, 0)} at {n(b.leverage, 0)}x, real traded prices, after fees and GST. Plan with about half.</p></div>
-        <div role="tablist" className="flex rounded-md border border-line2 p-0.5">{[["signal", "Signal at 5:01"], ["rule", "Decided at 5:03"]].map(([k, t]) => <button key={k} role="tab" aria-selected={set === k} type="button" onClick={() => setSet(k)} data-testid={`cb-set-${k}`} className={`rounded px-3 py-1.5 text-[13px] font-semibold ${set === k ? "bg-amber-400 text-[#080a0d]" : "text-slate-300 hover:text-white"}`}>{t}</button>)}</div></div>
+      <div className="flex flex-wrap items-end justify-between gap-3"><div><h2 className="text-[16px] font-semibold text-slate-50">Backtest</h2><p className="mt-0.5 text-[13.5px] text-slate-400">{dmy(b.from)} to {dmy(b.to)}, ${n(b.capital, 0)} at {n(b.leverage, 0)}x, real traded prices, after fees and GST. Plan with about half.</p></div>
+        <div role="tablist" className="flex rounded-md border border-line2 p-0.5">{[["signal", "Signal at 5:01"], ["rule", "Decided at 5:03"]].map(([k, t]) => <button key={k} role="tab" aria-selected={set === k} type="button" onClick={() => setSet(k)} data-testid={`cb-set-${k}`} className={`rounded px-3 py-1.5 text-[13.5px] font-semibold ${set === k ? "bg-amber-400 text-[#080a0d]" : "text-slate-300 hover:text-white"}`}>{t}</button>)}</div></div>
       <div className="grid gap-3 xl:grid-cols-[minmax(0,460px)_minmax(0,1fr)]">
         <Card title="Both side by side" pad={false}><div className="overflow-x-auto"><table className="desk-table"><thead><tr><th /><th className="num">Signal at 5:01<div className="font-normal normal-case text-slate-500">you can follow it</div></th><th className="num">Decided at 5:03<div className="font-normal normal-case text-slate-500">all in that minute</div></th></tr></thead>
           <tbody>{ROWS.map(([t, f, strong]) => <tr key={t}><td>{t}</td><td className={`num ${strong ? "font-bold text-slate-50" : ""}`}>{f(b.signal.stats)}</td><td className={`num ${strong ? "font-bold text-slate-50" : ""}`}>{f(b.rule.stats)}</td></tr>)}
@@ -165,7 +166,7 @@ function Backtest({ b }) {
 }
 
 export default function ClosingBell() {
-  const [fast, setFast] = useState(false);
+  const [fast, setFast] = useState(false), [tab, setTab] = usePageTab();
   const { data: d, error, reload } = useFetch("/closing", fast ? 4000 : 30000, { topic: null });
   const { data: b, reload: reloadB } = useFetch("/closing/backtest");
   const now = useServerNow(d?.now);
@@ -178,14 +179,17 @@ export default function ClosingBell() {
     <div className="space-y-6" data-testid="closing-bell">
       <PageHead title="Closing Bell" sub="The signal of one trade: Option Picks at 5:03 PM. Same rule, same lots, same capital. One Trade Plan and Saturday Fly have their own pages. No order is placed." right={<Switch s={d.settings} onSaved={both} />} />
       <TradeCall s="closing" />
-      <OneSizeBar s="closing" vs={vs} />
       {!d.settings.enabled && <Note tone="amber">The signal is off. Switch it on at the top of this page.</Note>}
-      <StepsRule items={d.rules} testid="cb-rule" />
-      <Signal d={d} now={now} />
-      <SignalCheck s="closing" />
-      <OnDelta d={d} />
-      <Journal d={d} />
-      {b && <Backtest b={b} />}
+      <PageTabs value={tab} onChange={setTab} />
+      {tab === "today" && <>
+        <Signal d={d} now={now} />
+        <OnDelta d={d} />
+        <OneSizeBar s="closing" vs={vs} />
+        <SignalCheck s="closing" />
+      </>}
+      {tab === "rule" && <StepsRule items={d.rules} testid="cb-rule" />}
+      {tab === "results" && (b ? <Backtest b={b} /> : <Empty>Loading the backtest…</Empty>)}
+      {tab === "records" && <Journal d={d} />}
     </div>
   );
 }

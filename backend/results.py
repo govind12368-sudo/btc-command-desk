@@ -69,13 +69,13 @@ def optpicks_rows():
     sizing = (op.STATE.get("data") or {}).get("sizing") or dict(op.SIZING_DEFAULT)
     cap = op.capital_for("SSTR", sizing)
     now_comp = op.compounding(sizing)
-    d0 = min([op.history().get("from") or "2024-01-01"] + [r["day"] for r in raw])
-    d1 = max(r["day"] for r in raw)
+    d0 = "2024-04-01"                                                      # the rule's own test starts here, not with the history file (its first trade was on 9 April)
+    d1 = max([op.STATE.get("period_to") or op.SSTR_HISTORY_TO.isoformat()] + [r["day"] for r in raw])     # the last day looked at, a skipped day too
     lab = f"${sizing['put_capital']:,.0f} put + ${sizing['call_capital']:,.0f} call at {sizing['put_leverage']:g}x"
     out = []
     for comp in (False, True):
         s = op.stats(op.price_seq("SSTR", raw, {**sizing, "compound": 1.0 if comp else 0.0}), cap, comp)
-        out.append(row("Option Picks", "/option-picks", "Delta Exchange India mark prices, official settlement and fee record",
+        out.append(row("Option Picks", "/option-picks", "Delta Exchange India: real trades, official settlement and fee record",
                        lab + (", compounded" if comp else ", fixed size") + (" (the page's setting now)" if comp == now_comp else ""), d0, d1, cap,
                        s["trades"], s["wins"], s["losses"], s["gross"], s["fees"], s["net"], s["worst"], s["max_dd"], s["max_dd_pct"] if comp else None,
                        compound=comp, main=not comp))
@@ -88,7 +88,7 @@ def saturday_rows():
     s = o["stats"]
     if not s["trades"]:
         return []
-    return [row(satfly.NAME, "/saturday-sl2x", "Delta Exchange India mark prices, official settlement and fee record",
+    return [row(satfly.NAME, "/saturday-sl2x", "Delta Exchange India: real trades, official settlement and fee record",
                 f"${satfly.CAPITAL:,.0f} at {satfly.LEVERAGE:g}x, no trade in volatile weeks", o["first_day"], o["last_day"], satfly.CAPITAL, s["trades"], s["wins"], s["losses"],
                 s["gross"], s["fees"], s["net"], s["worst"], s["max_dd"])]
 
@@ -117,7 +117,7 @@ async def one_trade_rows():
         gross += t["gross_btc"] * q; fees += t["costs_btc"] * q; net += v
         wins += v > 0; worst = min(worst, v)
         peak = max(peak, net); dd = max(dd, peak - net)
-    return [row(solo.SOLO, solo.LINK, "Delta Exchange India mark prices, official settlement and fee record",
+    return [row(solo.SOLO, solo.LINK, "Delta Exchange India: real trades, official settlement and fee record",
                 f"${cap:,.0f} at {cfg['lev_day']:g}x / {cfg['lev_night']:g}x / {cfg['lev_down']:g}x by trade, fixed size, one trade at a time", trades[0]["day"], trades[-1]["day"],
                 cap, len(trades), wins, len(trades) - wins, gross, fees, net, worst, dd,
                 note="The amount shown under Gross P&L is fees and GST plus the net cost of the insurance wings (what they cost less what they paid back).")]

@@ -4,7 +4,7 @@ import { api, errText } from "@/lib/api";
 import AuthShell, { AuthError, AuthOk, AuthLabel, Spinner } from "./AuthShell";
 import { PasswordInput, StrengthMeter, strongEnough } from "@/components/brand/PasswordInput";
 
-const back = (light) => <p className={`mt-4 text-center text-[13px] ${light ? "text-slate-600" : "text-slate-400"}`}><Link to="/login" data-testid="back-to-login" className={`font-semibold hover:underline ${light ? "text-amber-700" : "text-amber-300"}`}>Back to sign in</Link></p>;
+const back = (light) => <p className={`mt-4 text-center text-[13.5px] ${light ? "text-slate-500" : "text-slate-400"}`}><Link to="/login" data-testid="back-to-login" className={`font-semibold hover:underline ${light ? "text-amber-700" : "text-amber-300"}`}>Back to sign in</Link></p>;
 
 export function Forgot() {
   const [email, setEmail] = useState("");
@@ -76,7 +76,7 @@ export function VerifyEmail() {
         <div className="space-y-4" data-testid="verify-panel">
           {st.busy && <p className="text-center text-sm"><Spinner /> Verifying…</p>}
           <AuthError>{st.err}</AuthError><AuthOk>{st.msg}</AuthOk>
-          <p className={`text-center text-[13px] ${light ? "text-slate-600" : "text-slate-400"}`}><Link to="/" data-testid="verify-continue" className={`font-semibold hover:underline ${light ? "text-amber-700" : "text-amber-300"}`}>Continue to BTC Command Desk</Link></p>
+          <p className={`text-center text-[13.5px] ${light ? "text-slate-500" : "text-slate-400"}`}><Link to="/" data-testid="verify-continue" className={`font-semibold hover:underline ${light ? "text-amber-700" : "text-amber-300"}`}>Continue to BTC Command Desk</Link></p>
         </div>
       )}
     </AuthShell>

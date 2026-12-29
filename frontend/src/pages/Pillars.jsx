@@ -21,14 +21,14 @@ export default function Pillars() {
         <div className="overflow-x-auto scroll-thin"><table className="desk-table">
           <thead><tr><th>Series</th><th>Latest obs</th><th>Value</th><th>Prior</th><th>Release</th><th>Next publication</th><th>Obs age / cap</th><th>Status</th></tr></thead>
           <tbody>{Object.entries(s.macro || {}).map(([k, m]) => (
-            <tr key={k}><td className="text-xs">{SERIES[k]}<div className="font-mono text-[10px] text-slate-500">{m.unit}</div></td>
-              <td className="font-mono">{m.latest_date || "—"}</td><td className="font-mono">{m.latest_value ?? "—"}</td><td className="font-mono">{m.prior_value ?? "—"} <span className="text-slate-500 text-[10px]">{m.prior_date}</span></td>
-              <td className="font-mono">{m.release_date || "—"}<div className="text-[10px] text-slate-500">{m.schedule}</div></td>
-              <td className="font-mono">{m.next_publication || "—"} {m.next_publication_inferred && <span className="text-[10px] text-amber-400">(inferred)</span>}</td>
+            <tr key={k}><td className="text-xs">{SERIES[k]}<div className="font-mono text-[12px] text-slate-500">{m.unit}</div></td>
+              <td className="font-mono">{m.latest_date || "—"}</td><td className="font-mono">{m.latest_value ?? "—"}</td><td className="font-mono">{m.prior_value ?? "—"} <span className="text-slate-500 text-[12px]">{m.prior_date}</span></td>
+              <td className="font-mono">{m.release_date || "—"}<div className="text-[12px] text-slate-500">{m.schedule}</div></td>
+              <td className="font-mono">{m.next_publication || "—"} {m.next_publication_inferred && <span className="text-[12px] text-amber-400">(inferred)</span>}</td>
               <td className="font-mono">{m.observation_age_h}h / {m.cap_h ?? "—"}h</td>
-              <td>{m.valid ? <Chip status="PASS" /> : <><Chip status="UNAVAILABLE" /><div className="text-[10.5px] text-red-300 mt-1 max-w-[260px]">{m.issues.join("; ")}</div></>}</td></tr>
+              <td>{m.valid ? <Chip status="PASS" /> : <><Chip status="UNAVAILABLE" /><div className="text-[12px] text-red-300 mt-1 max-w-[260px]">{m.issues.join("; ")}</div></>}</td></tr>
           ))}</tbody></table></div>
-        <div className="mt-2 grid sm:grid-cols-3 gap-x-6 font-mono text-[11px] text-slate-400">
+        <div className="mt-2 grid sm:grid-cols-3 gap-x-6 font-mono text-[12px] text-slate-400">
           <span>USD d/d {sgn(s.macro?.usd?.daily_change_pct, 3)}% · 1m {sgn(s.macro?.usd?.month_change_pct, 2)}% (base {s.macro?.usd?.month_base_date})</span>
           <span>2Y d/d {sgn(s.macro?.y2?.daily_change_pp, 2)} pp · 5-obs {sgn(s.macro?.y2?.five_obs_change_bps, 0)} bps</span>
           <span>Brent ${s.macro?.brent?.latest_value} on {s.macro?.brent?.latest_date}</span>
@@ -39,8 +39,8 @@ export default function Pillars() {
           right={<Chip status={ff.complete ? (ff.score > 0 ? "BULLISH" : ff.score < 0 ? "BEARISH" : "NEUTRAL") : "UNAVAILABLE"} label={ff.complete ? `${ff.band} ${sgn(ff.score)}` : "INCOMPLETE"} testid="four-factor-status" />}>
           {Object.entries(ff.factors).map(([k, f]) => (
             <div key={k} className="py-2 border-b border-line/50">
-              <div className="flex items-center justify-between"><span className="text-sm">{FACTOR_NAMES[k]} <span className="font-mono text-[10.5px] text-slate-500">w {f.weight}</span></span><Chip status={f.valid ? (f.score > 0 ? "BULLISH" : f.score < 0 ? "BEARISH" : "NEUTRAL") : "UNAVAILABLE"} label={f.valid ? sgn(f.score, 0) : "UNAVAILABLE"} /></div>
-              <p className="mt-1 font-mono text-[11px] text-slate-400">{f.detail}</p>
+              <div className="flex items-center justify-between"><span className="text-sm">{FACTOR_NAMES[k]} <span className="font-mono text-[12px] text-slate-500">w {f.weight}</span></span><Chip status={f.valid ? (f.score > 0 ? "BULLISH" : f.score < 0 ? "BEARISH" : "NEUTRAL") : "UNAVAILABLE"} label={f.valid ? sgn(f.score, 0) : "UNAVAILABLE"} /></div>
+              <p className="mt-1 font-mono text-[12px] text-slate-400">{f.detail}</p>
             </div>
           ))}
           <Note tone="plain">Thresholds (inclusive): USD 1m ≤ −1% / ≥ +1%; 2Y 5-obs ≤ −10 / ≥ +10 bps; Brent ≤ $70 / ≥ $85; ETF ≥ +$300m / ≤ −$300m; funding ≤ −5% / ≥ +15%; F&G ≤ 45 / ≥ 70. Bands ±0.2 directional, ±0.5 strong.</Note>

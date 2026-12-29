@@ -21,9 +21,9 @@ const MODE_NAME = { PAPER: "Paper", TESTNET: "Testnet", LIVE: "Live (real money)
 function Stat({ label, value, tone = "text-slate-50", sub, testid }) {
   return (
     <div className="rounded-lg border border-line bg-panel2/60 px-3 py-2.5" data-testid={testid}>
-      <div className="text-[11.5px] text-slate-400">{label}</div>
+      <div className="text-[12px] text-slate-400">{label}</div>
       <div className={`font-mono text-lg font-bold ${tone}`}>{value}</div>
-      {sub && <div className="text-[11px] text-slate-500">{sub}</div>}
+      {sub && <div className="text-[12px] text-slate-500">{sub}</div>}
     </div>
   );
 }
@@ -52,7 +52,7 @@ function StratTable({ j, strategies, viewer }) {
           return (
             <tr key={s.key} className={s.key === "all" ? "border-t-2 border-line2 font-semibold" : ""}>
               <td className="font-mono">{st ? st.priority : "—"}</td>
-              <td>{s.wb}<div className="text-[11px] font-normal text-slate-500">{st ? st.name : s.name}</div></td>
+              <td>{s.wb}<div className="text-[12px] font-normal text-slate-500">{st ? st.name : s.name}</div></td>
               <td className="num">{s.trades}</td><td className="num">{s.wins}</td><td className="num">{s.losses}</td><td className="num">{pctTxt(s.win_rate)}</td>
               <td className={`num ${pnlTone(s.gross)}`}>{signedUsd(s.gross)}</td><td className="num">{signedUsd(-s.fees)}</td>
               <td className={`num font-semibold ${pnlTone(s.net)}`}>{signedUsd(s.net)}</td><td className={`num ${pnlTone(s.per_trade)}`}>{signedUsd(s.per_trade)}</td>
@@ -111,7 +111,7 @@ function TradeTable({ rows, limit, more }) {
         <thead><tr><th>Entry (IST)</th><th>Strategy</th><th>Side</th><th>Market</th><th className="num">Entry</th><th className="num">SL</th><th className="num">TP</th><th>Result</th><th>Exit (IST)</th><th className="num">Exit</th><th className="num">Gross</th><th className="num">Fees</th><th className="num">Net</th></tr></thead>
         <tbody>{rows.filter((r) => !hidden(r)).slice(0, limit).map((r) => (
           <tr key={`${r.strategy}-${r.signal_t}`} title={r.reason}>
-            <td className="font-mono">{r.entry_ist}</td><td>{r.wb}<div className="text-[11px] text-slate-500">{r.period === "Backtest history" ? "backtest" : "server candles"}</div></td>
+            <td className="font-mono">{r.entry_ist}</td><td>{r.wb}<div className="text-[12px] text-slate-500">{r.period === "Backtest history" ? "backtest" : "server candles"}</div></td>
             <td className={r.side === "LONG" ? "text-teal-300" : "text-red-300"}>{r.side}</td><td>{r.market}{r.chg30 != null ? ` ${(r.chg30 * 100).toFixed(1)}%` : ""}</td>
             <td className="num">{n(r.entry, 1)}</td><td className="num">{n(r.sl, 1)}</td><td className="num">{n(r.tp, 1)}</td>
             <td className={RESULT_TONE[r.result] || ""}>{r.result}</td><td className="font-mono">{r.exit_ist || "—"}</td>
@@ -182,7 +182,7 @@ function RealMoney({ lv, act, busy }) {
           <Btn tone="ghost" onClick={() => { setBox(null); setWord(""); }}>Cancel</Btn>
         </div>
       )}
-      <ul className="mt-3 space-y-1 text-[11.5px] text-slate-400" data-testid="elite-checklist">
+      <ul className="mt-3 space-y-1 text-[12px] text-slate-400" data-testid="elite-checklist">
         <li>Testnet key in the server environment (ELITE_DELTA_TESTNET_API_KEY / _SECRET, or DELTA_TESTNET_API_KEY / _SECRET): {yes(rm.testnet_key)}</li>
         <li>Live key in the server environment (ELITE_DELTA_API_KEY / _SECRET, or DELTA_TRADE_API_KEY / _SECRET): {yes(rm.live_key)}</li>
         <li>One completed Elite Testnet trade (needed before Live): {yes(rm.testnet_trade_done)}</li>
@@ -221,14 +221,14 @@ function Live({ lv, isAdmin, reload }) {
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Card title="Open position" sub={t ? (viewer ? t.wb : `${t.wb} · ${t.name}`) : (viewer ? "No open trade." : "No open trade: the next allowed signal is taken.")} testid="elite-open">
           {t ? (
-            <div className="grid grid-cols-1 gap-x-6 gap-y-1 text-[12.5px] sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-x-6 gap-y-1 text-[13px] sm:grid-cols-2">
               {[["Side", <span className={t.side === "LONG" ? "text-teal-300" : "text-red-300"}>{t.side} {t.size.toFixed(3)} BTC</span>], ["Entry", `${n(t.entry, 1)} at ${t.entry_ist}`],
                 ["Stop loss", n(t.sl, 1)], ["Target", viewer ? n(t.tp, 1) : `${n(t.tp, 1)} (1:${t.rr})`], ["Live P&L (after fees)", <span className={pnlTone(t.unrealized)}>{signedUsd(t.unrealized)}</span>],
                 ...(viewer ? [] : [["Time exit in", `${t.time_left_h} h`], ["Market", `${t.market}${t.chg30 != null ? ` ${(t.chg30 * 100).toFixed(1)}%` : ""}`]]), ["Orders", t.mode === "PAPER" ? "paper" : t.bracket_confirmed ? "stop + target confirmed" : "checking stop + target"]]
                 .map(([k, v]) => <div key={k} className="flex justify-between gap-3 border-b border-line/60 py-1"><span className="text-slate-400">{k}</span><span className="font-mono text-slate-200">{v}</span></div>)}
-              {!viewer && <div className="pt-1 text-[11.5px] text-slate-400 sm:col-span-2">Why: {t.reason}</div>}
+              {!viewer && <div className="pt-1 text-[12px] text-slate-400 sm:col-span-2">Why: {t.reason}</div>}
             </div>
-          ) : <div className="text-[12.5px] text-slate-400">{viewer ? "The next trade appears here as soon as it opens." : "Signals are checked at every 1h close (Row 9) and every 4h close (P&L #1, Row 18: 01:30, 05:30, 09:30, 13:30, 17:30, 21:30 IST)."}</div>}
+          ) : <div className="text-[13px] text-slate-400">{viewer ? "The next trade appears here as soon as it opens." : "Signals are checked at every 1h close (Row 9) and every 4h close (P&L #1, Row 18: 01:30, 05:30, 09:30, 13:30, 17:30, 21:30 IST)."}</div>}
         </Card>
         {isAdmin && (
           <Card title="Controls" sub="Stop all closes the open trade at market, cancels orders and stops new trades." testid="elite-controls">
@@ -239,7 +239,7 @@ function Live({ lv, isAdmin, reload }) {
                 : <Btn tone="red" disabled={busy} onClick={() => setSure(true)} data-testid="elite-stop-all">Stop all</Btn>}
               {lv.halt && <Btn tone="teal" disabled={busy} onClick={() => act(() => api.post("/elite/control", { action: "resume" }), "Resumed")} data-testid="elite-resume">Resume</Btn>}
             </div>
-            <p className="mt-2 text-[11.5px] text-slate-400">Resume starts measuring the drawdown again from the P&L at that moment.</p>
+            <p className="mt-2 text-[12px] text-slate-400">Resume starts measuring the drawdown again from the P&L at that moment.</p>
           </Card>
         )}
       </div>
@@ -253,7 +253,7 @@ function Live({ lv, isAdmin, reload }) {
             <thead className="sticky top-0 bg-panel2"><tr><th>Candle close (IST)</th><th>Strategy</th><th>Side</th><th>Market</th><th>Status</th><th>Reason</th></tr></thead>
             <tbody>{lv.signals.filter((s) => !hidden(s)).map((s) => (
               <tr key={s.id} title={s.why}><td className="font-mono">{s.ist}</td><td>{s.wb}</td><td className={s.side === "LONG" ? "text-teal-300" : "text-red-300"}>{s.side}</td>
-                <td>{s.market}</td><td className={s.status === "TAKEN" ? "text-teal-300" : "text-slate-400"}>{s.status}</td><td className="text-[12px]">{s.reason || s.why}</td></tr>))}
+                <td>{s.market}</td><td className={s.status === "TAKEN" ? "text-teal-300" : "text-slate-400"}>{s.status}</td><td className="text-[13px]">{s.reason || s.why}</td></tr>))}
             </tbody>
           </table>
           {!lv.signals.length && <div className="p-4 text-center text-xs text-slate-500">No signals since the live start yet.</div>}
@@ -304,7 +304,7 @@ function Live({ lv, isAdmin, reload }) {
 
       {!viewer && (
       <Card title="Event log" sub="Starts, entries, exits, skips, controls and errors." testid="elite-events">
-        <div className="max-h-[300px] overflow-auto scroll-thin text-[12px]">
+        <div className="max-h-[300px] overflow-auto scroll-thin text-[13px]">
           {lv.events.filter((e) => !String(e.text || "").startsWith("P&L #5 ")).map((e, i) => <div key={i} className={`border-b border-line/60 py-1 ${e.level === "error" ? "text-red-300" : e.level === "warn" ? "text-amber-300" : "text-slate-300"}`}><span className="font-mono text-slate-500">{ist(e.at)}</span> {e.text}</div>)}
         </div>
       </Card>

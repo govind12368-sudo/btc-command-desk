@@ -38,7 +38,7 @@
   body {
     @apply bg-background text-foreground;
     font-family: "IBM Plex Sans", system-ui, sans-serif;
-    font-size: 13.5px;
+    font-size: 14px;
     background-color: rgb(var(--c-base));
     font-feature-settings: "tnum" 1;
   }
@@ -52,12 +52,12 @@
   border: 1px solid rgb(var(--c-line));
   border-radius: 4px;
 }
-.desk-card-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; min-height: 34px; padding: 0.35rem 0.75rem;
+.desk-card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.35rem 0.75rem; min-height: 40px; padding: 0.45rem 0.75rem;
   border-bottom: 1px solid rgb(var(--c-line)); background: linear-gradient(180deg, rgb(var(--c-raised) / 0.55), transparent); }
-.desk-table { width: 100%; font-size: 12.5px; border-collapse: separate; border-spacing: 0; }
+.desk-table { width: 100%; font-size: 13px; border-collapse: separate; border-spacing: 0; }
 .desk-table th {
-  background: rgb(var(--c-panel2)); color: #8f98a4; font-family: "JetBrains Mono", monospace; font-size: 10.5px; font-weight: 500;
-  text-transform: uppercase; letter-spacing: 0.04em; text-align: left; padding: 0.4rem 0.6rem; border-bottom: 1px solid rgb(var(--c-line)); white-space: nowrap;
+  background: rgb(var(--c-panel2)); color: #a9b1bc; font-size: 12.5px; font-weight: 600;
+  text-align: left; padding: 0.4rem 0.6rem; border-bottom: 1px solid rgb(var(--c-line)); white-space: nowrap;
   position: sticky; top: 0; z-index: 1;
 }
 .desk-table td { padding: 0.32rem 0.6rem; border-bottom: 1px solid rgb(var(--c-line) / 0.55); vertical-align: top; }

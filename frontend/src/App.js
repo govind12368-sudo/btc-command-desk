@@ -69,12 +69,12 @@ function Public() {
 }
 
 function PageLoading() {
-  return <div className="grid min-h-[40vh] place-items-center font-mono text-[12px] text-slate-500">Loading…</div>;
+  return <div className="grid min-h-[40vh] place-items-center font-mono text-[13px] text-slate-500">Loading…</div>;
 }
 
 function Gate() {
   const { user, isAdmin } = useDesk();
-  if (user === null) return <div className="grid min-h-screen place-items-center font-mono text-[12px] text-slate-500">Checking session…</div>;
+  if (user === null) return <div className="grid min-h-screen place-items-center font-mono text-[13px] text-slate-500">Checking session…</div>;
   if (!user) return <Public />;
   return (
     <Routes>

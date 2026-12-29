@@ -159,3 +159,20 @@ def test_server_refuses_hidden_pages_to_users_and_sends_them_the_reduced_view(mo
         assert "sizing" in c.get("/api/option-picks").json() and "live" in c.get("/api/option-picks").json() and c.get("/api/elite/live").status_code == 200
     finally:
         server.app.dependency_overrides.clear()
+
+
+def test_no_clock_time_or_structure_reaches_a_user():
+    """Owner's review, 29 Dec 2026: the home page told users when each strategy enters and leaves, and the word "iron fly"."""
+    import re
+    import home
+    cards = [{"key": "optpicks", "name": "Option Picks", "to": "/option-picks", "kind": "options", "when": "17:03 IST, expiry 17:30 · every day", "backtest": {"trades": 494, "net": 1.0, "size": "$4,000 × 25x · fixed"}},
+             {"key": "saturday", "name": "Saturday Pick", "to": "/saturday-sl2x", "kind": "options", "when": "Friday 21:30 IST → Saturday 17:04", "backtest": {"trades": 112}},
+             {"key": "flush", "name": "Flush Short", "to": "/flush-short", "kind": "futures", "when": "SHORT breakdowns only while BTC is down more than 5% over 30 days", "backtest": {}, "market": {"active": True}, "today": {"status": "waiting: BTC not down 5% over 30 days", "net": None, "note": "x"}}]
+    full = {"cards": cards, "today": home._today_plan(cards, False), "viewer": True}
+    u = home.for_users(full)
+    text = _text(u)
+    assert not re.search(r"\d\d:\d\d", text) and not any(w in text for w in ("iron", "fly", "protection", "5%", "25x", "breakdown", "SHORT", "Saturday 1")), text
+    assert [c["when"] for c in u["cards"]] == ["BTC options, about once a day", "BTC options, at most once a week", "BTC futures, when its signal comes"] and u["cards"][2]["today"]["status"] == "waiting"
+    assert "17:03" in _text(full) and [r["to"] for r in u["today"]["rows"]] == [r["to"] for r in full["today"]["rows"]]                       # the admin's copy is untouched
+    t = viewer._opt_trade({"day": "2026-12-21", "entry_ist": "2026-12-21 17:03:00", "price": 1.0, "legs": []})
+    assert t["entry_ist"] == "2026-12-21"

@@ -27,17 +27,17 @@ export function ViewSizeBar({ vs, rule, bot, testid = "view-size" }) {
     <div className="rounded-lg border border-amber-400/40 bg-amber-500/[0.04] px-4 py-2.5" data-testid={testid}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3">
-          <span className="text-[13px] font-semibold text-amber-200">Your size for every figure on this page</span>
-          <label className="flex items-center gap-2 whitespace-nowrap text-[12.5px] text-slate-300">Capital ($)
+          <span className="text-[13.5px] font-semibold text-amber-200">Your size for every figure on this page</span>
+          <label className="flex items-center gap-2 whitespace-nowrap text-[13px] text-slate-300">Capital ($)
             <span className="w-28"><Input data-testid={`${testid}-capital`} type="number" min="0" step="any" value={vs.cap} onChange={(e) => vs.setCap(e.target.value)} onWheel={(e) => e.currentTarget.blur()} /></span></label>
-          <label className="flex items-center gap-2 whitespace-nowrap text-[12.5px] text-slate-300">Leverage (x)
+          <label className="flex items-center gap-2 whitespace-nowrap text-[13px] text-slate-300">Leverage (x)
             <span className="w-20"><Input data-testid={`${testid}-leverage`} type="number" min="0" step="any" value={vs.lev} onChange={(e) => vs.setLev(e.target.value)} onWheel={(e) => e.currentTarget.blur()} /></span></label>
-          <span className="text-[12.5px] text-slate-300">= position <b className="font-mono text-slate-50">${n(pos, 0)}</b></span>
+          <span className="text-[13px] text-slate-300">= position <b className="font-mono text-slate-50">${n(pos, 0)}</b></span>
           <Btn tone="ghost" onClick={vs.reset} data-testid={`${testid}-reset`}>Reset</Btn>
         </div>
-        <div className="text-[11.5px] text-slate-400">{bot ? <>Paper bot trades at <b className="text-slate-200">${n(bot.cap, 0)} × {n(bot.lev, 0)}x</b>; this bar does not change it.</> : "View only: nothing on the server changes."}</div>
+        <div className="text-[12px] text-slate-400">{bot ? <>Practice bot trades at <b className="text-slate-200">${n(bot.cap, 0)} × {n(bot.lev, 0)}x</b>; this bar does not change it.</> : "View only: nothing on the server changes."}</div>
       </div>
-      {rule && <div className="mt-1 text-[11.5px] text-slate-500">{rule}</div>}
+      {rule && <div className="mt-1 text-[12px] text-slate-500">{rule}</div>}
     </div>
   );
 }

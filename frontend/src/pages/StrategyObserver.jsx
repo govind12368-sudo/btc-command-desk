@@ -17,7 +17,7 @@ const VERDICT_TONE = (v = "") =>
       : v.startsWith("Helps pick direction (strong") ? "border-teal-500/50 text-teal-200 bg-teal-950/30" : v.startsWith("Helps") ? "border-amber-500/50 text-amber-200 bg-amber-950/20"
         : v.startsWith("Changes") ? "border-sky-500/50 text-sky-200 bg-sky-950/30"
         : "border-slate-600 text-slate-300";
-const Badge = ({ v }) => <span className={`inline-block rounded border px-1.5 py-0.5 text-[11px] ${VERDICT_TONE(v)}`}>{v || "—"}</span>;
+const Badge = ({ v }) => <span className={`inline-block rounded border px-1.5 py-0.5 text-[12px] ${VERDICT_TONE(v)}`}>{v || "—"}</span>;
 
 function Leaderboard({ board }) {
   return (
@@ -71,7 +71,7 @@ function WhatIf({ w }) {
               return (
                 <tr key={sp}>
                   <td className="font-mono">{(sp * 100).toFixed(sp < 0.01 ? 2 : 1)}%</td>
-                  {cols.map(([f, h]) => { const c = get(sp, f, h); return <td key={f + h} className={`num ${ink(c?.avg_r)} ${c?.live ? "outline outline-1 outline-amber-400" : ""}`} title={c?.verdict}>{c ? <>{c.usd_per_trade == null ? "" : `${c.usd_per_trade > 0 ? "+" : "−"}$${Math.abs(c.usd_per_trade).toFixed(2)}`}<div className="text-[10.5px] text-slate-500">{rr(c.avg_r)}</div></> : "—"}</td>; })}
+                  {cols.map(([f, h]) => { const c = get(sp, f, h); return <td key={f + h} className={`num ${ink(c?.avg_r)} ${c?.live ? "outline outline-1 outline-amber-400" : ""}`} title={c?.verdict}>{c ? <>{c.usd_per_trade == null ? "" : `${c.usd_per_trade > 0 ? "+" : "−"}$${Math.abs(c.usd_per_trade).toFixed(2)}`}<div className="text-[12px] text-slate-500">{rr(c.avg_r)}</div></> : "—"}</td>; })}
                   <td className="num text-red-300">{b.fee_r == null ? "—" : `−${b.fee_r.toFixed(2)}R`}</td>
                   <td className={`num ${ink(b.avg_r_gross)}`}>{rr(b.avg_r_gross)}</td><td className="num">{pc(b.win)}</td>
                   <td className="num">{pc(b.noise_stops)}</td><td className="num">{pc(b.time_exits)}</td>
@@ -95,7 +95,7 @@ function Drift({ d }) {
   return (
     <div className="rounded-lg border border-line bg-panel2/50 p-2.5">
       <div className="mb-1 flex flex-wrap items-center justify-between gap-2"><span className="text-sm font-semibold text-slate-100">{d.name}</span><Badge v={d.status} /></div>
-      <div className="mb-1 text-[12px] text-slate-400">Last {d.window} trades: <b className={ink(d.rolling_r)}>{rr(d.rolling_r)}</b> a trade · history {rr(d.hist_r)} · usual range {rr(d.band_lo)} to {rr(d.band_hi)}</div>
+      <div className="mb-1 text-[13px] text-slate-400">Last {d.window} trades: <b className={ink(d.rolling_r)}>{rr(d.rolling_r)}</b> a trade · history {rr(d.hist_r)} · usual range {rr(d.band_lo)} to {rr(d.band_hi)}</div>
       <LineChart series={series} xFmt={(v) => v} yFmt={(v) => `${v.toFixed(2)}R`} height={130} testid={`drift-${d.key}`} />
     </div>
   );
@@ -108,7 +108,7 @@ function Reasons({ title, rows }) {
       <div className="mb-1.5 text-sm font-semibold text-slate-200">{title}</div>
       {(rows || []).map((r) => (
         <div key={r.reason} className="mb-1.5">
-          <div className="flex justify-between text-[12px]"><span className={r.reason.startsWith("Win") ? "text-teal-200" : r.reason.startsWith("Loss") ? "text-red-200" : "text-amber-200"}>{r.reason}</span><span className="font-mono text-slate-400">{r.n} · {pc(r.share)}</span></div>
+          <div className="flex justify-between text-[13px]"><span className={r.reason.startsWith("Win") ? "text-teal-200" : r.reason.startsWith("Loss") ? "text-red-200" : "text-amber-200"}>{r.reason}</span><span className="font-mono text-slate-400">{r.n} · {pc(r.share)}</span></div>
           <div className="h-1.5 rounded bg-line"><div className={`h-1.5 rounded ${r.reason.startsWith("Win") ? "bg-teal-500" : r.reason.startsWith("Loss") ? "bg-red-500" : "bg-amber-500"}`} style={{ width: `${(r.n / max) * 100}%` }} /></div>
         </div>
       ))}
@@ -124,7 +124,7 @@ function Factor({ f }) {
     <div className="rounded-lg border border-line bg-panel2/50">
       <button className="flex w-full flex-wrap items-center justify-between gap-2 px-3 py-2 text-left" onClick={() => setOpen(!open)}>
         <span className="text-sm text-slate-100">{f.name}</span>
-        <span className="flex items-center gap-2"><span className="font-mono text-[11px] text-slate-400">direction {(f.z_direction ?? 0).toFixed(1)}σ · volatility {(f.z_volatility ?? 0).toFixed(1)}σ</span><Badge v={f.verdict} /></span>
+        <span className="flex items-center gap-2"><span className="font-mono text-[12px] text-slate-400">direction {(f.z_direction ?? 0).toFixed(1)}σ · volatility {(f.z_volatility ?? 0).toFixed(1)}σ</span><Badge v={f.verdict} /></span>
       </button>
       {open && (
         <div className="overflow-x-auto scroll-thin border-t border-line px-2 pb-2">
@@ -169,9 +169,9 @@ export default function StrategyObserver() {
 
       {d.today && (
         <div className={`rounded-xl border px-4 py-3 ${d.today.tone === "green" ? "border-teal-500/60 bg-teal-950/30" : "border-amber-500/60 bg-amber-950/20"}`} data-testid="observer-today">
-          <div className="text-[12px] font-semibold text-slate-400">What to do today</div>
+          <div className="text-[13px] font-semibold text-slate-400">What to do today</div>
           <div className={`text-base font-bold ${d.today.tone === "green" ? "text-teal-200" : "text-amber-200"}`}>{d.today.action}</div>
-          <ul className="mt-1.5 list-disc space-y-1 pl-5 text-[13px] text-slate-200">{d.today.lines.map((l, i) => <li key={i}>{l}</li>)}</ul>
+          <ul className="mt-1.5 list-disc space-y-1 pl-5 text-[13.5px] text-slate-200">{d.today.lines.map((l, i) => <li key={i}>{l}</li>)}</ul>
         </div>
       )}
 
@@ -180,8 +180,8 @@ export default function StrategyObserver() {
           <div className="grid gap-2 lg:grid-cols-2">
             {d.conclusions.map((c) => (
               <div key={c.title} className={`rounded-lg border px-3 py-2 ${c.title === "Main finding" ? "border-amber-500/50 bg-amber-950/20 lg:col-span-2" : "border-line bg-panel2/60"}`}>
-                <div className="text-[12px] font-semibold text-amber-300">{c.title}</div>
-                <div className="text-[13px] leading-relaxed text-slate-200">{soften(c.text)}</div>
+                <div className="text-[13px] font-semibold text-amber-300">{c.title}</div>
+                <div className="text-[13.5px] leading-relaxed text-slate-200">{soften(c.text)}</div>
               </div>
             ))}
           </div>
@@ -212,7 +212,7 @@ export default function StrategyObserver() {
             <table className="desk-table">
               <thead><tr><th>Rule</th><th>Added (IST)</th><th className="num">Before: trades / R</th><th className="num">Since added: trades</th><th className="num">Profit per trade</th><th className="num">Likely range</th><th>Verdict since added</th><th className="num">26 mo R</th></tr></thead>
               <tbody>{d.register.rules.map((r) => (
-                <tr key={r.key}><td>{r.name}<div className="text-[11px] text-slate-500">{r.what}</div></td><td className="font-mono">{r.added}</td>
+                <tr key={r.key}><td>{r.name}<div className="text-[12px] text-slate-500">{r.what}</div></td><td className="font-mono">{r.added}</td>
                   <td className="num">{r.before.n ? `${r.before.n} / ${rr(r.before.avg_r)}` : "—"}</td><td className="num">{r.forward.n}</td>
                   <td className={`num ${ink(r.forward.avg_r)}`}>{rr(r.forward.avg_r)}</td><td className="num text-slate-400">{r.forward.r_lo == null ? "—" : `${rr(r.forward.r_lo)} to ${rr(r.forward.r_hi)}`}</td>
                   <td><Badge v={r.forward.verdict || "No trades yet"} /></td><td className={`num ${ink(r.history?.avg_r)}`}>{rr(r.history?.avg_r)}</td></tr>
@@ -220,7 +220,7 @@ export default function StrategyObserver() {
             </table>
           </div>
           <div className="mt-3 text-sm font-semibold text-slate-200">Tested and rejected</div>
-          <ul className="mt-1 space-y-1 text-[12.5px] text-slate-300">{d.register.rejected.map((r) => <li key={r.name}><b>{r.name}</b> ({r.tested}): {r.result}</li>)}</ul>
+          <ul className="mt-1 space-y-1 text-[13px] text-slate-300">{d.register.rejected.map((r) => <li key={r.name}><b>{r.name}</b> ({r.tested}): {r.result}</li>)}</ul>
           <Note>Luck check: {d.register.tests} groups of data were tested on 26 months. By chance alone about {d.register.expected_by_luck} would look "significant" at 2σ; {d.register.observed_2sigma} did. {d.register.observed_2sigma <= d.register.expected_by_luck * 1.5 ? "That is close to what luck produces, so treat single good-looking groups with suspicion." : "That is more than luck produces, so some of the data does carry information (still not enough to beat fees)."}</Note>
         </Card>
       )}
@@ -231,14 +231,14 @@ export default function StrategyObserver() {
             {[["Avg slippage", rr(d.execution.avg_slip_r)], ["Avg delay vs paper fill", d.execution.avg_delay_s == null ? "—" : `${Math.round(d.execution.avg_delay_s)} s`],
               ["Avg fees", d.execution.avg_fees_r == null ? "—" : `${d.execution.avg_fees_r.toFixed(2)}R`], ["Same result as paper", d.execution.compared ? `${d.execution.same_result} of ${d.execution.compared}` : "—"],
               ["Real vs paper R", d.execution.compared ? `${rr(d.execution.real_r)} vs ${rr(d.execution.paper_r)}` : "—"], ["Missed fills (paper filled)", d.execution.missed.length]].map(([k, v]) => (
-              <div key={k} className="rounded-lg border border-line bg-panel2/60 px-3 py-2"><div className="text-[11.5px] text-slate-400">{k}</div><div className="font-mono text-base font-bold text-slate-100">{v}</div></div>
+              <div key={k} className="rounded-lg border border-line bg-panel2/60 px-3 py-2"><div className="text-[12px] text-slate-400">{k}</div><div className="font-mono text-base font-bold text-slate-100">{v}</div></div>
             ))}
           </div>
           <div className="overflow-x-auto scroll-thin">
             <table className="desk-table">
               <thead><tr><th>Signal</th><th>Mode</th><th>Side</th><th className="num">Planned</th><th className="num">Filled</th><th className="num">Slippage</th><th className="num">Delay</th><th>Real exit</th><th>Paper exit</th><th className="num">Real R</th><th className="num">Paper R</th></tr></thead>
               <tbody>{d.execution.trades.map((x) => (
-                <tr key={x.signal_id}><td className="font-mono text-[11px]">{x.signal_id}</td><td>{x.mode}</td><td>{x.side}</td><td className="num">{x.planned}</td><td className="num">{x.filled}</td>
+                <tr key={x.signal_id}><td className="font-mono text-[12px]">{x.signal_id}</td><td>{x.mode}</td><td>{x.side}</td><td className="num">{x.planned}</td><td className="num">{x.filled}</td>
                   <td className={`num ${ink(-(x.slip_r || 0))}`}>{x.slip_usd == null ? "—" : `${x.slip_usd > 0 ? "+" : ""}${x.slip_usd} $`}</td><td className="num">{x.delay_s == null ? "—" : `${x.delay_s}s`}</td>
                   <td>{x.exit || x.status}</td><td>{x.paper_result || "—"}</td><td className={`num ${ink(x.r)}`}>{rr(x.r)}</td><td className={`num ${ink(x.paper_r)}`}>{rr(x.paper_r)}</td></tr>
               ))}</tbody>
@@ -275,9 +275,9 @@ export default function StrategyObserver() {
             {d.pages.map((p) => (
               <div key={p.page} className="rounded-lg border border-line bg-panel2/60 px-3 py-2.5">
                 <div className="flex items-center justify-between gap-2"><Link to={p.to} className="text-sm font-semibold text-amber-300 hover:underline">{p.page}</Link></div>
-                <div className="text-[12px] text-slate-400">{p.role}</div>
-                <div className="mt-1 text-[12.5px] font-semibold text-slate-100">{soften(p.verdict)}</div>
-                <div className="mt-1 text-[12px] leading-relaxed text-slate-300">{p.evidence}</div>
+                <div className="text-[13px] text-slate-400">{p.role}</div>
+                <div className="mt-1 text-[13px] font-semibold text-slate-100">{soften(p.verdict)}</div>
+                <div className="mt-1 text-[13px] leading-relaxed text-slate-300">{p.evidence}</div>
               </div>
             ))}
           </div>

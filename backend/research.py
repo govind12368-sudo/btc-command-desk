@@ -38,11 +38,11 @@ DATA = [
 FUNNEL = [
     {"search": "Indicator strategies (owner's 3-year backtest workbook)", "data": "Binance BTCUSDT, 3 years", "tested": 31116,
      "passed": "Top 10 re-tested with our own code: 2 passed (also profitable on unseen 2023 data, and luck never did as well), 1 weaker one kept for its 60% win rate",
-     "kept": 3, "kept_as": "On paper in the background. Shown when a paper record reaches +$1,000 or 60% wins"},
+     "kept": 3, "kept_as": "On practice in the background. Shown when a practice record reaches +$1,000 or 60% wins"},
     {"search": "BTC option-selling strategies (owner's options workbook)", "data": "Delta options, Jan 2024 → Nov 2026", "tested": 2540,
      "passed": "5 picks rebuilt on Delta's own option prices: 1 confirmed, 2 profitable but sensitive to fills, 2 not confirmed. Dec 2026: 39 versions of "
                "the confirmed pick's entry time, stop and skip rule were tested again; the lower-risk one replaced it (about the same profit at real traded "
-               "prices, a fifth of the drawdown) and a second engine matched every trade. 25 Dec 2026: the owner moved the entry time again (806 trades, matched the same way)",
+               "prices, a fifth of the drawdown) and a second engine matched every trade. 29 Dec 2026: about 100 more versions were tested on real traded prices; the owner chose the safer one that skips about half of the days (494 trades)",
      "kept": 1, "kept_as": "Option Picks (★ Recommended)"},
     {"search": "Weekend option selling: audit of the options workbook's top 10, then the best version", "data": "Delta options, Jan 2024 → Dec 2026; ETH and Delta global from 2020 as second samples",
      "tested": 179, "page": "/saturday-sl2x",

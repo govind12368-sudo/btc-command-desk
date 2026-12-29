@@ -128,7 +128,7 @@ function Flow({ light, H, focus, onFocus, onStep }) {
 
 export default function StoryHero({ light }) {
   const [f, setF] = useState(null), [turn, setTurn] = useState(0), now = f ?? turn;
-  const soft = light ? "text-slate-600" : "text-slate-400", strong = light ? "text-slate-900" : "text-slate-50", C = COLORS[light ? "light" : "dark"];
+  const soft = light ? "text-slate-500" : "text-slate-400", strong = light ? "text-slate-900" : "text-slate-50", C = COLORS[light ? "light" : "dark"];
   return (
     <section data-testid="auth-hero" className="min-w-0">
       <h2 className={`auth-shine whitespace-nowrap text-[min(calc((100vw_-_32px)/14.8),32px)] font-bold leading-[1.12] tracking-tight sm:text-[38px] lg:text-[32px] xl:text-[47px] 2xl:text-[56px] ${light ? "auth-shine-light" : ""} ${strong}`}>Know the risk. Then the reward.</h2>
@@ -147,7 +147,7 @@ export default function StoryHero({ light }) {
         {STEPS.map(([t, s], i) => (
           <button type="button" key={t} onMouseEnter={() => setF(i)} onMouseLeave={() => setF(null)} tabIndex={-1} className={`auth-step cursor-default self-start pr-3 text-left xl:pr-5 ${now === i ? "auth-step-on" : ""}`}>
             <span className={`flex items-center gap-2 whitespace-nowrap text-[15px] font-semibold xl:text-[17px] ${strong}`}><i className="h-2.5 w-2.5 shrink-0 rounded-[3px] xl:h-3 xl:w-3" style={{ background: C[i], boxShadow: now === i ? `0 0 12px ${C[i]}` : "none" }} />{t}</span>
-            <span className={`mt-1 block text-[13px] leading-snug xl:text-[14.5px] ${light ? "text-slate-700" : "text-slate-300"}`}>{s}</span>
+            <span className={`mt-1 block text-[13.5px] leading-snug xl:text-[14.5px] ${light ? "text-slate-700" : "text-slate-300"}`}>{s}</span>
           </button>))}
       </div>
     </section>

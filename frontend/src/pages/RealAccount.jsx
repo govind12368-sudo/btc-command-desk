@@ -44,7 +44,7 @@ function AddTrade({ results, onSaved }) {
       </div>
       <div className="mt-3 flex items-center gap-2">
         <Btn disabled={busy} onClick={save} data-testid="real-add-save">{busy ? "Adding…" : "Add trade"}</Btn>
-        <span className="text-[11.5px] text-slate-500">Balance, position, size, P&L and fees are worked out from these prices.</span>
+        <span className="text-[12px] text-slate-500">Balance, position, size, P&L and fees are worked out from these prices.</span>
       </div>
     </More>
   );
@@ -98,7 +98,7 @@ export default function RealAccount() {
                     <td className="num">{n(r.exit, 1)}</td><td className="num">{usd(r.start_bal)}</td><td className="num">{usd(r.position)}</td><td className="num">{n(r.qty, 4)}</td>
                     <td className={`num ${tone(r.gross)}`}>{signedUsd(r.gross)}</td><td className="num text-slate-300">{usd(-r.fees)}</td>
                     <td className={`num font-semibold ${tone(r.net)}`}>{signedUsd(r.net)}</td><td className="num">{usd(r.end_bal)}</td>
-                    <td><Btn tone={ask === r.id ? "red" : "ghost"} className="!px-2 !py-0.5 !text-[11px]" onClick={() => remove(r.id)} onBlur={() => setAsk(null)} data-testid="real-remove">{ask === r.id ? "Confirm remove" : "Remove"}</Btn></td>
+                    <td><Btn tone={ask === r.id ? "red" : "ghost"} className="!px-2 !py-0.5 !text-[12px]" onClick={() => remove(r.id)} onBlur={() => setAsk(null)} data-testid="real-remove">{ask === r.id ? "Confirm remove" : "Remove"}</Btn></td>
                   </tr>
                 ))}
                 <tr className="font-semibold" data-testid="real-total">

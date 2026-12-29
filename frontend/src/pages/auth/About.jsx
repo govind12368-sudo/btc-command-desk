@@ -15,7 +15,7 @@ const ASK = [["Is it free?", "Yes. There is no fee, no subscription and nothing 
   ["Who made it?", "My BTC Partner is designed and developed by Govind Bhendegawe."]];
 
 export default function About({ light }) {
-  const strong = light ? "text-slate-900" : "text-slate-50", soft = light ? "text-slate-600" : "text-slate-400", line = light ? "border-slate-200" : "border-line", gold = light ? "text-amber-700" : "text-amber-300";
+  const strong = light ? "text-slate-900" : "text-slate-50", soft = light ? "text-slate-500" : "text-slate-400", line = light ? "border-slate-200" : "border-line", gold = light ? "text-amber-700" : "text-amber-300";
   return (
     <section data-testid="about-site" className={`relative z-10 mx-auto mt-10 max-w-[1560px] border-t px-4 pt-10 sm:px-8 lg:mt-14 xl:px-12 ${line}`}>
       <h2 className={`text-[24px] font-bold tracking-tight sm:text-[30px] ${strong}`}>What is {APP_NAME}?</h2>

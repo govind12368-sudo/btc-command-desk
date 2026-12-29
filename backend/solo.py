@@ -80,13 +80,13 @@ KINDS = {
               "sell": "Sell the put nearest 4% below BTC and the call nearest 4% above, for the next day's 17:30 expiry. Half the money on each.",
               "wing": "Buy the insurance wing for each side: the nearest strike 1, 2, 3 or 5% further out that costs at most 10% of that side's premium. If none is that cheap, the nearest one on fewer lots, so it costs 10%.",
               "exit": "Buy both sold options back when together they cost 50% of the credit (checked every 15 minutes). Not reached: buy back at 16:45.",
-              "stop": "No stop. The wing limits a crash.",
+              "stop": "No stop. The wings often cover only part of the lots, so a very big move can lose more.",
               "steps": ["Buy the insurance wing right after selling", "Buy back when the sold side costs 50% of the credit", "Not reached: buy back at 16:45 the next day"]},
     "down": {"name": "Down Strangle", "check": "night", "market": "Down", "lev": "lev_down", "take": 0.8, "hold": False, "close": LAST, "nlegs": 2, "when": "23:30, Down market",
              "sell": "Sell the put nearest 4% below BTC and the call nearest 4% above, for the next day's 17:30 expiry. Half the money on each.",
              "wing": "Buy the insurance wing for each side: the nearest strike 1, 2, 3 or 5% further out that costs at most 10% of that side's premium. If none is that cheap, the nearest one on fewer lots, so it costs 10%.",
              "exit": "Buy both sold options back when together they cost 20% of the credit (80% kept), checked every 15 minutes to 16:45. Not reached: buy both back at 16:55 and sell the wings. The money is then free for Option Picks at 17:02.",
-             "stop": "No stop. The wing limits a crash.",
+             "stop": "No stop. The wings often cover only part of the lots, so a very big move can lose more.",
              "steps": ["Buy the insurance wing right after selling", "Buy back when the sold side costs 20% of the credit (checked every 15 minutes to 16:45)", "Not reached: buy both back at 16:55 and sell the wings. The money is then free for Option Picks at 17:02"]},
     "day_up": {"name": "Day Put: Up", "check": "up", "market": "Up", "lev": "lev_day", "take": None, "hold": False, "close": "16:45", "nlegs": 1, "when": "09:30, Up market",
                "sell": "Sell the put whose strike is nearest 0.5% below BTC's price, today's 17:30 expiry. Not sold when BTC is more than 2% below its price 24 hours earlier.",
@@ -576,7 +576,7 @@ def texts(kind, sold=None):
         tgt = (f"Buy back both sold options when together they cost ${left * sold:,.1f} per BTC or less ({left:.0%} of the premium: {K['take']:.0%} kept)" if sold
                else f"Buy back both sold options when together they cost {left:.0%} of the premium or less ({K['take']:.0%} kept)")
         ex = f"Not reached: buy back both at {K['close']} IST and sell the wings at the same time"
-        return {"target_text": tgt, "exit_text": ex, "stop_text": "None. The insurance wing limits a crash"}
+        return {"target_text": tgt, "exit_text": ex, "stop_text": "None. The bought options often cover only part of the lots"}
     return {"target_text": "None. The put is bought back at 16:45, whatever it costs", "exit_text": "16:45 IST: buy back the sold put and sell the wing (leave the wing if it is worth under $0.50)",
             "stop_text": "None. The wing on every lot is the limit: the most this trade can lose is the gap between the two strikes less the credit"}
 

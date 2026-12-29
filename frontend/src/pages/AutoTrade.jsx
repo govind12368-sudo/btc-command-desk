@@ -61,35 +61,35 @@ function SlipCard({ d }) {
     <Card title="Slippage protection" sub="Slippage = the gap between the price a trade should fill at and the price it really filled at. Positive points = worse for you." testid="autotrade-slippage">
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <div data-testid="autotrade-slip-sizing">
-          <div className="mb-1 text-[12px] font-semibold text-slate-200">1. Sized for a bad stop fill</div>
+          <div className="mb-1 text-[13px] font-semibold text-slate-200">1. Sized for a bad stop fill</div>
           {cfg.stop_slip_pct > 0 ? (
-            <p className="text-[12px] text-slate-300">
+            <p className="text-[13px] text-slate-300">
               Every trade is sized as if its stop fills <span className="font-mono text-slate-50">{n(cfg.stop_slip_pct, 2)}%</span> worse than the stop
               {allowPts != null && <> (about <span className="font-mono text-slate-50">{n(allowPts, 0)}</span> points now, ${n(room, 2)} per contract)</>}.
               A bad fill of that size still stays inside the daily loss limit of ${n(cfg.daily_loss_usd, 0)}.
             </p>
-          ) : <p className="text-[12px] text-amber-300">Off. Trades are sized as if the stop always fills exactly.</p>}
+          ) : <p className="text-[13px] text-amber-300">Off. Trades are sized as if the stop always fills exactly.</p>}
         </div>
         <div data-testid="autotrade-slip-news">
-          <div className="mb-1 text-[12px] font-semibold text-slate-200">2. Big US news</div>
-          {!newsOn ? <p className="text-[12px] text-amber-300">Off. Trades are taken and held through big news.</p> : (
+          <div className="mb-1 text-[13px] font-semibold text-slate-200">2. Big US news</div>
+          {!newsOn ? <p className="text-[13px] text-amber-300">Off. Trades are taken and held through big news.</p> : (
             <>
               {nw.block
-                ? <p className="text-[12px] text-amber-300">No new trades now: {nw.block.title} at {nw.block.time_ist}.</p>
-                : <p className="text-[12px] text-slate-300">New trades are allowed now.</p>}
-              <p className="mt-1 text-[12px] text-slate-300">
+                ? <p className="text-[13px] text-amber-300">No new trades now: {nw.block.title} at {nw.block.time_ist}.</p>
+                : <p className="text-[13px] text-slate-300">New trades are allowed now.</p>}
+              <p className="mt-1 text-[13px] text-slate-300">
                 {nw.next ? <>Next: <span className="text-slate-50">{nw.next.title}</span> at <span className="font-mono">{nw.next.time_ist}</span> <span className="text-slate-500">({nw.next.publisher})</span></> : nw.calendar_ok ? "No high-impact US release in the calendar's next 45 days." : "Next release: not known yet."}
               </p>
-              <p className="mt-1 text-[11.5px] text-slate-400">
+              <p className="mt-1 text-[12px] text-slate-400">
                 No new trade from {n(cfg.news_before_min, 0)} min before to {n(cfg.news_after_min, 0)} min after.{" "}
                 {cfg.news_close_min > 0 ? `An open trade is closed ${n(cfg.news_close_min, 0)} min before.` : "An open trade is kept open."}
               </p>
-              {!nw.calendar_ok && <p className="mt-1 text-[11.5px] text-amber-300">The official calendar (BLS, BEA, Fed) is not fully loaded right now, so some releases may be missing. Events you add on News & Events still count.</p>}
+              {!nw.calendar_ok && <p className="mt-1 text-[12px] text-amber-300">The official calendar (BLS, BEA, Fed) is not fully loaded right now, so some releases may be missing. Events you add on News & Events still count.</p>}
             </>
           )}
         </div>
         <div data-testid="autotrade-slip-record">
-          <div className="mb-1 text-[12px] font-semibold text-slate-200">3. Slippage record ({MODE_NAME[d.mode]} mode)</div>
+          <div className="mb-1 text-[13px] font-semibold text-slate-200">3. Slippage record ({MODE_NAME[d.mode]} mode)</div>
           {s.trades ? (
             <>
               <div className="grid grid-cols-2 gap-2">
@@ -98,13 +98,13 @@ function SlipCard({ d }) {
                 <Fig label="Cost of slippage" value={money(-s.total_usd)} sub={`${s.trades} trade${s.trades === 1 ? "" : "s"}`} tone={pnlTone(-s.total_usd)} />
                 <Fig label="Worst trade" value={`${pts(s.worst?.pts)} pts`} sub={s.worst?.signal_id} tone={slipTone(s.worst?.pts)} />
               </div>
-              <p className="mt-2 text-[11.5px] text-slate-400">
+              <p className="mt-2 text-[12px] text-slate-400">
                 Last {s.recent_n} trade{s.recent_n === 1 ? "" : "s"} since the last resume: {s.recent_n ? `${pts(s.recent_avg_pts)} points on average` : "none yet"}
                 {s.pause_avg_pts > 0 ? `; pauses above ${n(s.pause_avg_pts, 0)} (needs ${s.min_trades} trades).` : "; average brake off."}
               </p>
             </>
-          ) : <p className="text-[12px] text-slate-400">No closed trade with a slippage record yet. Each new trade stores the price expected and the price got.</p>}
-          <p className="mt-1 text-[11.5px] text-slate-400">Auto-Trade pauses itself if one trade slips more than the sizing allowance{s.pause_avg_pts > 0 ? ", or the average goes above the limit" : ""}.</p>
+          ) : <p className="text-[13px] text-slate-400">No closed trade with a slippage record yet. Each new trade stores the price expected and the price got.</p>}
+          <p className="mt-1 text-[12px] text-slate-400">Auto-Trade pauses itself if one trade slips more than the sizing allowance{s.pause_avg_pts > 0 ? ", or the average goes above the limit" : ""}.</p>
         </div>
       </div>
     </Card>
@@ -120,9 +120,9 @@ function useNow() {
 function Fig({ label, value, sub, tone = "text-slate-50" }) {
   return (
     <div className="rounded-lg border border-line bg-panel2/60 px-3 py-2">
-      <div className="text-[11.5px] text-slate-400">{label}</div>
+      <div className="text-[12px] text-slate-400">{label}</div>
       <div className={`font-mono text-base font-bold ${tone}`}>{value}</div>
-      {sub && <div className="font-mono text-[11px] text-slate-400">{sub}</div>}
+      {sub && <div className="font-mono text-[12px] text-slate-400">{sub}</div>}
     </div>
   );
 }
@@ -152,7 +152,7 @@ function SettingsForm({ d, reload }) {
       <div className="mt-3 flex flex-wrap items-center gap-3">
         <Btn onClick={save} disabled={!dirty || busy} data-testid="autotrade-save">Save settings</Btn>
         {dirty && <Btn tone="ghost" onClick={() => setForm({})}>Undo changes</Btn>}
-        <span className="text-[11.5px] text-slate-400">
+        <span className="text-[12px] text-slate-400">
           Daily limits now: loss ${n(d.settings.daily_loss_usd, 0)} ({inr(d.settings.daily_loss_usd * d.settings.usd_inr)}) · target ${n(d.settings.daily_target_usd, 0)} ({inr(d.settings.daily_target_usd * d.settings.usd_inr)})
         </span>
       </div>
@@ -179,7 +179,7 @@ function Pushover() {
         </Field>
         <div className="flex items-end gap-2">
           <Btn onClick={save} disabled={!Object.keys(form).length}>Save Pushover</Btn>
-          <span className="pb-1.5 text-[11.5px] text-slate-400">{set ? "Pushover is on" : "Pushover is off"}</span>
+          <span className="pb-1.5 text-[12px] text-slate-400">{set ? "Pushover is on" : "Pushover is off"}</span>
         </div>
       </div>
     </Card>
@@ -202,12 +202,12 @@ function OrderPath({ d }) {
     <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_300px]">
       <div className="space-y-4">
         <Card title="The way of one order" sub={t ? "a trade is open now" : "green is done, amber is where the bot is"} testid="autotrade-flow"><Flow steps={steps} />
-          {!t && x && <p className="mt-3 border-t border-line pt-2 text-[12px] text-slate-400">Last trade: {PLAN[x.plan] || x.plan} {x.bot_dir}, in {hhmm(x.fill_time)} at <span className="font-mono text-slate-200">{n(x.entry, 1)}</span>, out {hhmm(x.exit_time)} at <span className="font-mono text-slate-200">{n(x.exit_price, 1)}</span>, <b className={`font-mono ${pnlTone(x.net_usd)}`}>{money(x.net_usd)}</b>.</p>}</Card>
+          {!t && x && <p className="mt-3 border-t border-line pt-2 text-[13px] text-slate-400">Last trade: {PLAN[x.plan] || x.plan} {x.bot_dir}, in {hhmm(x.fill_time)} at <span className="font-mono text-slate-200">{n(x.entry, 1)}</span>, out {hhmm(x.exit_time)} at <span className="font-mono text-slate-200">{n(x.exit_price, 1)}</span>, <b className={`font-mono ${pnlTone(x.net_usd)}`}>{money(x.net_usd)}</b>.</p>}</Card>
         <Card title="Last trades" sub={`${bars.length} closed in ${MODE_NAME[d.mode]} mode, after fees`} testid="autotrade-bars"><TradeBars items={bars} height={110} fmt={money} /></Card>
       </div>
       <Card title="Today" sub="loss stop to profit target" testid="autotrade-meter"><DayMeter value={d.today.total} loss={d.today.loss_limit} target={d.today.target} />
         <div className={`-mt-1 text-center font-mono text-[28px] font-bold leading-none ${pnlTone(d.today.total)}`}>{money(d.today.total)}</div>
-        <p className="mt-2 text-center text-[12px] leading-snug text-slate-400">New trades stop for the day at either end.</p></Card>
+        <p className="mt-2 text-center text-[13px] leading-snug text-slate-400">New trades stop for the day at either end.</p></Card>
     </div>
   );
 }
@@ -253,8 +253,8 @@ export default function AutoTrade() {
     <div className="space-y-4" data-testid="autotrade-page">
       <PageHead title="Auto-trade" sub={d.source === "strategies" ? "Takes only Flush Short and Candle Runs trades (live positions from those pages), one trade at a time. Flush Short: SHORT at the signal entry, 1.25R target, 6-hour exit. Candle Runs: market entry within 30 minutes of the 4h signal, shared stop, target = the largest target of the strategies that signalled, 7-day exit." : `Scalp signals only, one trade at a time, 6-hour exit. Direction: ${["Plan A (reverse 1:2) always", "follow the signal always", "Day-type switch only – range day → Plan A, trend day with the signal → follow, anything else → no trade"][d.settings.direction_mode] || ""}.`}
         right={<span className="flex items-center gap-2"><Chip status={MODE_CHIP[d.mode]} label={`${MODE_NAME[d.mode].toUpperCase()} MODE`} testid="autotrade-mode" /><Chip status={STATUS_CHIP[d.status]} label={d.status.toUpperCase()} testid="autotrade-status" /></span>} />
-      <OrderPath d={d} />
       <BotStrategies />
+      <OrderPath d={d} />
 
       {d.mode === "PAPER" && <Note>Paper mode: trades are simulated from the live Delta price with the same rules, sizing and fees. No order is sent to the exchange.</Note>}
       {d.mode === "LIVE" && <Note tone="red">Live mode: real orders are placed on your Delta Exchange account.</Note>}
@@ -268,7 +268,7 @@ export default function AutoTrade() {
             <Fig label="Closed trades" value={money(d.today.realized)} sub={inr(d.today.realized * rate)} tone={pnlTone(d.today.realized)} />
             <Fig label="Open trade" value={money(d.today.unrealized)} sub="after fees" tone={pnlTone(d.today.unrealized)} />
           </div>
-          <p className="mt-3 text-[12px] text-slate-400">Stops for the day at {money(-d.today.loss_limit)} ({inr(-d.today.loss_limit * rate)}) or {money(d.today.target)} ({inr(d.today.target * rate)}).</p>
+          <p className="mt-3 text-[13px] text-slate-400">Stops for the day at {money(-d.today.loss_limit)} ({inr(-d.today.loss_limit * rate)}) or {money(d.today.target)} ({inr(d.today.target * rate)}).</p>
         </Card>
 
         <Card title="Controls" sub={`BTC last price ${d.price ? n(d.price, 1) : "—"}${d.paper_balance_inr != null ? ` · paper balance ${inr(d.paper_balance_inr)}` : ""}`} testid="autotrade-controls">
@@ -281,9 +281,9 @@ export default function AutoTrade() {
                 <Btn tone="ghost" onClick={() => setConfirmClose(false)}>Keep running</Btn></>
               : <Btn tone="red" disabled={busy} onClick={() => setConfirmClose(true)} data-testid="autotrade-close">Close everything now</Btn>}
           </div>
-          <p className="mt-2 text-[11.5px] text-slate-400">Pause keeps an open trade under its stop and target. Close everything sells the position at market, cancels all orders and pauses.</p>
+          <p className="mt-2 text-[12px] text-slate-400">Pause keeps an open trade under its stop and target. Close everything sells the position at market, cancels all orders and pauses.</p>
           <div className="mt-4 border-t border-line pt-3">
-            <div className="mb-2 text-[12px] font-semibold text-slate-200">Mode</div>
+            <div className="mb-2 text-[13px] font-semibold text-slate-200">Mode</div>
             <div className="flex flex-wrap gap-2">
               {["PAPER", "TESTNET", "LIVE"].map((m) => (
                 <Btn key={m} tone={d.mode === m ? "gold" : "ghost"} disabled={busy || d.mode === m} data-testid={`autotrade-mode-${m}`}
@@ -299,7 +299,7 @@ export default function AutoTrade() {
                 <Btn tone="ghost" onClick={() => { setLiveBox(false); setWord(""); }}>Cancel</Btn>
               </div>
             )}
-            <ul className="mt-3 space-y-1 text-[11.5px] text-slate-400" data-testid="autotrade-checklist">
+            <ul className="mt-3 space-y-1 text-[12px] text-slate-400" data-testid="autotrade-checklist">
               <li>1. Testnet key connected (Delta Exchange connection card): {yes(lr.testnet_key)}</li>
               <li>2. One completed Testnet trade (entry, stop and target confirmed, exit): {yes(lr.testnet_trade_done)}</li>
               <li>3. Live key connected (Read Data and Trading only, server IP whitelisted): {yes(lr.live_key)}</li>
@@ -336,8 +336,8 @@ export default function AutoTrade() {
                 <tbody>
                   {d.armed.map((a) => (
                     <tr key={a._id}>
-                      <td className="font-mono text-[11.5px]">{a._id}</td>
-                      <td className="text-[11.5px]">{a.plan === "FOLLOW" ? "Follow" : "Plan A"}</td>
+                      <td className="font-mono text-[12px]">{a._id}</td>
+                      <td className="text-[12px]">{a.plan === "FOLLOW" ? "Follow" : "Plan A"}</td>
                       <td className={DIR[a.bot_dir]}>{a.bot_dir}</td>
                       <td className="font-mono">{n(a.entry, 1)}</td>
                       <td className="font-mono">{n(a.stop, 1)}</td>
@@ -362,20 +362,20 @@ export default function AutoTrade() {
             <tbody>
               {journal.map((r) => (
                 <tr key={r.signal_id}>
-                  <td className="font-mono text-[11.5px]">{r.signal_id}</td>
+                  <td className="font-mono text-[12px]">{r.signal_id}</td>
                   <td>{MODE_NAME[r.mode]}</td>
-                  <td className="text-[11.5px]">{r.plan === "FOLLOW" ? "Follow" : "Plan A"}{r.day_type ? <span className="block text-slate-500">{r.day_type}</span> : null}<SupportLine sup={sup[r.signal_id]} playbook={r.plan || "PLAN_A"} /></td>
+                  <td className="text-[12px]">{r.plan === "FOLLOW" ? "Follow" : "Plan A"}{r.day_type ? <span className="block text-slate-500">{r.day_type}</span> : null}<SupportLine sup={sup[r.signal_id]} playbook={r.plan || "PLAN_A"} /></td>
                   <td className={DIR[r.model_dir]}>{r.model_dir}</td>
                   <td className={DIR[r.bot_dir]}>{r.bot_dir}</td>
-                  <td className="font-mono text-[11.5px]">{ist(r.captured_at)}</td>
-                  <td className="font-mono text-[11.5px]">{ist(r.fill_time)}</td>
+                  <td className="font-mono text-[12px]">{ist(r.captured_at)}</td>
+                  <td className="font-mono text-[12px]">{ist(r.fill_time)}</td>
                   <td className="font-mono">{n(r.entry, 1)}</td>
                   <td className="font-mono">{n(r.stop, 1)}</td>
                   <td className="font-mono">{n(r.target, 1)}</td>
                   <td className="font-mono">{r.contracts}</td>
-                  <td className="font-mono text-[11.5px]">{ist(r.exit_time)}</td>
+                  <td className="font-mono text-[12px]">{ist(r.exit_time)}</td>
                   <td className={`font-semibold ${REASON_TONE[r.exit_reason] || "text-slate-300"}`}>{r.exit_reason}</td>
-                  <td className="font-mono">{r.slip_pts == null ? "—" : <><span className={slipTone(r.slip_pts)}>{pts(r.slip_pts)}</span><span className="block text-[10.5px] text-slate-500">in {pts(r.entry_slip_pts)} · out {pts(r.exit_slip_pts)}</span></>}</td>
+                  <td className="font-mono">{r.slip_pts == null ? "—" : <><span className={slipTone(r.slip_pts)}>{pts(r.slip_pts)}</span><span className="block text-[12px] text-slate-500">in {pts(r.entry_slip_pts)} · out {pts(r.exit_slip_pts)}</span></>}</td>
                   <td className="font-mono">{n(r.gross, 2)}</td>
                   <td className="font-mono">{n(r.fees, 2)}</td>
                   <td className={`font-mono ${pnlTone(r.net_usd)}`}>{money(r.net_usd)}</td>
@@ -391,8 +391,8 @@ export default function AutoTrade() {
       <Card title="Event log" sub="Every decision: armed, not filled, skipped and why, entered, stop and target confirmed, exited, limit hit, errors." testid="autotrade-events">
         <div className="max-h-80 space-y-1 overflow-y-auto scroll-thin">
           {d.events.map((e, i) => (
-            <div key={`${e.at}-${i}`} className="flex gap-3 text-[12px]">
-              <span className="shrink-0 font-mono text-[11px] text-slate-500">{ist(e.at)}</span>
+            <div key={`${e.at}-${i}`} className="flex gap-3 text-[13px]">
+              <span className="shrink-0 font-mono text-[12px] text-slate-500">{ist(e.at)}</span>
               <span className={LEVEL_TONE[e.level] || "text-slate-300"}>{e.text}</span>
             </div>
           ))}

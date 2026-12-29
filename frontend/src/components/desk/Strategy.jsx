@@ -13,11 +13,11 @@ export function ChecksList({ ev, testid }) {
         return (
         <div key={c.id} className="py-1.5">
           <button data-testid={`${testid}-${c.id}`} aria-expanded={expanded} onClick={() => setOpen({ ...open, [c.id]: !expanded })} className="flex w-full items-center gap-2 text-left">
-            <span className="w-9 font-mono text-[11px] text-amber-400/80">{c.id}</span>
-            <span className="flex-1 text-[13px] text-slate-200">{c.name}</span>
+            <span className="w-9 font-mono text-[12px] text-amber-400/80">{c.id}</span>
+            <span className="flex-1 text-[13.5px] text-slate-200">{c.name}</span>
             <Chip status={c.status} />
           </button>
-          {expanded && <p className="ml-11 mt-1 font-mono text-[11px] leading-relaxed text-slate-400">{c.detail}</p>}
+          {expanded && <p className="ml-11 mt-1 font-mono text-[12px] leading-relaxed text-slate-400">{c.detail}</p>}
         </div>
         );
       })}
@@ -41,9 +41,9 @@ export function CompareTable({ scalp, swing }) {
               <td className="font-mono text-amber-400/80">{id}</td>
               <td className="text-slate-200 whitespace-nowrap">{scalpById[id]?.name || swingById[id]?.name || id}</td>
               <td><Chip status={scalpById[id]?.status || "UNAVAILABLE"} testid={`cmp-scalp-${id}`} /></td>
-              <td className="hidden md:table-cell font-mono text-[11px] text-slate-400 max-w-[340px]">{scalpById[id]?.detail || "Check not supplied"}</td>
+              <td className="hidden md:table-cell font-mono text-[12px] text-slate-400 max-w-[340px]">{scalpById[id]?.detail || "Check not supplied"}</td>
               <td><Chip status={swingById[id]?.status || "UNAVAILABLE"} testid={`cmp-swing-${id}`} /></td>
-              <td className="hidden md:table-cell font-mono text-[11px] text-slate-400 max-w-[340px]">{swingById[id]?.detail || "Check not supplied"}</td>
+              <td className="hidden md:table-cell font-mono text-[12px] text-slate-400 max-w-[340px]">{swingById[id]?.detail || "Check not supplied"}</td>
             </tr>
           ))}
           <tr><td /><td className="font-semibold">Passed</td><td className="font-mono" data-testid="cmp-scalp-total">{scalp.passed}/{scalp.total_checks ?? scalp.checks?.length ?? 0}</td><td className="hidden md:table-cell" /><td className="font-mono" data-testid="cmp-swing-total">{swing.passed}/{swing.total_checks ?? swing.checks?.length ?? 0}</td><td className="hidden md:table-cell" /></tr>
@@ -59,7 +59,7 @@ export function Levels({ lv, testid }) {
   return (
     <div data-testid={testid}>
       <KV k="Direction" v={<Chip status={lv.direction} />} />
-      <KV k="Entry (USD)" v={<span>{n(lv.entry, 1)}{lv.entry_type && <span className={`ml-2 rounded px-1.5 py-0.5 text-[10px] font-semibold ${lv.entry_type === "POST-ONLY LIMIT" ? "bg-teal-500/10 text-teal-300" : "bg-slate-500/10 text-slate-300"}`}>{lv.entry_type}</span>}</span>} testid={`${testid}-entry`} />
+      <KV k="Entry (USD)" v={<span>{n(lv.entry, 1)}{lv.entry_type && <span className={`ml-2 rounded px-1.5 py-0.5 text-[12px] font-semibold ${lv.entry_type === "POST-ONLY LIMIT" ? "bg-teal-500/10 text-teal-300" : "bg-slate-500/10 text-slate-300"}`}>{lv.entry_type}</span>}</span>} testid={`${testid}-entry`} />
       {lv.valid_until && <KV k="Limit valid until" v={`${ist(lv.valid_until * 1000)} · cancel if not filled`} testid={`${testid}-valid`} />}
       {lv.entry_type && <KV k="Exit orders" v={`Target ${lv.target_type === "LIMIT" ? "limit (maker)" : "market"} · stop ${lv.stop_type === "STOP-MARKET" ? "stop-market" : lv.stop_type}`} testid={`${testid}-exits`} />}
       <KV k="Stop (USD)" v={<span className="text-red-300">{n(lv.stop, 1)}</span>} testid={`${testid}-stop`} />
@@ -67,7 +67,7 @@ export function Levels({ lv, testid }) {
       <KV k="Quantity" v={`${n(lv.qty_btc, 3)} BTC · ${lv.contracts} contracts · ${usd(lv.notional_usd, 0)} notional`} testid={`${testid}-qty`} />
       <KV k="Cost-adjusted reward/risk" v={<span className={lv.net_r > 1 ? "text-teal-300" : "text-red-300"}>{n(lv.net_r, 3)} R</span>} testid={`${testid}-netr`} />
       <Expand testid={`${testid}-calc`}>
-        <div className="space-y-1 font-mono text-[11px]">
+        <div className="space-y-1 font-mono text-[12px]">
           {lv.legs ? (<>
             <div>costs per side (fee incl. GST, + slippage on taker legs): entry {n(lv.legs.entry, 5)} · target {n(lv.legs.target, 5)} · stop {n(lv.legs.stop, 5)}</div>
             <div>risk/BTC = |entry−stop| + entry·c_entry + stop·c_stop + entry·funding = {n(lv.risk_per_btc, 2)}</div>
@@ -94,15 +94,15 @@ export function StrategyCard({ ev, title, to }) {
       <div className="mb-3 flex items-start justify-between gap-2">
         <div>
           <h3 className="text-[15px] font-semibold">{title}</h3>
-          <p className="font-mono text-[11px] text-slate-500">{tfs.join(" + ")} completed candles · higher trend {ev.higher_trend || "—"}</p>
+          <p className="font-mono text-[12px] text-slate-500">{tfs.join(" + ")} completed candles · higher trend {ev.higher_trend || "—"}</p>
         </div>
         <div className="text-right">
           <Chip status={ev.status} testid={`${ev.strategy}-status`} className="text-xs px-3 py-1" />
-          <div className="mt-1 font-mono text-[11px] text-slate-400" data-testid={`${ev.strategy}-passed`}>{ev.passed}/{ev.total_checks ?? ev.checks?.length ?? 0} checks</div>
+          <div className="mt-1 font-mono text-[12px] text-slate-400" data-testid={`${ev.strategy}-passed`}>{ev.passed}/{ev.total_checks ?? ev.checks?.length ?? 0} checks</div>
         </div>
       </div>
       <Levels lv={ev.levels} testid={`${ev.strategy}-levels`} />
-      {ev.failing?.length > 0 && <p className="mt-2 font-mono text-[11px] text-slate-500">Not passing: {ev.failing.join(", ")}</p>}
+      {ev.failing?.length > 0 && <p className="mt-2 font-mono text-[12px] text-slate-500">Not passing: {ev.failing.join(", ")}</p>}
       {to && <Link to={to} data-testid={`${ev.strategy}-open-page`} className="mt-3 inline-block text-xs text-amber-400 hover:text-amber-300">Open full {title.toLowerCase()} →</Link>}
     </div>
   );
@@ -120,7 +120,7 @@ export function FrameTable({ frames }) {
               {m.valid || m.close ? (<>
                 <td className="font-mono">{n(m.close, 1)}</td><td className="font-mono">{n(m.ema20, 1)}</td><td className="font-mono">{n(m.ema50, 1)}</td><td className="font-mono">{n(m.ema20_prev, 1)}</td>
                 <td className="font-mono">{n(m.atr14, 1)}</td><td className="font-mono">{n(m.vwap20, 1)}</td><td className="font-mono">{n(m.prior20_high, 1)} / {n(m.prior20_low, 1)}</td>
-                <td className="font-mono">{n(m.volume_ratio, 2)}</td><td className="font-mono text-[11px]">{ist(m.bar_close)}</td></>) : <td colSpan={9} className="text-red-300 text-xs">{(m.issues || []).join("; ") || "unavailable"}</td>}
+                <td className="font-mono">{n(m.volume_ratio, 2)}</td><td className="font-mono text-[12px]">{ist(m.bar_close)}</td></>) : <td colSpan={9} className="text-red-300 text-xs">{(m.issues || []).join("; ") || "unavailable"}</td>}
             </tr>
           ))}
         </tbody>

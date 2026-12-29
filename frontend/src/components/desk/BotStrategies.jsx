@@ -32,19 +32,19 @@ export default function BotStrategies({ d: given, reload: again, onPage }) {
   };
   return (
     <Card title="Strategies" testid="bot-strategies" right={onPage ? null : <Link to="/option-bot" className="text-xs text-amber-400">Option Bot →</Link>}>
-      <div className="grid grid-cols-[minmax(0,1fr)_84px_84px] items-center gap-x-3 border-b border-line pb-1.5 text-[11.5px] text-slate-500 sm:grid-cols-[minmax(0,1fr)_120px_120px]"><span>Strategy</span><span className="text-center">Demo account</span><span className="text-center">Real account</span></div>
+      <div className="grid grid-cols-[minmax(0,1fr)_84px_84px] items-center gap-x-3 border-b border-line pb-1.5 text-[12px] text-slate-500 sm:grid-cols-[minmax(0,1fr)_120px_120px]"><span>Strategy</span><span className="text-center">Demo account</span><span className="text-center">Real account</span></div>
       {Object.entries(L.practice).map(([k, p]) => {
         const demo = d.settings.demo[k], real = L.strats[k], done = p.done >= p.need, can = real || (done && !L.on);
         const why = real ? (L.on ? "Trading real money" : "Chosen for real. The main switch is off") : !done ? `Real unlocks after ${p.need} perfect demo trades in a row: ${p.done} so far` : L.on ? "Turn the main switch off to add it" : "Ready for the real account";
         return (
           <div key={k} className="grid grid-cols-[minmax(0,1fr)_84px_84px] items-center gap-x-3 border-b border-line/60 py-3 last:border-0 sm:grid-cols-[minmax(0,1fr)_120px_120px]" data-testid={`bot-strat-${k}`}>
-            <span className="min-w-0"><Link to={LINKS[k]} className="text-[14px] font-semibold text-slate-100 hover:underline">{p.name}</Link><span className="block text-[12px] leading-snug text-slate-400">{why}</span></span>
-            <span className="flex flex-col items-center gap-1"><Toggle on={demo} disabled={!!busy || (!demo && !d.testnet_key)} label={`${p.name} on the demo account`} onClick={() => flip("demo", k, p.name, demo)} /><span className={`text-[11.5px] ${demo ? "text-teal-300" : "text-slate-500"}`}>{demo ? "On" : "Off"}</span></span>
-            <span className="flex flex-col items-center gap-1"><Toggle danger on={real} disabled={!!busy || !can} label={`${p.name} on the real account`} onClick={() => flip("real", k, p.name, real)} /><span className={`text-[11.5px] ${real ? "text-red-300" : "text-slate-500"}`}>{real ? "On" : done ? "Off" : "Locked"}</span></span>
+            <span className="min-w-0"><Link to={LINKS[k]} className="text-[14px] font-semibold text-slate-100 hover:underline">{p.name}</Link><span className="block text-[13px] leading-snug text-slate-400">{why}</span></span>
+            <span className="flex flex-col items-center gap-1"><Toggle on={demo} disabled={!!busy || (!demo && !d.testnet_key)} label={`${p.name} on the demo account`} onClick={() => flip("demo", k, p.name, demo)} /><span className={`text-[12px] ${demo ? "text-teal-300" : "text-slate-500"}`}>{demo ? "On" : "Off"}</span></span>
+            <span className="flex flex-col items-center gap-1"><Toggle danger on={real} disabled={!!busy || !can} label={`${p.name} on the real account`} onClick={() => flip("real", k, p.name, real)} /><span className={`text-[12px] ${real ? "text-red-300" : "text-slate-500"}`}>{real ? "On" : done ? "Off" : "Locked"}</span></span>
           </div>
         );
       })}
-      <p className="mt-2 text-[12px] leading-snug text-slate-400">{d.testnet_key ? "" : "Add the Testnet key first to use the demo account. "}Real account main switch: <b className={L.on ? "text-red-300" : "text-slate-200"}>{L.on ? "ON" : "OFF"}</b>{onPage ? "." : <>, on the <Link to="/option-bot" className="text-amber-400">Option Bot</Link> page.</>}</p>
+      <p className="mt-2 text-[13px] leading-snug text-slate-400">{d.testnet_key ? "" : "Add the Testnet key first to use the demo account. "}Real account main switch: <b className={L.on ? "text-red-300" : "text-slate-200"}>{L.on ? "ON" : "OFF"}</b>{onPage ? "." : <>, on the <Link to="/option-bot" className="text-amber-400">Option Bot</Link> page.</>}</p>
     </Card>
   );
 }

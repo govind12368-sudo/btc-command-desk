@@ -16,15 +16,15 @@ const r2 = (v) => (v == null ? "—" : `${v > 0 ? "+" : ""}${n(v, 2)}R`);
 
 export function DayChip({ type, title }) {
   const t = type || "NA";
-  return <span title={title} data-testid="day-chip" className={`inline-flex whitespace-nowrap rounded border px-2 py-0.5 text-[11px] font-semibold ${TYPE_TONE[t] || TYPE_TONE.NA}`}>{TYPE_NAME[t] || t}</span>;
+  return <span title={title} data-testid="day-chip" className={`inline-flex whitespace-nowrap rounded border px-2 py-0.5 text-[12px] font-semibold ${TYPE_TONE[t] || TYPE_TONE.NA}`}>{TYPE_NAME[t] || t}</span>;
 }
 
 export function Stat({ label, value, tone = "text-slate-50", sub }) {
   return (
     <div className="rounded-lg border border-line bg-panel2/60 px-3 py-2.5">
-      <div className="text-[11.5px] text-slate-400">{label}</div>
+      <div className="text-[12px] text-slate-400">{label}</div>
       <div className={`font-mono text-lg font-bold ${tone}`}>{value}</div>
-      {sub && <div className="text-[11px] text-slate-500">{sub}</div>}
+      {sub && <div className="text-[12px] text-slate-500">{sub}</div>}
     </div>
   );
 }
@@ -47,7 +47,7 @@ export function BookPanel({ book, title, sub, testid }) {
         <Card title={title || "Cumulative net P&L"} sub={sub}>
           <LineChart series={[{ name: "Net P&L $", color: VIZ.s1, points: b.curve }]} xFmt={(v) => v} yFmt={(v) => n(v, 0)} unit=" $" height={160} />
         </Card>
-      ) : <p className="rounded-lg border border-line px-3 py-3 text-center text-[12.5px] text-slate-500">The curve appears after two closed trades in this period.</p>}
+      ) : <p className="rounded-lg border border-line px-3 py-3 text-center text-[13px] text-slate-500">The curve appears after two closed trades in this period.</p>}
     </div>
   );
 }
@@ -72,10 +72,10 @@ export function DayTypeCard({ day, compact }) {
   return (
     <Card title="Day type now" testid="day-type-card"
       sub={`${day.method || ""}${day.updated ? ` Updated ${ist(day.updated)}.` : ""}`}
-      right={<span className="flex items-center gap-2"><DayChip type={day.type} /><span className="font-mono text-[11.5px] text-slate-400">{day.score ?? 0} of 5 trend measures</span></span>}>
+      right={<span className="flex items-center gap-2"><DayChip type={day.type} /><span className="font-mono text-[12px] text-slate-400">{day.score ?? 0} of 5 trend measures</span></span>}>
       {day.type === "NA" ? <p className="text-sm text-slate-500">Waiting for candle data{day.error ? ` (${day.error})` : ""}.</p> : (
         <>
-          <div className="grid grid-cols-1 gap-2 text-[12.5px] sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-2 text-[13px] sm:grid-cols-2">
             <div className="rounded border border-line px-3 py-2">A SHORT signal now: <b className="text-slate-100">{PLAYBOOK_NAME[pb.SHORT] || "—"}</b></div>
             <div className="rounded border border-line px-3 py-2">A LONG signal now: <b className="text-slate-100">{PLAYBOOK_NAME[pb.LONG] || "—"}</b></div>
           </div>
@@ -120,7 +120,7 @@ export function EvidenceCard({ ev }) {
           </tbody>
         </table>
       </div>
-      <ul className="mt-3 list-disc space-y-1 pl-5 text-[12.5px] text-slate-300">
+      <ul className="mt-3 list-disc space-y-1 pl-5 text-[13px] text-slate-300">
         <li>Fees cost about <b>{n(ev.fee_r, 2)}R</b> on every trade. All three methods lose about that much per trade: the signal has no measurable edge in either direction.</li>
         <li>Day type by hour: range {ev.share.RANGE}%, unclear {ev.share.MIXED}%, trend {(ev.share.TREND_UP || 0) + (ev.share.TREND_DOWN || 0)}%.</li>
         <li>After a trend call, price went further the same way in the next 6 hours {ev.after_trend.continued_pct}% of the time ({ev.after_trend.n} calls). After a range call it stayed inside the range {ev.after_range.stayed_inside_pct}% of the time.</li>

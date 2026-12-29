@@ -32,17 +32,17 @@ export function StopPrices({ legs, className = "" }) {
       {legs?.length > 0 && (
         <div className="grid gap-2 sm:grid-cols-2">{LEGS.map(([k, name]) => { const l = by[k]; if (!l) return null; const hit = l.status === "STOPPED"; return (
           <div key={k} className={`rounded-md border px-3 py-2 ${hit ? "border-red-500/60 bg-red-500/10" : "border-line2 bg-panel2/60"}`} data-testid={`sl-${k}`}>
-            <div className="text-[12.5px] text-slate-200">{name} <span className="font-mono">{n(l.strike, 0)}</span> <span className="text-slate-400">sold at {money(l.sold)}</span></div>
+            <div className="text-[13px] text-slate-200">{name} <span className="font-mono">{n(l.strike, 0)}</span> <span className="text-slate-400">sold at {money(l.sold)}</span></div>
             {hit ? <div className="mt-0.5 text-[14px] font-semibold text-red-300">Stop hit{l.stop_ist ? ` at ${l.stop_ist}` : ""}, bought back at {money(l.exit)}</div> : <>
-              <div className="mt-0.5 flex items-baseline gap-2"><span className="text-[12px] text-slate-400">SL price</span><span className="font-mono text-[20px] font-bold text-red-300" data-testid={`sl-price-${k}`}>{money(l.stop)}</span></div>
-              <div className="flex flex-wrap items-center justify-between gap-x-3 text-[12px] text-slate-400"><span>Price now <span className="font-mono text-slate-100">{money(l.now)}</span></span><Room sold={l.sold} now={l.now} sl={l.stop} /></div></>}
+              <div className="mt-0.5 flex items-baseline gap-2"><span className="text-[13px] text-slate-400">SL price</span><span className="font-mono text-[20px] font-bold text-red-300" data-testid={`sl-price-${k}`}>{money(l.stop)}</span></div>
+              <div className="flex flex-wrap items-center justify-between gap-x-3 text-[13px] text-slate-400"><span>Price now <span className="font-mono text-slate-100">{money(l.now)}</span></span><Room sold={l.sold} now={l.now} sl={l.stop} /></div></>}
           </div>); })}</div>)}
       <div className="mt-2 rounded-md border border-line bg-panel2/40 px-3 py-2">
-        <div className="text-[12px] text-slate-300">Your own trade: type the price you sold at, and set the SL shown</div>
+        <div className="text-[13px] text-slate-300">Your own trade: type the price you sold at, and set the SL shown</div>
         <div className="mt-1.5 grid gap-x-6 gap-y-2 sm:grid-cols-2">{LEGS.map(([k, name]) => { const sl = slOf(mine[k]), l = by[k]; return (
-          <div key={k} className="flex flex-wrap items-center gap-2 text-[12.5px] text-slate-300"><label className="flex items-center gap-2">{name} sold at<span className="w-20"><Input type="number" min="0" step="any" inputMode="decimal" data-testid={`sl-mine-${k}`} value={mine[k] || ""} onWheel={(e) => e.currentTarget.blur()} onChange={set(k)} /></span></label>
+          <div key={k} className="flex flex-wrap items-center gap-2 text-[13px] text-slate-300"><label className="flex items-center gap-2">{name} sold at<span className="w-20"><Input type="number" min="0" step="any" inputMode="decimal" data-testid={`sl-mine-${k}`} value={mine[k] || ""} onWheel={(e) => e.currentTarget.blur()} onChange={set(k)} /></span></label>
             <span>SL <span className="font-mono text-[15px] font-bold text-red-300" data-testid={`sl-mine-price-${k}`}>{money(sl)}</span></span>{sl && l?.now != null && l.status !== "STOPPED" ? <Room sold={Number(mine[k])} now={l.now} sl={sl} /> : null}</div>); })}</div>
-        <p className="mt-1.5 text-[11.5px] leading-snug text-slate-500">On Delta, set one stop for each option: buy, stop-market, trigger on mark price, reduce-only, the same lots you sold. Set the two separately; if one is hit, leave the other running to 17:30.</p>
+        <p className="mt-1.5 text-[12px] leading-snug text-slate-500">On Delta, set one stop for each option: buy, stop-market, trigger on mark price, reduce-only, the same lots you sold. Set the two separately; if one is hit, leave the other running to 17:30.</p>
       </div>
     </div>
   );

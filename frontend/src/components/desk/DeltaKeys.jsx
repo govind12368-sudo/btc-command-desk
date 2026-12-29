@@ -39,8 +39,8 @@ function KeyBox({ mode, s, ip, reload, busy, setBusy }) {
   const i = INFO[mode];
   return (
     <section className="rounded-lg border border-line bg-panel2/60 p-3" data-testid={`delta-key-${mode}`}>
-      <h4 className="text-[13px] font-semibold text-slate-100">{i.title}</h4>
-      <p className="mt-1 text-[12.5px]" data-testid={`delta-key-${mode}-status`}>
+      <h4 className="text-[13.5px] font-semibold text-slate-100">{i.title}</h4>
+      <p className="mt-1 text-[13px]" data-testid={`delta-key-${mode}-status`}>
         {s?.from_env ? <b className="text-teal-300">Set in the server file (.env). It takes priority over a pasted key.</b>
           : s?.saved ? <b className={s.check_error ? "text-amber-300" : "text-teal-300"}>{s.check_error ? "Saved, but the last check failed" : "Connected"} · key ending {s.last4} · saved {ist(s.saved_at)}</b>
             : s?.broken ? <b className="text-red-300">The saved key can no longer be read (the server secret changed). Paste it again.</b>
@@ -49,15 +49,15 @@ function KeyBox({ mode, s, ip, reload, busy, setBusy }) {
       {s?.active && (
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-sm border border-line bg-panel px-2.5 py-1.5" data-testid={`delta-key-${mode}-balance`}>
           <div className="min-w-0">
-            <div className="font-mono text-[10.5px] text-slate-500">Free balance on Delta</div>
+            <div className="font-mono text-[12px] text-slate-500">Free balance on Delta</div>
             <div className="font-mono text-[15px] font-semibold text-slate-50">{s.checked_balance_inr != null ? `₹${Math.round(s.checked_balance_inr).toLocaleString("en-IN")}` : "—"}</div>
-            <div className="font-mono text-[10.5px] text-slate-500" title={ist(s.checked_at)}>checked {ago(s.checked_at)} · auto every {Math.round((s.check_every_sec || 600) / 60)} min{s.check_error && s.balance_at ? ` · balance from ${ist(s.balance_at)}` : ""}</div>
+            <div className="font-mono text-[12px] text-slate-500" title={ist(s.checked_at)}>checked {ago(s.checked_at)} · auto every {Math.round((s.check_every_sec || 600) / 60)} min{s.check_error && s.balance_at ? ` · balance from ${ist(s.balance_at)}` : ""}</div>
           </div>
           <Btn tone="ghost" disabled={checking} onClick={checkNow} data-testid={`delta-key-${mode}-check`}>{checking ? "Checking…" : "Check now"}</Btn>
-          {s.check_error && <div className="w-full text-[12px] text-red-300" data-testid={`delta-key-${mode}-error`}>{s.check_error}</div>}
+          {s.check_error && <div className="w-full text-[13px] text-red-300" data-testid={`delta-key-${mode}-error`}>{s.check_error}</div>}
         </div>
       )}
-      <p className="mt-1 text-[11.5px] text-slate-400">{i.step}</p>
+      <p className="mt-1 text-[12px] text-slate-400">{i.step}</p>
       <div className="mt-2 grid gap-2 sm:grid-cols-2">
         <Field label="API key"><Input type="password" autoComplete="off" spellCheck={false} value={key} onChange={(e) => setKey(e.target.value)} placeholder="Paste the API key" data-testid={`delta-key-${mode}-key`} /></Field>
         <Field label="API secret"><Input type="password" autoComplete="off" spellCheck={false} value={secret} onChange={(e) => setSecret(e.target.value)} placeholder="Paste the API secret" data-testid={`delta-key-${mode}-secret`} /></Field>
@@ -80,7 +80,7 @@ export default function DeltaKeys() {
   if (!data) return null;
   return (
     <Card title="Delta Exchange connection" testid="delta-keys" sub="Paste each key once. It is checked with Delta from this server, stored encrypted, and never shown again. It cannot be changed while the bot is trading in that mode.">
-      <ol className="mb-3 list-decimal space-y-0.5 pl-5 text-[12.5px] text-slate-300">
+      <ol className="mb-3 list-decimal space-y-0.5 pl-5 text-[13px] text-slate-300">
         <li>On Delta, create an API key with <b>Read Data</b> and <b>Trading</b> permission. Leave <b>Withdrawal off</b>.</li>
         <li>Whitelist this server's IP address: <b className="font-mono text-slate-50" data-testid="delta-keys-ip">{data.server_ip || "not known"}</b>. Without it Delta refuses every order.</li>
         <li>Paste the key and secret below and press Check and connect.</li>
