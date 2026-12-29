@@ -40,7 +40,7 @@ def test_the_rule_limits():
     assert f(9.9, 80)["action"] == "SKIP" and f(10, 50)["action"] == "TRADE"
     assert f(50, 50, 0.849)["action"] == "SKIP" and f(50, 50, 0.85)["action"] == "TRADE"
     assert [f(15, c)["action"] for c in (85, 85.1)] == ["TRADE", "SKIP"] and f(85.1, 15)["action"] == "SKIP"          # the cheaper option: 15% of both, on either side
-    assert f(15, 85.1)["why"] == "BTC is not close enough to the strike" and len(f(50, 50)["checks"]) == 3
+    assert f(15, 85.1)["why"] == "One side is too small compared with the other" and len(f(50, 50)["checks"]) == 3
     assert {f(p, p)["step"] for p in (12, 32.4, 62.5, 300)} == {1.0}                          # the same size at every premium (half and 1.5 times size ended on 29 Dec 2026)
     assert cb.decide(None, 50, 50, 50, 50000)["action"] == "SKIP" and cb.decide(50, 50, None, None, 50000)["action"] == "SKIP"
 

@@ -18,6 +18,7 @@ from datetime import date, datetime, timedelta, timezone
 log = logging.getLogger("tradecall")
 IST = timezone(timedelta(hours=5, minutes=30))
 BEFORE, SHOW = 120, 420
+SECOND = 25                                           # seconds after 17:03 in which the second look has to be there
 _LAST = {}                                            # key -> the last call given, so it stays on the page for a few minutes after the entry
 
 
@@ -71,7 +72,13 @@ async def picks(now_ts):
     fresh = cb.LIVE.get("day") == d.isoformat() and now_ts - cb.LIVE.get("at", 0) < 90
     v, st = doc.get("signal") or (cb.LIVE.get("view") if fresh else None), stage(now_ts, T["sell"])
     out = {"key": "picks", "name": "Option Picks", "to": "/option-picks", "ts": T["sell"], "stage": st, "clock": "17:03", "trade": "Sell the put and the call at BTC's price", "action": None, "why": None, "do": [], "final": False,
-           "capital": cfg["capital"], "leverage": cfg["leverage"], "btc": (v or {}).get("price"), "checks": (v or {}).get("checks") or []}
+           "capital": cfg["capital"], "leverage": cfg["leverage"], "btc": (v or {}).get("price"), "rows": []}
+    if st != "wait" and cfg["enabled"] and not doc.get("signal"):       # the last two minutes without a call: never show a guess as the call
+        if doc.get("status") == "missed" or now_ts >= T["sell"]:
+            out.update(action="SKIP", why="Delta or the server gave no prices in time, so there is no safe call", do=[{"t": "Now", "x": "Do not trade Option Picks today. If you use Delta automations, delete both"}])
+        else:
+            out["why"] = "Reading the prices on Delta. The call comes in a few seconds"
+        return out
     early = not v and now_ts < T["start"]
     if early:                                         # hours before the trade: the strikes and the lots for the page, but no TRADE or SKIP yet, the prices are still far too high
         v = await _early(d, cfg, now_ts)
@@ -83,17 +90,30 @@ async def picks(now_ts):
         n = lots or v.get("normal_lots") or 0
         legs = [{"side": s, "type": t, "k": v[q]["k"], "lots": n, "price": v[q].get(p)} for s, t, q, p in (("BUY", "put", "put_wing", "ask"), ("BUY", "call", "call_wing", "ask"), ("SELL", "put", "put", "bid"), ("SELL", "call", "call", "bid"))]
     if early:
-        out.update(legs=legs, lots=v.get("normal_lots") or 0, btc=v["price"], checks=[], why="From 16:30 this line also says what the call would be at that moment")
+        out.update(legs=legs, lots=v.get("normal_lots") or 0, btc=v["price"], why="From 16:30 this line also says what the call would be at that moment")
         return out
     out.update(action=v["action"], why=v["why"], legs=legs, lots=lots, delta_leverage=v.get("delta_leverage"), final=bool(doc.get("signal")))
+    out.update(rows=cb.explain(v), read=v.get("at"))
     if v["action"] == "SKIP":
         out["do"] = [{"t": "Now", "x": "Do not trade Option Picks today. If you use Delta automations, delete both before 17:02"}]
     else:
         out["do"] = [{"t": "17:02", "x": f"Buy {_word(legs, 'BUY')}"}, {"t": "17:03", "x": f"Look here again. Still TRADE: sell {_word(legs, 'SELL')}"}, {"t": "17:30", "x": "Do nothing. Delta settles everything"}]
         if doc.get("status") in ("kept", "protection only"):
             out.update(action="SKIP", stop=True, why=doc.get("why2") or "A price check fails now", do=[{"t": "Now", "x": "Do NOT sell. Delete the sale. Keep the two options you bought, they settle by themselves at 17:30"}])
+            sold = (doc.get("rule") or {}).get("sold")
+            if sold:                                  # the prices of the second look, not those of 17:01
+                out.update(rows=cb.explain(sold, busy=out["why"] if "still uses the money" in out["why"] else None), read=sold.get("at"))
         elif doc.get("sold"):
             out["do"] = [{"t": "Now", "x": f"Sell {_word(legs, 'SELL')}"}, {"t": "17:30", "x": "Do nothing. Delta settles everything"}]
+            out.update(rows=cb.explain(doc["sold"]), read=doc["sold"].get("at"))
+        elif doc.get("signal") and now_ts >= T["sell"] and "rule" not in doc:     # 17:03 without a second look: never a TRADE from two minutes ago
+            if now_ts < T["sell"] + SECOND:
+                out.update(action=None, rows=[], read=None, why="The second look at the prices is running. Do not sell yet", do=[])
+            else:
+                out.update(action="SKIP", stop=True, rows=[], read=None, why="Delta or the server gave no prices at 17:03, so the second look could not be made", do=[{"t": "Now", "x": "Do NOT sell. Delete the sale. Keep the two options you bought, they settle by themselves at 17:30"}])
+    if out["action"] == "SKIP":
+        import skipdays
+        out["like"] = skipdays.like([r["key"] for r in out["rows"] if not r["ok"]], cfg["capital"], cfg["leverage"])
     return out
 
 

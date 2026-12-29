@@ -55,7 +55,7 @@ def decide(put_bid, call_bid, put_mark, call_mark, price):
     """The rule on one look at the order book."""
     pb, cb = put_bid or 0.0, call_bid or 0.0
     marks = (put_mark or 0.0) + (call_mark or 0.0)
-    if not price or not marks:
+    if not price or not put_mark or not call_mark:     # one missing price would make the second check too easy: no trade on half a picture
         return {"action": "SKIP", "step": None, "why": "Delta shows no price for these options", "premium": None, "share": None, "ratio": None, "checks": []}
     prem, share = pb + cb, (pb + cb) / marks
     bal = min(pb, cb) / prem if prem else 0.0
@@ -64,8 +64,39 @@ def decide(put_bid, call_bid, put_mark, call_mark, price):
               {"key": "balance", "label": "The cheaper option is at least 15% of both", "value": round(bal, 4), "ok": bal >= BALANCE_MIN - 1e-9}]
     ok = all(c["ok"] for c in checks)
     step = 1.0 if ok else None
-    why = "All three checks pass" if ok else next(w for c, w in zip(checks, ("The put is too cheap", "Buyers pay too little for these options", "BTC is not close enough to the strike")) if not c["ok"])
+    why = "All three checks pass" if ok else next(w for c, w in zip(checks, ("The put is too cheap", "Buyers pay too little for these options", "One side is too small compared with the other")) if not c["ok"])
     return {"action": "TRADE" if ok else "SKIP", "step": step, "why": why, "premium": round(prem, 2), "share": round(share, 4), "ratio": round(prem / price, 6), "checks": checks}
+
+
+def gap(v):
+    """Delta did not send every price the three checks need (a bid or a mark price of the two sold options)."""
+    return any(not (v.get(s) or {}).get(k) for s in ("put", "call") for k in ("bid", "mark"))
+
+
+def _cut(x):
+    """A share in percent, cut (never rounded up): 14.96% is 14.9%, so a failed check never looks like a passed one."""
+    return f"{int(x * 1000 + 1e-6) / 10:g}%"
+
+
+def explain(v, busy=None):
+    """Every check in plain words with its real number: what it is now, what the rule needs, passed or not. The same numbers as decide(). [] without prices."""
+    P, C = v.get("put") or {}, v.get("call") or {}
+    d = decide(P.get("bid"), C.get("bid"), P.get("mark"), C.get("mark"), v.get("price"))
+    if not d["checks"]:
+        return []
+    ok, (pb, cb) = {c["key"]: c["ok"] for c in d["checks"]}, (P.get("bid") or 0.0, C.get("bid") or 0.0)
+    prem = pb + cb
+    small = "put" if pb <= cb else "call"
+    busy = busy or v.get("busy")
+    return [{"key": "put", "label": "Buyers pay for the put", "now": f"${pb:g}", "need": f"${PUT_MIN:g} or more", "ok": ok["put"]},
+            {"key": "share", "label": "Buyers pay, of Delta's price", "now": _cut(d["share"]), "need": f"{SHARE_MIN * 100:g}% or more", "ok": ok["share"]},
+            {"key": "balance", "label": f"Smaller side: the {small}, ${min(pb, cb):g} of ${prem:g}", "now": _cut(min(pb, cb) / prem) if prem else "0%", "need": f"{BALANCE_MIN * 100:g}% or more", "ok": ok["balance"]},
+            {"key": "money", "label": "Your money is free", "now": "No" if busy else "Yes", "need": "Yes", "ok": not busy}]
+
+
+def words(rows):
+    """The failed checks as one line for the email."""
+    return ". ".join(f"{r['label']}: {r['now']}, the rule needs {r['need'][0].lower() + r['need'][1:]}" for r in rows if not r["ok"])
 
 
 def lots_for(capital, leverage, step, price):
@@ -342,9 +373,14 @@ def _hm(ts):
     return datetime.fromtimestamp(ts, IST).strftime("%H:%M:%S")
 
 
+WAIT_CALL, WAIT_SELL = 40, 12                         # a price is missing on Delta: look again for this many seconds before the call, and before the second look, is made without it
+
+
 def advance(doc, v, now_ts, T):
     """What the present look at the order book adds to today's record. Pure: returns the new fields ({} = nothing yet)."""
     new = {}
+    if v and gap(v) and (T["signal"] <= now_ts < T["signal"] + WAIT_CALL or T["sell"] <= now_ts < T["sell"] + WAIT_SELL):
+        return {}
     if "signal" not in doc:
         if T["signal"] <= now_ts < T["sell"] and v:
             new["signal"] = {**v, "at": _hm(now_ts), "late": now_ts > T["signal"] + 40}
@@ -397,7 +433,7 @@ def close(doc, settle, d):
 def message(sig):
     """The signal in words, for the email and the phone."""
     if sig["action"] == "SKIP":
-        return f"{NAME}: SKIP today", [("Do now", "Do not trade Option Picks today. Delete both automations before 5:02 PM"), ("Why", sig["why"])]
+        return f"{NAME}: SKIP today", [("Do now", "Do not trade Option Picks today. Delete both automations before 5:02 PM"), ("Why", words(explain(sig)) or sig["why"])]
     return f"{NAME}: TRADE, {sig['lots']:,} lots", [
         ("Lots of each option", f"{sig['lots']:,}"), ("Leverage to type on Delta", f"{sig['delta_leverage']}x"), ("5:02 PM", f"Buy strangle: call OTM {sig['otm_call']}, put OTM {sig['otm_put']}"),
         ("5:03 PM", "Look at the page once more. Still TRADE: sell straddle, ATM. SKIP: do not sell, delete the sale"), ("Why", sig["why"])]

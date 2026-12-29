@@ -111,7 +111,7 @@ def test_the_day_is_built_as_the_study_did(op):
     assert [l["exit_price"] for l in t["legs"]] == [1000.0, 0.0, 200.0, 0.0] and all(l["exit"] == "Settle" for l in t["legs"])
     assert op.build_trade("SSTR", day17(op, put=10.0, call=12.0))[0]["skip"] == "The put is too cheap"
     assert op.build_trade("SSTR", day17(op, share=0.85))[0]["skip"] == "Buyers pay too little for these options"
-    assert op.build_trade("SSTR", day17(op, put=300.0, call=40.0))[0]["skip"] == "BTC is not close enough to the strike"
+    assert op.build_trade("SSTR", day17(op, put=300.0, call=40.0))[0]["skip"] == "One side is too small compared with the other"
     D = day17(op); D["t1"][SP] = {}                                                                                             # nobody traded the put
     assert op.build_trade("SSTR", D) == (None, "nobody traded these options")
     D["t1"][SP] = {op.entry_t("SSTR", DAY) - 60: (120.0, 120.0, 120.0, 120.0, 2.0)}                                             # an older trade never counts for more than Delta's mark
@@ -294,7 +294,7 @@ def test_live_paper_engine(op, monkeypatch):
 @pytest.mark.parametrize("ch,busy,called,why", [
     (book(put=(9.0, 10.0), call=(20.0, 21.0)), None, None, "The put is too cheap"),
     (book(put=(60.0, 100.0)), None, None, "Buyers pay too little for these options"),
-    (book(put=(98.0, 100.0), call=(12.0, 12.5)), None, None, "BTC is not close enough to the strike"),
+    (book(put=(98.0, 100.0), call=(12.0, 12.5)), None, None, "One side is too small compared with the other"),
     (book(), "The Saturday Fly still uses the money until 17:04", None, "The Saturday Fly still uses the money until 17:04"),
     (book(), None, {"action": "SKIP", "why": "The put is too cheap"}, "skipped at 17:01: The put is too cheap"),
     (book(wing=(1.0, None)), None, None, "Delta shows no seller for the protection")])

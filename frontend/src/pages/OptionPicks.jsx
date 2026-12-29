@@ -11,6 +11,7 @@ import { Growth, MonthMap, TradeBars } from "@/components/desk/PageViz";
 import TradeNow from "@/components/desk/TradeNow";
 import SignalCheck from "@/components/desk/SignalCheck";
 import TradeCall from "@/components/desk/TradeCall";
+import SkipDays from "@/components/desk/SkipDays";
 import { OneSizeBar, useOneSize } from "@/components/desk/OneSize";
 
 // Option Picks at 17:03, secure with profit (owner, 29 Dec 2026). The owner's page: the call, one capital and one leverage, the rule, the results. Users see trades and results only.
@@ -253,6 +254,7 @@ export default function OptionPicks() {
       <TradeCall s="picks" />
       <OneSizeBar s="picks" vs={vs} />
       <StepsRule items={d.rules} testid="opt-rule" />
+      <SkipDays />
       <SignalCheck s="picks" />
       {b && <Results d={d} s={s} b={b} />}
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">

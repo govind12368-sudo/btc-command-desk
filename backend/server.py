@@ -1241,6 +1241,13 @@ async def trade_call(s: str | None = None, u=Depends(admin_user)):
     return await tradecall.calls(only=None if s in (None, "", "all") else s)
 
 
+@api.get("/skip-days")
+async def skip_days(u=Depends(admin_user)):
+    """Why Option Picks skips a day, with the real prices, and what the skipped days would have made (backend/skipdays.py). Admin only: it shows the checks."""
+    import skipdays
+    return await skipdays.report()
+
+
 @api.get("/closing/backtest")
 async def closing_backtest(u=Depends(admin_user)):
     """The Closing Bell backtest at the size saved on its page: as signalled at 17:01, and the exact Excel rule."""
