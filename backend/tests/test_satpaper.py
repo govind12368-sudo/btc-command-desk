@@ -66,9 +66,9 @@ def test_no_stop_holds_the_same_path_to_settlement():
     assert old["exit"] == "Stop" and old["net"] < 0 < r["net"]
 
 
-def test_closed_at_1704_on_one_minute_marks():
-    """Owner, 25 Dec 2026: the four legs are closed at Saturday 17:04, 26 minutes before the expiry."""
-    late, close = {"P-50000": 210.0, "C-50000": 4.0, "P-47600": 1.0, "C-52400": 0.05}, ST - sp.LATE
+def test_a_trade_opened_under_the_1704_rule_is_still_closed_at_1704():
+    """Owner, 25 to 29 Dec 2026: the four legs were closed at Saturday 17:04, 26 minutes before the expiry. A trade keeps the rule it opened with."""
+    late, close = {"P-50000": 210.0, "C-50000": 4.0, "P-47600": 1.0, "C-52400": 0.05}, ST - 1560
     assert datetime.fromtimestamp(close, sp.IST).strftime("%a %H:%M") == "Sat 17:04"
     go = lambda now, m=late: sp.run(D, ET, ST, 50010.0, LEGS, PRODS, series(), now, lots=100, close=close, late=m)
     assert go(close - 1)["status"] == "open" and go(close + 5, {})["status"] == "open" and go(close + 5, {"P-50000": 1.0})["status"] == "open"      # it waits for all four prices
@@ -78,10 +78,10 @@ def test_closed_at_1704_on_one_minute_marks():
     assert abs(r["gross_btc"] - (credit - 212.1 - 4.1 + 0.9)) < 1e-9 and r["net"] == round((r["gross_btc"] - r["fees_btc"]) * 0.1, 2)
     assert go(close + 300, {})["exit"] == "Close 17:04" and go(close + 300, {})["exits"][0] == 606.0           # the prices never came: the last 5-minute marks
     assert go(ST + 60)["exit"] == "Close 17:04"                                                                 # looked at later (the bot was down): still the 17:04 price
-    assert sp.run(D, ET, ST, 50010.0, LEGS, PRODS, series(), ST + 1, settle=50300.0, lots=100)["exit"] == "Settle"      # a trade from before keeps the settlement
+    assert sp.run(D, ET, ST, 50010.0, LEGS, PRODS, series(), ST + 1, settle=50300.0, lots=100)["exit"] == "Settle"      # the rule since 30 Dec 2026
 
 
-def test_the_bot_stores_the_close_with_the_trade(monkeypatch):
+def test_the_bot_holds_the_trade_to_the_settlement(monkeypatch):
     import asyncio
     import mtplan
     import pytest
@@ -108,14 +108,30 @@ def test_the_bot_stores_the_close_with_the_trade(monkeypatch):
 
     async def go():
         d = await sp.step(at(ET + 1500))
-        assert d["status"] == "open" and d["close"] == ST - sp.LATE and d["share"] == 1.0
-        assert (await sp.step(at(ST - sp.LATE - 2)))["status"] == "open"
-        d = await sp.step(at(ST - sp.LATE + 4))
-        assert (d["status"], d["rule"]["exit"], d["rule"]["exit_ts"]) == ("closed", "Close 17:04", ST - sp.LATE) and sp._view(d)["rule_label"] == "closed at 17:04, no stop"
-        await sp.db[sp.COLL].update_one({"_id": d["_id"]}, {"$set": {"status": "open"}, "$unset": {"close": ""}})      # the same trade opened before 24 Dec 2026
-        assert (await sp.step(at(ST - sp.LATE + 60)))["status"] == "open"
+        assert d["status"] == "open" and d["close"] is None and d["share"] == 1.0 and sp.LATE == 0       # owner, 30 Dec 2026, Safer 2: held to 17:30
+        assert sp._view(d)["rule_label"] == "held to the 17:30 settlement, no stop" and d["settings"]["leverage"] == 13.0
+        assert (await sp.step(at(ST - 1560 + 60)))["status"] == "open" and (await sp.step(at(ST - 2)))["status"] == "open"      # nothing happens at 17:04 any more
         d = await sp.step(at(ST + 60))
-        assert d["rule"]["exit"] == "Settle" and d["rule"]["settle"] == 50300.0
+        assert (d["status"], d["rule"]["exit"], d["rule"]["exit_ts"], d["rule"]["settle"]) == ("closed", "Settle", ST, 50300.0)
+        await sp.db[sp.COLL].update_one({"_id": d["_id"]}, {"$set": {"status": "open", "close": ST - 1560}})                  # the same trade opened under the 17:04 rule keeps it
+        d = await sp.step(at(ST - 1560 + 4))
+        assert (d["rule"]["exit"], d["rule"]["exit_ts"]) == ("Close 17:04", ST - 1560) and "closed at 17:04" in sp._view(d)["rule_label"]
+    asyncio.run(go())
+
+
+def test_a_size_from_before_safer_2(monkeypatch):
+    """Owner, 30 Dec 2026: the capital saved on 29 Dec stays, its 10x becomes 13x; a size typed after that is used as it is."""
+    import asyncio
+    import pytest
+    pytest.importorskip("mongomock_motor")
+    from mongomock_motor import AsyncMongoMockClient
+    monkeypatch.setattr(sp, "db", AsyncMongoMockClient()["ci"])
+
+    async def go():
+        await sp.db[sp.STATE].insert_one({"_id": "settings", "enabled": True, "capital": 5000.0, "leverage": 10.0, "size_v": 2})
+        assert {k: v for k, v in (await sp.settings()).items() if k in ("capital", "leverage")} == {"capital": 5000.0, "leverage": 13.0}
+        await sp.save_settings({"leverage": 10}, "t")
+        assert {k: v for k, v in (await sp.settings()).items() if k in ("capital", "leverage")} == {"capital": 5000.0, "leverage": 10.0}
     asyncio.run(go())
 
 
@@ -164,7 +180,7 @@ def test_view_shows_stop_price_stop_loss_and_per_btc_figures():
     # the current rule: no stop on the trade, no stop figures on the page
     r2 = sp.run(D, ET, ST, 50010.0, LEGS, PRODS, series(), ST + 1, settle=50300.0, lots=100)
     v2 = sp._view({"expiry": D.isoformat(), "status": "closed", "rule": r2, "legs": legs, "lots": 100, "spot": 50010.0, "stop": None, "settings": {"capital": 1000.0, "leverage": 10.0, "keep_free_pct": 10.0}})
-    assert v2["rule_stop"] is None and v2["stop_btc"] is None and v2["stop_loss"] is None and v2["stop_per_btc"] is None and "hold to settlement" in v2["rule_label"]
+    assert v2["rule_stop"] is None and v2["stop_btc"] is None and v2["stop_loss"] is None and v2["stop_per_btc"] is None and "held to the 17:30 settlement" in v2["rule_label"]
     assert v2["far_loss"] == v["far_loss"] and v2["net"] == v["net"]
     # a trade document from before the change (no "stop" key) is read as the old rule
     assert sp._view({"expiry": D.isoformat(), "status": "closed", "rule": r, "legs": legs, "lots": 100, "spot": 50010.0, "settings": {"capital": 1000.0, "leverage": 10.0, "keep_free_pct": 10.0}})["rule_stop"] == 2.0
@@ -216,14 +232,14 @@ def test_a_volatile_week_opens_nothing(monkeypatch):
 
     async def go():
         await db[sp.STATE].insert_one({"_id": "settings", "enabled": True, "capital": 1000.0, "leverage": 10.0, "keep_free_pct": 10.0})      # a size from before 29 Dec 2026 is not used any more
-        assert await sp.settings() == {"enabled": True, "capital": 4000.0, "leverage": 10.0, "keep_free_pct": 0.0}
+        assert await sp.settings() == {"enabled": True, "capital": 4000.0, "leverage": 13.0, "keep_free_pct": 0.0}
         d = await sp.step(now)
         assert d["status"] == "skipped" and d["share"] == 0 and d["lots"] == 0 and "78.0%, above 55.2%" in d["why"] and "legs" not in d and len(d["legs_not_traded"]) == 4
         v = sp._view(d)
         assert v["status"] == "skipped" and v["legs"] == []
         await db[sp.COLL].delete_many({}); vol["v"] = 0.40
         d = await sp.step(now)
-        assert d["status"] == "open" and d["share"] == 1.0 and d["lots"] == int(4000 * 10 / 2 / 50010 * 1000)            # capital x leverage / 2 sold options / BTC
+        assert d["status"] == "open" and d["share"] == 1.0 and d["lots"] == int(4000 * 13 / 2 / 50010 * 1000)            # capital x leverage / 2 sold options / BTC
         await sp.save_settings({"capital": 8000, "leverage": 5}, "t")
         assert await sp.settings() == {"enabled": True, "capital": 8000.0, "leverage": 5.0, "keep_free_pct": 0.0}
     asyncio.run(go())

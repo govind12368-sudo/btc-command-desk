@@ -828,7 +828,7 @@ async def follow(t, now_ts, cfg):
         if t.get("close_ts") and ends and ends < t["close_ts"]:         # the rule's last buy-back was moved earlier while the trade is open (29 Dec 2026: 17:04 -> 16:55): the bot follows it
             t["close_ts"] = ends
             await save(t)
-        if t.get("close_ts") and now_ts >= t["close_ts"]:               # the last close (16:55, the Saturday Fly 17:04) is a time, not a price: the bot does not wait for the paper bot, as the rule says
+        if t.get("close_ts") and now_ts >= t["close_ts"]:               # the last close (16:55; a Saturday Fly from before 30 Dec 2026: 17:04) is a time, not a price: the bot does not wait for the paper bot, as the rule says
             return await leave(t, b, mp.late_exit(t["close_ts"]), exit_ts=t["close_ts"])
         if not t["hold"] and not t.get("close_ts") and now_ts > tc + 240:                         # the paper bot should have closed it at 16:45: do not wait for it
             return await leave(t, b, "Close 16:45 (safety: the paper bot was late)", exit_ts=tc)

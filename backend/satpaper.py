@@ -16,6 +16,8 @@ Every week it runs the backtested rule on Delta's live data, with the same code 
   volatile (owner, 29 Dec 2026, "more secure") NO TRADE when BTC's 30-day realised volatility at the entry is above 55.2% (VOL_LINE); half the lots from
            22 to 28 Dec 2026. Measured on Delta's BTCUSD hourly closes: the standard deviation of the last 720 hourly returns, per year. When it
            cannot be read within an hour of the entry there is no trade either. Trades opened before keep their full size.
+  close    (owner, 30 Dec 2026, "Safer 2") held to the 17:30 settlement: nothing to buy back, Delta settles the four options. It earned more in all three years of the
+           backtest than the 17:04 close it replaced, with a smaller drop at the same size. From 24 to 29 Dec 2026 trades were closed at 17:04 ("close" on the trade).
   size     capital x leverage / 2 / BTC index for each option (satfly.size: the leverage counts both sold options), whole lots, fixed when the trade opens;
            a changed size applies from the next Friday. The capital and the leverage are those of the page (one size for everything on it).
 
@@ -41,15 +43,15 @@ IST = timezone(timedelta(hours=5, minutes=30))
 GST = 0.18
 STOP = None                     # no stop: hold to settlement (owner, 18 Dec 2026). Trades opened before carry stop=2.0 (LEGACY_STOP).
 LEGACY_STOP = 2.0
-LATE = 1560                     # closed at 17:04 IST, 26 minutes before the expiry, as the rule says (owner, 25 Dec 2026); Option Picks is skipped on such a Saturday. Trades opened before 24 Dec 2026 settled at 17:30.
-CLOSED = "Close 17:04"
+LATE = 0                        # how long before the expiry the trade ends: 0 = held to the 17:30 settlement (owner, 30 Dec 2026, Safer 2; closed at 17:04 before). Option Picks is skipped on such a Saturday.
+CLOSED = "Close 17:04"          # only for a trade that was opened with a "close" time (24-29 Dec 2026)
 WING = 0.05
 VOL_LINE, VOL_SHARE = 0.552, 0.0  # no trade when the 30-day realised volatility is above the line (owner, 29 Dec 2026; half size since 22 Dec)
 STEP = 300                      # 5-minute candles, as the backtest
 TICK = 60                       # the loop's pace inside the trading window
 COLL, EVENTS, STATE = "satpaper_trades", "satpaper_events", "satpaper_state"
-DEFAULTS = {"enabled": True, "capital": 4000.0, "leverage": 10.0, "keep_free_pct": 0.0}
-SIZE_V = 2                      # 29 Dec 2026: the page and the practice bot share one size; a size saved before that day (its own $1,000, 10% kept free) is not used any more
+DEFAULTS = {"enabled": True, "capital": 4000.0, "leverage": 13.0, "keep_free_pct": 0.0}      # 13x since 30 Dec 2026 (Safer 2), 10x before
+SIZE_V = 3                      # 30 Dec 2026, Safer 2: a leverage saved before is not used any more, the capital saved on 29 Dec stays. Older sizes (the bot's own $1,000, 10% kept free) are not used at all
 FIRST_EXPIRY = date(2026, 12, 5)
 NAME = "Saturday Fly · paper"
 
@@ -99,7 +101,7 @@ def choose(prods, spot, et):
 def run(day, et, st, spot, legs, prods, series, now_ts, settle=None, lots=None, stop=STOP, close=None, late=None):
     """The rule's trade from public prices up to `now_ts`: pure, so the backtest and the bot are the same code.
     legs: [(side, sym)]; series: {sym: {candle start ts: close}}. Returns the state per 1 BTC per leg and, with lots, in dollars.
-    close: closed at this time (17:04, owner, 25 Dec 2026) at the 1-minute marks `late` ({sym: mark}) instead of being held to the 17:30 settlement;
+    close: only for a trade opened under the 17:04 rule (24-29 Dec 2026): closed at this time at the 1-minute marks `late` ({sym: mark}) instead of being held to the 17:30 settlement;
     five minutes later the last 5-minute marks are used when they never came."""
     marks = [series[sym].get(et) for _, sym in legs]
     if any(m is None for m in marks):
@@ -231,7 +233,7 @@ async def _products(sat, settled):
 async def settings():
     s = await db[STATE].find_one({"_id": "settings"}) or {}
     if s.get("size_v") != SIZE_V:
-        s = {"enabled": s.get("enabled", True)}
+        s = {"enabled": s.get("enabled", True), **({"capital": s["capital"]} if s.get("size_v") == 2 and s.get("capital") else {})}
     return {k: s.get(k, v) for k, v in DEFAULTS.items()}
 
 
@@ -311,7 +313,7 @@ async def step(now=None):
         if rv is None and now.timestamp() < et + 3600:
             return doc                                                  # ask again on the next pass; the prices stay those of 21:30
         doc.update(spot=spot, entry_ts=et, legs=[[side, sym, prods[sym]["k"], prods[sym]["type"], prods[sym].get("taker"), prods[sym].get("cap")] for side, sym in legs],
-                   seen_live=now.timestamp() < et + 3 * STEP, created=iso(now_utc()), settings=cfg, stop=STOP, close=st - LATE, rv30=rv, share=share_of(rv))         # the rule the trade opens with stays with it
+                   seen_live=now.timestamp() < et + 3 * STEP, created=iso(now_utc()), settings=cfg, stop=STOP, close=st - LATE if LATE else None, rv30=rv, share=share_of(rv))         # the rule the trade opens with stays with it
         if not doc["share"]:                                            # the volatile week (owner, 29 Dec 2026): no trade, and the reason is kept
             why = f"volatile week: BTC's 30-day volatility is {rv:.1%}, above {VOL_LINE:.1%}" if rv is not None else "BTC's 30-day volatility could not be read"
             doc.update(status="skipped", why=why, legs_not_traded=doc.pop("legs"), lots=0)
@@ -323,7 +325,7 @@ async def step(now=None):
     series = {}
     for _, sym in legs:
         series[sym] = await _candles("MARK:" + sym, et, min(st, now.timestamp()))
-    settle, close, late = None, doc.get("close"), None                  # a trade opened before 24 Dec 2026 has no "close": it settles at 17:30
+    settle, close, late = None, doc.get("close"), None                  # no "close": the trade settles at 17:30
     if close and now.timestamp() >= close:
         import mtplan
         late = await mtplan.late_marks([s_ for _, s_ in legs], close, now.timestamp())
@@ -386,10 +388,10 @@ def _wake():
 
 
 def pace(now_ts):
-    """Seconds to the next pass: every 5 seconds from 21:34:30 to 21:39 on Friday, when the entry's 5-minute price comes in, every 3 seconds around the 17:04 close on Saturday, else every minute. Only how soon
+    """Seconds to the next pass: every 5 seconds from 21:34:30 to 21:39 on Friday, when the entry's 5-minute price comes in, else every minute. Only how soon
     the bot looks, never what it decides (23 Dec 2026, so the Option Bot is not kept waiting)."""
     et, st = times(week_of(datetime.fromtimestamp(now_ts, IST) + timedelta(minutes=10)))
-    return 5 if et + 270 <= now_ts < et + 540 else 3 if st - LATE - 65 <= now_ts < st - LATE + 180 else TICK
+    return 5 if et + 270 <= now_ts < et + 540 else TICK
 
 
 async def loop():
@@ -432,8 +434,8 @@ def _view(doc):
            "keep_free_pct": (doc.get("settings") or {}).get("keep_free_pct"), "share": doc.get("share", 1.0), "rv30": doc.get("rv30"), "lots_full": doc.get("lots_full")}
     out["rule_stop"] = doc["stop"] if "stop" in doc else (LEGACY_STOP if legs else STOP)
     out["close_ts"] = doc.get("close")
-    timed = bool(doc.get("close")) or not legs
-    out["rule_label"] = ("closed at 17:04, no stop" if timed else "hold to settlement, no stop (the rule this trade opened with)") if out["rule_stop"] is None else f"stop at {out['rule_stop']:g}x the credit (the rule this trade opened with)"
+    timed = bool(doc.get("close"))
+    out["rule_label"] = ("closed at 17:04, no stop (the rule this trade opened with)" if timed else "held to the 17:30 settlement, no stop") if out["rule_stop"] is None else f"stop at {out['rule_stop']:g}x the credit (the rule this trade opened with)"
     if legs and r.get("credit"):
         k, kp, kc = legs[0][2], legs[2][2], legs[3][2]
         stop = r.get("stop_value")
@@ -496,9 +498,9 @@ async def dashboard():
             "summary": {"trades": len(nets), "wins": sum(1 for x in nets if x > 0), "losses": sum(1 for x in nets if x <= 0), "net": round(sum(nets), 2), "best": max(nets) if nets else None,
                         "worst": min(nets) if nets else None, "market_net": round(cum_m, 2), "market_weeks": sum(1 for j in journal if j["market_net"] is not None)},
             "journal": list(reversed(journal)), "events": events,
-            "rules": ["Target: none. Stop: none. The trade is closed by the clock, at Saturday 17:04 IST, and the wings limit the loss.", "Every Friday 21:30 IST (prices of the 5-minute candle, known at 21:35): sell the put and the call at the strike nearest Delta's BTC index; buy the put nearest 5% below and the call nearest 5% above. Only strikes listed at 21:30.",
+            "rules": ["Target: none. Stop: none. The trade is held to Saturday 17:30 IST: Delta settles the four options by itself, there is nothing to buy back. The wings limit the loss.", "Every Friday 21:30 IST (prices of the 5-minute candle, known at 21:35): sell the put and the call at the strike nearest Delta's BTC index; buy the put nearest 5% below and the call nearest 5% above. Only strikes listed at 21:30.",
                       "Paper fills: sold legs at the mark less 1% (at least $0.10), bought legs at the mark plus 1%, as in the backtest.",
-                      "CLOSED AT 17:04 (owner, 25 Dec 2026): no stop and no target; at Saturday 17:04 IST the two sold options are bought back and the two wings sold. Option Picks (17:03) is skipped that Saturday. The wings cap the loss at about (5% of BTC - the credit) per BTC. Trades opened before keep the rule they opened with (held to the 17:30 settlement; before 18 Dec the 2x stop). Delta's fees with 18% GST on entry and exit.",
+                      "HELD TO 17:30 (owner, 30 Dec 2026, Safer 2): no stop and no target; Delta settles at its own price on Saturday 17:30 IST. Option Picks (17:03) is skipped that Saturday. The wings cap the loss at about (5% of BTC - the credit) per BTC. Delta's fees with 18% GST on entry and settlement.",
                       "Lots = capital × leverage ÷ 2 ÷ BTC price × 1,000 on each option, fixed when the trade opens. The leverage counts the put and the call together.",
                       f"NO TRADE IN VOLATILE WEEKS (owner, 29 Dec 2026): when BTC's 30-day realised volatility at the entry is above {VOL_LINE:.1%} (Delta's BTCUSD hourly closes, per year). In the backtest 31 of 143 weeks were skipped.",
                       "Market view: the live best bid and ask when the bot saw the entry, to check whether the rule's prices could be traded.",

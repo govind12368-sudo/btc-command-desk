@@ -51,7 +51,7 @@ async def _option_picks(admin):
 
 
 async def _saturday(admin, name):
-    card = {"key": "saturday", "name": name, "to": "/saturday-sl2x", "kind": "options", "when": "Friday 21:30 IST → Saturday 17:04" + (" · no trade in volatile weeks" if admin else "")}
+    card = {"key": "saturday", "name": name, "to": "/saturday-sl2x", "kind": "options", "when": "Friday 21:30 IST → Saturday 17:30" + (" · no trade in volatile weeks" if admin else "")}
     import satfly
     o = await asyncio.to_thread(satfly.overview)
     st = (o or {}).get("stats") or {}
@@ -98,7 +98,7 @@ async def _one_trade():
     cur = open_[0] if open_ else today
     nxt = solo.next_check(datetime.now(IST))
     return {"key": "solo", "name": solo.SOLO, "to": solo.LINK, "kind": "options", "when": "Night 23:30 · Up 09:30 · Range 12:30 · one trade at a time", "backtest": _one_trade_backtest(cfg),
-            "paper": {"trades": s.get("trades"), "wins": s.get("wins"), "net": s.get("net"), "size": f"${cfg['capital']:,.0f} × {cfg['lev_day']:g}x / {cfg['lev_night']:g}x / {cfg['lev_down']:g}x"},
+            "paper": {"trades": s.get("trades"), "wins": s.get("wins"), "net": s.get("net"), "size": f"${cfg['capital']:,.0f} × {solo.levs_text(cfg)}"},
             "today": {"status": status, "net": (cur or {}).get("net") if cur and cur.get("status") == "closed" else (cur or {}).get("pnl_now"), "note": (cur or {}).get("name") if cur else None},
             "next_entry": f"check {nxt['entry_ist']}" if nxt else None, "market": {"type": m.get("market"), "chg30": m.get("chg30"), "btc": m.get("btc")},
             "bot": "paper" if cfg.get("enabled", True) else "paused"}
@@ -114,11 +114,11 @@ def _one_trade_backtest(cfg):
     rows = (bt or {}).get("trades") or []
     if not rows:
         return None
-    cap, lev = cfg["capital"], {"day_up": cfg["lev_day"], "day_range": cfg["lev_day"], "night": cfg["lev_night"], "down": cfg["lev_down"]}
+    cap, lev = cfg["capital"], {k: cfg[v["lev"]] for k, v in solo.KINDS.items()}
     net = sum(r["net_btc"] * (math.floor(cap * lev[r["kind"]] / (r.get("nlegs") or 1) / r["spot"] / 0.001 + 1e-6) * 0.001) for r in rows)
     wins = sum(1 for r in rows if r["net_btc"] > 0)
     return {"trades": len(rows), "win_rate": wins / len(rows), "net": round(net, 2), "since": rows[0].get("day") or bt.get("from"),
-            "size": f"${cap:,.0f} × {cfg['lev_day']:g}x / {cfg['lev_night']:g}x / {cfg['lev_down']:g}x · fixed"}
+            "size": f"${cap:,.0f} × {solo.levs_text(cfg)} · fixed"}
 
 
 def _plan_backtest(cap, lev):
@@ -221,7 +221,7 @@ def _today_plan(cards, admin):
         rows.append({"time": "17:03 → 17:30", "what": "Option Picks · put and call with protection", "status": (o.get("today") or {}).get("status", "—"), "next": o.get("next_entry"), "to": "/option-picks"})
     if "saturday" in by:
         s = by["saturday"]
-        rows.append({"time": "Fri 21:30 → Sat 17:04", "what": f"{s['name']} · iron fly", "status": (s.get("today") or {}).get("status", "—") if admin else "—", "next": s.get("next_entry"), "to": "/saturday-sl2x"})
+        rows.append({"time": "Fri 21:30 → Sat 17:30", "what": f"{s['name']} · iron fly", "status": (s.get("today") or {}).get("status", "—") if admin else "—", "next": s.get("next_entry"), "to": "/saturday-sl2x"})
     for k in ("elite", "flush", "runs"):
         if k in by:
             c = by[k]

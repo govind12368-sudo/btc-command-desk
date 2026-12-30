@@ -11,7 +11,7 @@ import { qtyFor } from "@/lib/sizing";
 const lotsAt = (cap, lev, j) => (j?.spot ? Math.round(qtyFor(cap, lev, 2, j.spot) * 1000 * (j.share || 1)) : 0);
 const p1 = (v) => (v == null ? "—" : `${(v * 100).toFixed(1)}%`);
 
-// Saturday Fly paper trading (owner, 5 Dec 2026; the 2x stop was removed on 18 Dec 2026: held to settlement; since 25 Dec 2026 closed at 17:04, before Option Picks). Admin only, paper only:
+// Saturday Fly paper trading (owner, 5 Dec 2026; the 2x stop was removed on 18 Dec 2026: held to settlement; held to the 17:30 settlement; 25-29 Dec 2026 closed at 17:04). Admin only, paper only:
 // the server holds no keys and places no orders. The rule runs on Delta's live data with the backtest's own code (backend/satpaper.py). A trade
 // that opened under the old rule keeps its stop (c.rule_stop is a number); new trades have none (c.rule_stop is null).
 const usd = (v, d = 2) => (v == null ? "—" : `${v < 0 ? "−" : ""}$${n(Math.abs(v), d)}`);
@@ -46,7 +46,7 @@ function Current({ c, size }) {
       {c.why && <Note tone="slate" className="mb-3">{c.why}</Note>}
       {c.legs?.length ? (
         <>
-          {legacy && <Note tone="amber" className="mb-3" data-testid="sp-legacy">This trade opened under the previous rule (stop at {c.rule_stop}× the credit) and keeps it. New trades have no stop: they are closed on Saturday at 17:04, and the wings cap the loss.</Note>}
+          {legacy && <Note tone="amber" className="mb-3" data-testid="sp-legacy">This trade opened under the previous rule (stop at {c.rule_stop}× the credit) and keeps it. New trades have no stop: they are held to Saturday 17:30, and the wings cap the loss.</Note>}
           {legacy && !reach && <Note tone="slate" className="mb-3" data-testid="sp-unreachable">The stop cannot be reached this week: 2× the credit is ${n(c.stop_per_btc, 0)} per BTC, but the wings cap the cost to close at ${n(c.max_cost_per_btc, 0)}. The trade is held to expiry; the wings set the largest loss.</Note>}
           {!c.seen_live && <Note tone="slate" className="mb-3">Rebuilt from Delta's history: the bot was not running at this week's 21:30 entry, so there is no market-price view for it.</Note>}
           <div className="grid grid-cols-2 gap-2 md:grid-cols-4 2xl:grid-cols-8">
@@ -62,7 +62,7 @@ function Current({ c, size }) {
               <Tile label="Cost to close now" value={c.cost_now_per_btc == null ? "—" : usd(c.cost_now_per_btc, 0)} sub={!reach ? `at most ${usd(c.max_cost_per_btc, 0)} (wing width)` : used == null ? "" : `${Math.round(used * 100)}% of the way to the stop`} cls={used >= 0.8 ? "text-red-300" : "text-slate-50"} />
             </> : <>
               <Tile label="Breakeven at expiry (BTC)" value={k && c.credit_per_btc ? `${n(k - c.credit_per_btc, 0)} · ${n(k + c.credit_per_btc, 0)}` : "—"} sub="ends inside: a win · outside: a loss" testid="sp-breakeven" small />
-              <Tile label="Wings (loss capped)" value={kp && kc ? `${n(kp, 0)} · ${n(kc, 0)}` : "—"} sub={c.close_ts ? "no target, no stop: closed Saturday 17:04" : "no stop: held to 17:30 (opened under the old rule)"} cls="text-sky-300" testid="sp-wings" small />
+              <Tile label="Wings (loss capped)" value={kp && kc ? `${n(kp, 0)} · ${n(kc, 0)}` : "—"} sub={c.close_ts ? "no stop: closed Saturday 17:04 (opened under the old rule)" : "no target, no stop: settles Saturday 17:30"} cls="text-sky-300" testid="sp-wings" small />
               <Tile label="Largest possible loss" value={c.far_loss == null ? "—" : mine && c.btc ? signedUsd(c.far_loss / c.btc * q) : signedUsd(c.far_loss)} sub={`BTC at or past a wing · bot ${signedUsd(c.far_loss)}`} cls="text-red-300" testid="sp-far-loss" />
               <Tile label="Cost to close now" value={c.cost_now_per_btc == null ? "—" : usd(c.cost_now_per_btc, 0)} sub={ratio == null ? "" : `${ratio.toFixed(2)}× the credit · 1× is breakeven at marks`} cls={ratio >= 2 ? "text-red-300" : ratio >= 1 ? "text-amber-300" : "text-slate-50"} testid="sp-cost-now" />
             </>}
@@ -128,7 +128,7 @@ export default function SaturdayPaper({ embedded = false, size = null }) {
           <Btn tone="ghost" onClick={reload}>Refresh</Btn>
         </div>
       ) : (
-        <PageHead title="Saturday Fly · Practice trading" sub={`Closed Saturday 17:04, no target, no stop, wings 5%, no trade in volatile weeks · live on Delta's prices with the backtest's own rule · practice only, no orders are placed · next entry ${d.next_entry} (in ${Math.floor(h / 24) ? `${Math.floor(h / 24)} d ` : ""}${Math.floor(h % 24)} h)`}
+        <PageHead title="Saturday Fly · Practice trading" sub={`Held to Saturday 17:30, no target, no stop, wings 5%, no trade in volatile weeks · live on Delta's prices with the backtest's own rule · practice only, no orders are placed · next entry ${d.next_entry} (in ${Math.floor(h / 24) ? `${Math.floor(h / 24)} d ` : ""}${Math.floor(h % 24)} h)`}
           right={<Btn tone="ghost" onClick={reload}>Refresh</Btn>} />
       )}
       {d.vol?.rv30 != null && (
@@ -157,7 +157,7 @@ export default function SaturdayPaper({ embedded = false, size = null }) {
                     <td className={`num ${tone(j.my_cum)}`}>{signedUsd(j.my_cum)}</td>
                     <td className="num whitespace-nowrap text-[13px] text-slate-400">{j.lots} · <span className={tone(j.net)}>{signedUsd(j.net)}</span></td>
                     <td className={`num ${tone(j.my_market)}`}>{j.market_net == null ? <span className="text-slate-500">{j.seen_live ? "—" : "not seen live"}</span> : signedUsd(j.my_market ?? j.market_net)}</td></tr>))}</tbody>
-              </table></div>) : <div className="px-4 py-6 text-center text-[13px] text-slate-500">The first practice trade closes on Saturday at 17:04 IST.</div>}
+              </table></div>) : <div className="px-4 py-6 text-center text-[13px] text-slate-500">The first practice trade settles on Saturday at 17:30 IST.</div>}
           </Card>
         </div>
         <div className="space-y-3">

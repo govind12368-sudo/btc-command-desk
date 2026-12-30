@@ -9,6 +9,11 @@ export const qtyFor = (cap, lev, nlegs, price) => {
   return Math.floor((c * l) / k / p / LOT + 1e-6) * LOT;
 };
 
+/** One Trade Plan, Safer 2 (owner, 30 Dec 2026): each trade's part of the page's one leverage, so 10x = 8x Day Put: Up, 10x Day Put: Range, 5x both strangles.
+ *  The same numbers as backend/solo.py SHARES (tests/test_solo.py compares them). */
+export const SOLO_SHARE = { day_up: 0.8, day_range: 1, night: 0.5, down: 0.5 };
+export const soloLev = (kind, lev) => Math.round((Number(lev) || 0) * (SOLO_SHARE[kind] ?? 1) * 1e4) / 1e4;
+
 /** Delta's margin rule for sold options, the Lot Calculator's own arithmetic (backend/lotcalc.py): capital kept free comes off first and
  *  0.2% is left unused as Delta's own buttons do; each sold leg needs BTC price / leverage per BTC; `extraPerBtc` is everything else per
  *  1 BTC (wings paid in full and the fees of all legs). Used by the Saturday Fly paper page. */

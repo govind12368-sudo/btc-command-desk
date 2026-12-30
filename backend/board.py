@@ -22,7 +22,7 @@ PICKS, FLY, SOLO = "Option Picks", "Saturday Fly", solo.SOLO
 LINK = {PICKS: "/option-picks", FLY: "/saturday-sl2x?tab=paper", SOLO: solo.LINK}
 PICKS_AT = (17, 3)                  # Option Picks' sale (owner, 29 Dec 2026; 17:06 before); its protection is bought a minute earlier
 PICKS_STEPS = ["17:01: TRADE only when all three price checks pass", "17:02: buy the put and the call about 1.5% away, same lots", "17:03: look again, then sell. No stop: it settles at 17:30"]
-FLY_STEPS = ["No trade when BTC's 30-day volatility is above 55.2%", "Buy the put 5% below and the call 5% above at the same moment, same lots", "No stop, no target: close all four options on Saturday at 17:04. Option Picks is skipped that day"]
+FLY_STEPS = ["No trade when BTC's 30-day volatility is above 55.2%", "Buy the put 5% below and the call 5% above at the same moment, same lots", "No stop, no target: hold to Saturday 17:30, Delta settles all four options. Option Picks is skipped that day"]
 
 
 def _at(day, h, m):
@@ -51,11 +51,11 @@ def coming(now, hours=48):
         if now_ts < tp <= now_ts + hours * 3600:
             sat = day.weekday() == 5
             out.append({"ts": tp, "end_ts": _at(day, 17, 30), "expiry": day.isoformat(), "name": PICKS, "needs": None, "title": "Sell the put and the call at BTC's price", "steps": PICKS_STEPS,
-                        "state": "run", "why": "Every day, in any market" + (". Skipped when the Saturday Fly is open: it uses the money until 17:04" if sat else "")})
+                        "state": "run", "why": "Every day, in any market" + (". Skipped when the Saturday Fly is open: it uses the money until 17:30" if sat else "")})
         tf = _at(day, 21, 30)
         if day.weekday() == 4 and tf > now_ts and not any(x["name"] == FLY for x in out):
             sat = day + timedelta(days=1)
-            out.append({"ts": tf, "end_ts": mp.late_ts(sat), "expiry": sat.isoformat(), "name": FLY, "needs": None, "title": "Sell the put and the call at BTC's price, with wings", "steps": FLY_STEPS, "state": "run",
+            out.append({"ts": tf, "end_ts": mp.expiry_ts(sat), "expiry": sat.isoformat(), "name": FLY, "needs": None, "title": "Sell the put and the call at BTC's price, with wings", "steps": FLY_STEPS, "state": "run",
                         "why": "Every Friday, in any market"})
     for x in out:
         x["to"], x["time"], x["day"] = LINK[x["name"]], _hm(x["ts"]), _day_word(x["ts"], now_ts)
@@ -150,7 +150,7 @@ def advice(mn, vol, up, held, now, skipped=None):
         out.append({"tone": "warn" if skip else "ok", "text": f"Saturday Fly: {'SKIP this week' if skip else 'it can trade on Friday'}. BTC's 30-day volatility is {rv:.0%}, {'above' if skip else 'under'} the {vol['line']:.1%} line."})
     today = now.astimezone(IST).date()
     if today.weekday() == 5 and now.timestamp() < _at(today, 17, 30) and not skipped:
-        out.append({"tone": "warn", "text": "Saturday: when the Saturday Fly is open, close it at 17:04 and skip Option Picks today: it needs the same money at 17:02."})
+        out.append({"tone": "warn", "text": "Saturday: when the Saturday Fly is open, leave it: Delta settles it at 17:30. Skip Option Picks today: it needs the same money at 17:02."})
     if skipped:
         out.append({"tone": "warn", "text": f"Option Picks did not trade today: {skipped}."})
     elif held and now.timestamp() < _at(now.astimezone(IST).date(), 17, 30):

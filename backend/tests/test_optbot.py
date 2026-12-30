@@ -276,7 +276,7 @@ def test_the_paper_bots_only_look_sooner():
     q = 1_800_000_000 // 900 * 900
     assert solo.pace(q + 10) == 5 and solo.pace(q + 400) == solo.TICK
     et, _ = sp.times(date(2026, 12, 26))
-    assert solo.pace(solo.late_ts(date(2026, 12, 26)) + 2) == 3 == sp.pace(et + 72000 - sp.LATE + 2) and sp.LATE == mp.LATE == 1560
+    assert solo.pace(solo.late_ts(date(2026, 12, 26)) + 2) == 3 and sp.pace(et + 72000 + 2) == sp.TICK and sp.LATE == 0
     assert sp.pace(et + 300) == 5 and sp.pace(et + 900) == sp.TICK and sp.pace(et - 86400) == sp.TICK
 
 

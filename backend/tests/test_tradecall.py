@@ -79,6 +79,7 @@ def row(**k):
 def test_one_trade_plan_and_the_fly():
     c = tc.from_row("solo", row(), ts(9, 28))
     assert (c["stage"], c["action"], c["clock"], c["lots"]) == ("call", "TRADE", "09:30", 820)
+    assert c["pick"] == "day_up"                                                                                         # the page works out the lots with this trade's own part of the leverage
     assert [x["x"].split(" ")[0] for x in c["do"][:2]] == ["Buy", "Sell"]                                                # the protection first
     c = tc.from_row("solo", row(state="no", pick=None, trade=None, title="09:30 check", why="Down market: no day trade", figures=None), ts(9, 28))
     assert c["action"] == "SKIP" and c["why"] == "Down market: no day trade" and c["do"][0]["x"].startswith("Do not open a trade")
@@ -87,7 +88,7 @@ def test_one_trade_plan_and_the_fly():
     assert tc.from_row("solo", row(state="unknown", why="No BTC price yet"), ts(9, 28))["action"] is None
     f = {"name": "Saturday Fly", "to": "/saturday-sl2x", "ts": ts(21, 30), "title": "Sell the put and the call at BTC's price, with wings", "why": "x"}
     assert tc.from_row("fly", {**f, "state": "no"}, ts(21, 28))["do"][0]["x"].startswith("Do not trade the Saturday Fly this week")
-    assert any("17:04" in x["x"] and "Skip Option Picks" in x["x"] for x in tc.from_row("fly", {**f, "state": "run"}, ts(21, 28))["do"])
+    assert any("17:30" in x["x"] and "nothing to close" in x["x"] and "Skip Option Picks" in x["x"] for x in tc.from_row("fly", {**f, "state": "run"}, ts(21, 28))["do"])
 
 
 def test_it_is_on_every_option_page():

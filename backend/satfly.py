@@ -1,5 +1,5 @@
-"""Saturday Fly journal: the iron fly closed on Saturday at 17:04 IST, and no trade in a volatile week (owner, 29 Dec 2026, "more secure"). Before that: half size in a volatile
-week (22 Dec 2026), closed at 17:04 (25 Dec), held to the 17:30 settlement (18 Dec; satfly_history_hold.json), a stop at 2x the credit (30 Nov, "Saturday SL 2x"; satfly_history_sl2x.json).
+"""Saturday Fly journal: the iron fly held to the Saturday 17:30 settlement at 13x, and no trade in a volatile week (owner, 30 Dec 2026, "Safer 2"). Before that: closed at 17:04 at 10x
+(25 Dec; satfly_history_1704.json), half size in a volatile week (22 Dec 2026), held every week (18 Dec; satfly_history_hold.json), a stop at 2x the credit (30 Nov, "Saturday SL 2x"; satfly_history_sl2x.json).
 
 A backtest journal only: nothing here trades. The trade facts (per 1 BTC per leg, at Delta Exchange India's REAL traded prices, the first real trade within 10 minutes and 2% worse) are in
 satfly_history.json; this module prices them at one fixed size and adds the totals, the yearly and monthly tables and the running capital.
@@ -7,9 +7,10 @@ satfly_history.json; this module prices them at one fixed size and adds the tota
 Fixed size: every trade is sized from the starting capital, whatever the capital is after earlier trades:
     BTC per leg = floor(capital x leverage / 2 sold options / BTC index at entry / 0.001) x 0.001      (Delta's lot is 0.001 BTC)
 The leverage counts BOTH sold options, as Delta's margin does and as the other two strategies do (owner, 29 Dec 2026: "capital properly manage per leg ... practical with Delta Exchange"). Until that day the
-backtest put the whole leverage on each side, so its "10x" was 20x in total: Delta asks twice the capital for that. The Excel's $15,623 (10x on each side) is this page at 20x; at 10x it is $7,805.
+backtest put the whole leverage on each side, so its "10x" was 20x in total: Delta asks twice the capital for that.
+Safer 2: $10,922 at 13x and $4,000. The size grew from 10x while the One Trade Plan's strangles were halved, so the two together keep 97% of the old profit with a smaller drop.
 Volatile week: BTC's 30-day realised volatility above 55.2% at the entry. 112 trades 1 Apr 2024 - 28 Dec 2026, 31 weeks skipped.
-The reference is the workbook "Option Picks One Trade Plan and Saturday Fly together.xlsx": tests/test_satfly.py checks these totals against it.
+The reference is the workbook "Saturday Fly - Safer 2 report.xlsx": tests/test_satfly.py checks these totals against it.
 
 Limits of this backtest (kept here; the owner took the note off the page on 30 Nov 2026):
   - no paper or live trade of this strategy has been placed;
@@ -30,7 +31,7 @@ log = logging.getLogger("satfly")
 HISTORY_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "satfly_history.json")
 NAME = "Saturday Fly"
 CAPITAL = 4000.0
-LEVERAGE = 10.0
+LEVERAGE = 13.0
 LOT = 0.001
 _HIST = {}
 # The rule as the page shows it. Sent to the admin only (viewer.satfly_view keeps a fixed list of keys).
@@ -39,9 +40,9 @@ RULES = [
     {"label": "Entry", "text": "Friday 21:30 IST, for the options that expire on Saturday 17:30: sell the put and the call at the same strike, nearest to the BTC index, "
                                "and buy a put about 5% below and a call about 5% above, with the same lots."},
     {"label": "Target and stop", "text": "No target and no stop. The two bought options limit the loss."},
-    {"label": "Exit", "text": "Saturday 17:04 IST: buy back the two sold options and sell the two bought ones. Option Picks (17:03) is skipped that Saturday, because the Fly still uses the money."},
+    {"label": "Exit", "text": "Hold to Saturday 17:30 IST: Delta settles the four options by itself, nothing to buy back. Option Picks (17:03) is skipped that Saturday, because the Fly still uses the money."},
     {"label": "Lots", "text": "Capital × leverage ÷ 2 ÷ BTC price × 1,000 on each of the four options. The leverage counts the put and the call together, as Delta's margin does. It does not grow with the profit."},
-    {"label": "How it was tested", "text": "Real traded prices on Delta Exchange India: the first real trade within 10 minutes of the entry and the exit, 2% worse, Delta's option fee with its cap, plus 18% GST. "
+    {"label": "How it was tested", "text": "Real traded prices on Delta Exchange India: the first real trade within 10 minutes of the entry, 2% worse, Delta's own settlement price at 17:30, Delta's option fee with its cap, plus 18% GST. "
                                            "112 weeks traded and 31 volatile weeks skipped, 1 April 2024 to 28 December 2026. Every traded week is in the journal, winning or losing."},
 ]
 

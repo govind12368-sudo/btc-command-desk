@@ -12,7 +12,7 @@ import TradeCall from "@/components/desk/TradeCall";
 import PageTabs, { usePageTab } from "@/components/desk/PageTabs";
 import { OneSizeBar, useOneSize } from "@/components/desk/OneSize";
 import SignalCheck from "@/components/desk/SignalCheck";
-import { qtyFor, sizeRows } from "@/lib/sizing";
+import { qtyFor, sizeRows, soloLev } from "@/lib/sizing";
 import { SoloDecision } from "@/components/desk/SoloDecision";
 import { PlanRule } from "@/components/desk/RuleEasy";
 import { ONE } from "@/lib/names";
@@ -26,7 +26,6 @@ const tone = (v) => (v > 0 ? "text-teal-300" : v < 0 ? "text-red-300" : "text-sl
 const MKT = { Up: "text-teal-300", Range: "text-amber-300", Down: "text-red-300" };
 const KIND = { night: "Night Strangle", down: "Down Strangle", day_up: "Day Put: Up", day_range: "Day Put: Range" };
 const KINDS = ["night", "down", "day_up", "day_range"];
-const LEV_OF = { night: "night", down: "down", day_up: "day", day_range: "day" };
 const whenIst = (s) => (!s ? "" : /^\d{4}-/.test(s) ? s.slice(5) : s.replace(/^[A-Za-z]{3} /, ""));
 const timeIst = (s) => (!s ? "" : s.split(" ").pop());
 const ExitCell = ({ exit, at }) => (<td className="whitespace-nowrap text-[12px] leading-tight text-slate-300">{exit}{at && exit && !exit.includes(timeIst(at)) ? <div className="font-mono text-[12px] text-slate-500">{timeIst(at)}</div> : null}</td>);
@@ -48,8 +47,8 @@ function Tile({ label, value, sub, cls = "text-slate-50", testid }) {
   );
 }
 
-// One leverage for the whole page (owner, 29 Dec 2026): the same on all four trades.
-const levOf = (kind, size) => size.lev || 0;
+// One leverage for the whole page; each trade takes its part of it (owner, 30 Dec 2026, Safer 2: 10x = 8x / 10x / 5x / 5x).
+const levOf = (kind, size) => soloLev(kind, size.lev);
 
 // ---------------------------------------------------------------- the ticket: the open trade, or the next check that is expected to trade
 function Ticket({ tk, size }) {
@@ -363,7 +362,7 @@ export default function SoloPlan() {
   const { data: bt } = useFetch("/solo/backtest", 0, { topic: null });
   useEffect(() => { if (data) setD(data); }, [data]);
   const st = d?.settings;
-  const vs = useOneSize("solo", st ? { cap: st.capital, lev: st.lev_day } : null, reload);
+  const vs = useOneSize("solo", st ? { cap: st.capital, lev: st.leverage } : null, reload);
   const tk = d?.ticket;
   const fast = !!tk && tk.state === "next" && tk.matches && tk.seconds_left < 900;
   useEffect(() => { if (!fast) return undefined; const t = setInterval(() => { if (document.visibilityState === "visible") reload(); }, 10000); return () => clearInterval(t); }, [fast]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -375,7 +374,7 @@ export default function SoloPlan() {
   const P = sizeRows([...d.journal].reverse().map((j) => ({ ...j, day: j.expiry })), qty, size.cap);
   const openRows = (d.open || []).map((o) => { const q = qty({ kind: o.kind, nlegs: o.nlegs, spot: o.spot }, size.cap); return { ...o, my_qty: q, my_pnl: o.pnl_now_btc != null ? o.pnl_now_btc * q : null }; });
   const openPnl = openRows.reduce((a, o) => a + (o.my_pnl || 0), 0);
-  const sameSize = st.capital === size.cap && st.lev_day === size.lev && st.lev_night === size.lev && st.lev_down === size.lev;
+  const sameSize = st.capital === size.cap && st.leverage === size.lev;
   const openKind = (d.open || [])[0]?.kind || null;
   const nextRow = (d.decision?.rows || []).find((x) => x.state === "run");
   const next = nextRow ? { kind: nextRow.pick, sure: !nextRow.seat_note } : null;
@@ -388,14 +387,14 @@ export default function SoloPlan() {
       <TradeCall s="solo" />
       <PageTabs value={tab} onChange={setTab} note={s.trades ? `${s.trades} practice trades closed` : undefined} />
       {tab === "today" && <>
-        <OneSizeBar s="solo" vs={vs} forms={[["Day Put", 1], ["Night Strangle or Down Strangle", 2]]} />
+        <OneSizeBar s="solo" vs={vs} forms={[["Day Put: Up", 1, "day_up"], ["Day Put: Range", 1, "day_range"], ["Night Strangle or Down Strangle", 2, "night"]]} />
         <Ticket tk={tk} size={size} />
         <Zones d={d} now={m} />
         <SignalCheck s="solo" />
         <TradeNow s="solo" />
       </>}
       {tab === "rule" && <>
-        <PlanRule trades={d.trades} size={{ ...st, capital: size.cap, lev_day: size.lev, lev_night: size.lev, lev_down: size.lev }} next={next} openKind={openKind} />
+        <PlanRule trades={d.trades} size={size} next={next} openKind={openKind} />
         <SoloDecision s={d.decision} />
         <RulesTab d={d} onSaved={setD} />
       </>}

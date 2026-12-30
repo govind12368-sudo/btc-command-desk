@@ -470,7 +470,7 @@ function MtPlanCalc({ v, setV, levs }) {
 // ---------------------------------------------------------------- One Trade Plan (owner, 23 Dec 2026; first named Solo Plan): one of its four trades at a time
 const SOLO_TRADES = [["night", "Night Strangle"], ["down", "Down Strangle"], ["day_up", "Day Put: Up"], ["day_range", "Day Put: Range"]];
 const SOLO_WHEN = { night: "23:30 the evening before, in a Range market", down: "23:30 the evening before, in a Down market", day_up: "09:30, in an Up market", day_range: "12:30, in a Range market" };
-const SOLO_LEV = { night: "10", down: "10", day_up: "10", day_range: "10" };      // the sizes the practice bot opens on
+const SOLO_LEV = { night: "5", down: "5", day_up: "8", day_range: "10" };      // the sizes the practice bot opens on
 
 /** One Trade Plan: the rule of the chosen trade, its lots by Delta's margin rule, the credit and the largest loss. Server: backend/solocalc.py. */
 function SoloCalc({ v, setV, asked, page }) {
@@ -637,7 +637,7 @@ function FillsForm({ t, onSaved }) {
   );
 }
 
-/** The open Saturday Fly trade on the same chart, every week from Friday 21:30 IST to Saturday 17:04 IST (owner, 4-5 Dec 2026). */
+/** The open Saturday Fly trade on the same chart, every week from Friday 21:30 IST to Saturday 17:30 IST (owner, 4-5 Dec 2026). */
 function OpenTrade({ t, onSaved }) {
   const res = { curve: t.curve, strike: t.strike, price: t.price, breakeven: t.breakeven, now: t.now };
   const h = Math.floor(t.hours_left), m = Math.round((t.hours_left - h) * 60);
@@ -675,7 +675,7 @@ function OpenTrade({ t, onSaved }) {
         </table></div>
       </Card>
       <Expand label="Change to my real fills" testid="open-edit"><FillsForm t={t} onSaved={onSaved} /></Expand>
-      <p className="text-[12px] leading-relaxed text-slate-500">This tab shows every week from Friday 21:30 IST to Saturday 17:04 IST, when the trade is closed. The site holds no keys and does not read your Delta account: the legs are {typed ? "the fills you typed" : "what the backtested rule takes at 21:30"},
+      <p className="text-[12px] leading-relaxed text-slate-500">This tab shows every week from Friday 21:30 IST to Saturday 17:30 IST, when Delta settles the trade. The site holds no keys and does not read your Delta account: the legs are {typed ? "the fills you typed" : "what the backtested rule takes at 21:30"},
         and a stop, a close or any change made on Delta does not show here. The chart is the trade held to expiry with all four legs open.</p>
     </div>
   );
@@ -749,7 +749,7 @@ export default function LotCalculator() {
   const [open, setOpen] = useState(null);                 // the owner's open trade, while one is on (temporary)
   const calcKey = strategy === "open" ? "saturday" : strategy;      // Option Picks has its own form (ClosingCalc): the 17:03 trade, the same as Closing Bell
   const [forms, setForms] = useState(() => ({ picks: { ...BLANK, table: TABLE, ...saved.picks }, saturday: { ...BLANK, size_mode: "auto", ...saved.saturday }, mtplan: { ...BLANK, leverage: "10", keep_free: "0", slot: "up", wing: true, wing_pct: "rule", ...saved.mtplan, ...(saved.mtplan?.wing_rule_v1 ? {} : { wing: true, wing_pct: "rule" }), wing_rule_v1: true, ...(asked === "mtplan" && askedSlot ? { slot: askedSlot } : {}) },
-    solo: { ...BLANK, keep_free: "0", trade: "day_up", ...saved.solo, levs: { ...SOLO_LEV, ...saved.solo?.levs10 }, ...(askedTrade ? { trade: askedTrade } : {}) } }));
+    solo: { ...BLANK, keep_free: "0", trade: "day_up", ...saved.solo, levs: { ...SOLO_LEV, ...saved.solo?.levs2 }, ...(askedTrade ? { trade: askedTrade } : {}) } }));
   const [live, setLive] = useState(true);
   const [quote, setQuote] = useState({});                 // the last answer from Delta, per strategy
   const [res, setRes] = useState(null);
@@ -774,7 +774,7 @@ export default function LotCalculator() {
   useEffect(() => {
     const own = (x) => ({ capital: x.capital, keep_free: x.keep_free, leverage: x.leverage });
     save({ strategy: calcKey, picks: { ...own(forms.picks), table: forms.picks.table }, saturday: { ...own(forms.saturday), size_mode: forms.saturday.size_mode }, mtplan: { ...own(forms.mtplan), slot: forms.mtplan.slot, wing: forms.mtplan.wing, wing_pct: forms.mtplan.wing_pct, wing_rule_v1: true },
-      solo: { capital: forms.solo.capital, keep_free: forms.solo.keep_free, trade: forms.solo.trade, levs10: forms.solo.levs }, page: page.current });
+      solo: { capital: forms.solo.capital, keep_free: forms.solo.keep_free, trade: forms.solo.trade, levs2: forms.solo.levs }, page: page.current });
   }, [strategy, calcKey, forms]);
 
   // the open trade: asked once on arrival (it opens on that tab), then refreshed while that tab is in front
@@ -912,7 +912,7 @@ export default function LotCalculator() {
               </Card>
               {live && q?.ok && <TimeChart title="Premiums and result over time (predicted, from the live marks)" req={{ strategy: calcKey, price: num(f.price), capital: num(f.capital), leverage: num(f.leverage), expiry: q.expiry, qty: res.btc, stop_mult: calcKey === "saturday" ? 0 : 2, stop_scope: calcKey === "saturday" ? "all" : "leg", take: 0,
                 legs: res.legs.map((l) => ({ key: l.key, type: l.label.toLowerCase().includes("put") ? "P" : "C", strike: l.strike, qty_sign: l.side === "SELL" ? -1 : 1, mark: l.premium, entry: l.premium })) }} />}
-              <Card title={sat ? "The four legs" : "The two legs"} pad={false} sub={`${res.leverage}x · Delta blocks $${n(res.margin_per_btc, 0)} per 1 BTC sold${sat ? " · no stop: closed on Saturday at 17:04" : ""}`}><LegsTable res={res} /></Card>
+              <Card title={sat ? "The four legs" : "The two legs"} pad={false} sub={`${res.leverage}x · Delta blocks $${n(res.margin_per_btc, 0)} per 1 BTC sold${sat ? " · no stop: held to Saturday 17:30" : ""}`}><LegsTable res={res} /></Card>
               <Card title={sat ? "What can happen at expiry" : "If SL or target is hit"} pad={false}><Scenarios res={res} /></Card>
               <Expand label="How it is calculated" testid="calc-how">
                 <ul className="list-disc space-y-1 pl-5 text-[13px] leading-relaxed text-slate-400">
@@ -921,7 +921,7 @@ export default function LotCalculator() {
                   <li>{res.sl_note}</li>
                   <li>{res.target_note}</li>
                   {sat && <li>Not known from the tickets: whether Delta lowers the margin of the sold legs once the wings are bought. The calculator assumes it does not, so the lot count is on the safe side.</li>}
-                  <li>{sat ? "Fees" : "The SL loss includes 1% slippage and fees"} ({pct(res.fee_rate, 2)} of position value per side, capped at {pct(res.fee_cap)} of the premium, plus {pct(res.gst, 0)} GST).{sat ? " Paid on entry and at the 17:04 close." : " A fast move can fill a real stop worse."}</li>
+                  <li>{sat ? "Fees" : "The SL loss includes 1% slippage and fees"} ({pct(res.fee_rate, 2)} of position value per side, capped at {pct(res.fee_cap)} of the premium, plus {pct(res.gst, 0)} GST).{sat ? " Paid on entry and at the 17:30 settlement." : " A fast move can fill a real stop worse."}</li>
                 </ul>
               </Expand>
             </>

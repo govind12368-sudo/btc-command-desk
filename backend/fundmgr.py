@@ -7,7 +7,7 @@ It never sends an order. It follows the paper trades of the four, sizes each one
 from the fund's money, and applies the fund's risk rules to decide which trades the fund takes:
 
   money           (owner, 24 Dec 2026) One Trade Plan, Option Picks and Saturday Fly share one pool of $9,000 and never trade at the same time: the One Trade
-                  Plan is closed by 16:55; the Saturday Fly closes at 17:04, and Option Picks (17:03) is skipped on such a Saturday. So whichever trade is open may use the whole pool. Flush Short has its
+                  Plan is closed by 16:55; the Saturday Fly is held to 17:30, and Option Picks (17:03) is skipped on such a Saturday. So whichever trade is open may use the whole pool. Flush Short has its
                   own $500. $500 always stays free. After losses the pool is what is left: the fund's value less Flush Short's money and the free money,
                   never more than $9,000, so a smaller fund trades smaller by itself. Profits do not make it bigger.
   size            the money a trade gets / the capital one "page-size" trade needs
@@ -48,7 +48,7 @@ FLUSH_UNIT = 1000.0                               # margin for one $10,000 Flush
 INFO = {
     "solo": {"name": "One Trade Plan", "to": "/solo-plan", "what": "one trade at a time · 23:30, 09:30 or 12:30 IST, closed by 16:55"},
     "optpicks": {"name": "Option Picks 17:03", "to": "/option-picks", "what": "put and call sold for the last 27 minutes, with protection"},
-    "fly": {"name": "Saturday Fly", "to": "/saturday-sl2x", "what": "Friday 21:30 to Saturday 17:04 · the wings cap the loss"},
+    "fly": {"name": "Saturday Fly", "to": "/saturday-sl2x", "what": "Friday 21:30 to Saturday 17:30 · the wings cap the loss"},
     "flush": {"name": "Flush Short v3", "to": "/flush-short", "what": "SHORT breakdowns, only in a falling market"},
 }
 POOL = ("solo", "optpicks", "fly")                # they share one pool of money, one trade at a time; Flush Short has its own
@@ -58,7 +58,7 @@ LIMITS = {"capital": (100.0, 10_000_000.0), "pool": (0.0, 10_000_000.0), "flush"
           "fund_dd_pct": (1.0, 100.0)}
 WHY_DEFAULT = ("One pool of $9,000 for the One Trade Plan, Option Picks and the Saturday Fly: only one of them is open at a time, because the One Trade Plan is closed by 16:55, and Option Picks is skipped on a Saturday when the Fly is open. "
                "Flush Short has $500 of its own and $500 always stays free. After losses the pool is the money that is left, never more than $9,000. "
-               "Strategy stops are about 1.5 x each strategy's worst backtest drawdown, except the One Trade Plan's: at 10x its worst backtest drawdown is 22.7%, a little more than its 22% stop. They were not tuned to make the history table look better.")
+               "Strategy stops are about 1.5 x each strategy's worst backtest drawdown (One Trade Plan 14.2%, Saturday Fly 17.1% at their page sizes), so 22% leaves the Fly less room than the others. They were not tuned to make the history table look better.")
 STATE = {"computed_at": None, "error": None, "data": None, "history": None, "history_at": 0.0, "integrity": None, "integrity_at": 0.0}
 
 
@@ -416,7 +416,7 @@ def fly_history(cfg=None, stress=False):
         wings = FLY_WINGS * t["spot"]
         q = satfly.size(c["capital"], c["leverage"], t["spot"], t.get("share", 1.0))
         net = t["gross_btc"] - t["fees_btc"]
-        if stress:                                    # both ways: the sold pair (credit + wings) and the wings at the entry; at 17:04 the cost to close (the wings are worth little then)
+        if stress:                                    # both ways: the sold pair (credit + wings) and the wings at the entry; the settlement costs nothing extra, but the test keeps its cost in
             net = _worse(t["gross_btc"], t["credit"] + 2 * wings + abs(t["cost_close"]), t["fees_btc"])
         et, st = satpaper.times(date.fromisoformat(t["day"]))
         out.append({"id": f"fly:{t['day']}", "strat": "fly", "entry_t": et, "exit_t": st - satpaper.LATE, "net": round(net * q, 2), "status": "CLOSED", "label": "Saturday Fly"})
@@ -439,7 +439,7 @@ def history_trades(stress=False, solo_cfg=None, fly_cfg=None):
             continue
         d = date.fromisoformat(r["day"])
         t0 = optpicks.entry_t(OPT_KEY, d)
-        if any(a < t0 < b for a, b in ends):                      # the money is still used by the Saturday Fly (until 17:04): Option Picks is skipped that day (closing.busy)
+        if any(a < t0 < b for a, b in ends):                      # the money is still used by the Saturday Fly (until 17:30): Option Picks is skipped that day (closing.busy)
             continue
         out.append({"id": f"optpicks:{r['day']}", "strat": "optpicks", "entry_t": optpicks.entry_t(OPT_KEY, d), "exit_t": optpicks.settle_t(d), "net": v, "status": "CLOSED",
                     "label": "Put and call sold"})

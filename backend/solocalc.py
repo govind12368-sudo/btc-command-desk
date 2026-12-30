@@ -6,7 +6,7 @@ The same arithmetic and the same answer shape as lotcalc.py, so the page's resul
            money over its two sold legs. The paper bot and the backtest size a trade as capital x leverage / sold legs / BTC price: a few lots
            more, because they do not set the wing and the fees aside. Both figures are shown.
   fee      per leg per side, per 1 BTC: min(rate x BTC price, cap x premium), + 18% GST.
-  wing     Day Put: always the put about 3% lower, on all the lots (the trade is never sized without it). Strangles: the Plan's insurance wing
+  wing     Day Put: always the lower put (about 3% lower for Up, 2% for Range), on all the lots (the trade is never sized without it). Strangles: the Plan's insurance wing
            (its share of the lots comes with the live prices), or none when no wing price is typed.
   result   by where BTC ends, from what the options are worth at expiry. A Day Put and a Night Strangle are bought back at 16:45, 45 minutes
            before expiry, so near the sold strike the real result is a little worse than the chart."""
@@ -20,7 +20,7 @@ import solo
 log = logging.getLogger("solocalc")
 IST, LOT = lc.IST, lc.LOT
 TRADES = ("night", "down", "day_up", "day_range")
-SPEC = {"day_up": {"legs": (("put", "P", -0.005),), "wing": True}, "day_range": {"legs": (("put", "P", -0.005),), "wing": True},
+SPEC = {"day_up": {"legs": (("put", "P", -0.005),), "wing": True}, "day_range": {"legs": (("put", "P", -0.01),), "wing": True},
         "night": {"legs": (("put", "P", -0.04), ("call", "C", 0.04)), "wing": False}, "down": {"legs": (("put", "P", -0.04), ("call", "C", 0.04)), "wing": False}}
 ENTRY = {"night": (23, 30), "down": (23, 30), "day_up": (9, 30), "day_range": (12, 30)}
 
@@ -58,7 +58,7 @@ def calc(inp, day=None):
     for key, typ, off in spec["legs"]:
         k = lc._num(inp.get(f"{key}_strike")) or lc._strike(price * (1 + off))
         w = wprem[key] if wprem[key] and wprem[key] > 0 else None
-        kw = lc._num(inp.get(f"{key}_wing_strike")) or lc._strike(k - solo.WING * price if spec["wing"] else (k * 0.98 if typ == "P" else k * 1.02))
+        kw = lc._num(inp.get(f"{key}_wing_strike")) or lc._strike(k - solo.WINGS[trade] * price if spec["wing"] else (k * 0.98 if typ == "P" else k * 1.02))
         sh = 1.0 if spec["wing"] else lc._num(inp.get(f"{key}_wing_share"))
         sh = 1.0 if sh is None or sh <= 0 or sh > 1 else sh
         legs_in.append((key, typ, k, prem[key], kw, w, sh))

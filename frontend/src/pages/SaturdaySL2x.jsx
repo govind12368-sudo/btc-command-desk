@@ -14,7 +14,7 @@ import { OneSizeBar, useOneSize } from "@/components/desk/OneSize";
 import { qtyFor, satflyAtSize } from "@/lib/sizing";
 
 // Since 29 Dec 2026 (owner): no trade in a volatile week, and one capital and one leverage for the whole page (the practice trades use the same).
-// Saturday Fly, closed on Saturday at 17:04 since 25 Dec 2026 (owner, 30 Nov 2026 as "Saturday SL 2x"; the 2x stop was removed on 18 Dec 2026): the backtest journal at $4,000, fixed size, every entry listed. Read-only: nothing on
+// Saturday Fly, held to the Saturday 17:30 settlement at 13x since 30 Dec 2026 (Safer 2; owner, 30 Nov 2026 as "Saturday SL 2x"; the 2x stop was removed on 18 Dec 2026): the backtest journal at $4,000, fixed size, every entry listed. Read-only: nothing on
 // this page places an order. Users get dates, P&L and capital only (server: viewer.satfly_view); the rule is shown to the admin.
 // Worst trade and max drawdown are not on this page (owner, 30 Nov 2026): they are on Backtest Results (admin only).
 const tone = (v) => (v > 0 ? "text-teal-300" : v < 0 ? "text-red-300" : "text-slate-300");

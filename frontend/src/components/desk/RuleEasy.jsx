@@ -1,5 +1,6 @@
 import React from "react";
 import { n } from "@/lib/fmt";
+import { soloLev } from "@/lib/sizing";
 
 // The rule of a strategy in plain words, first thing to read on its page (owner, 25 Dec 2026: "rule also to be show clear easy to understand"). Admin only: both
 // pages draw it only for the admin. The One Trade Plan's rows come from the server (backend/solo.py trade_cards); the Saturday Fly's are written here and
@@ -34,10 +35,9 @@ export function StepsRule({ items, testid }) {
   );
 }
 
-/** One Trade Plan. trades: the four trades; size: the practice bot's own capital and leverages; next: {kind, sure}; openKind: the trade that is open. */
+/** One Trade Plan. trades: the four trades; size: {cap, lev} of the page; next: {kind, sure}; openKind: the trade that is open. */
 export function PlanRule({ trades, size, next, openKind }) {
-  const lev = (t) => size[t.lev] || 0;
-  const same = new Set(trades.map(lev)).size === 1;
+  const lev = (t) => soloLev(t.kind, size.lev), x = (v) => n(v, v % 1 ? 1 : 0);
   const tag = (t) => (openKind === t.kind ? ["open now", "bg-amber-400 text-slate-950"] : next?.kind === t.kind ? [next.sure ? "expected next" : "next, if no trade is open", "bg-teal-400 text-slate-950"] : null);
   return (
     <Frame title="The rule" sub="four trades, only one open at a time · India time" testid="solo-easy">
@@ -60,28 +60,28 @@ export function PlanRule({ trades, size, next, openKind }) {
             <Row k="Buy to protect" cls="text-teal-300" v={t.short.wing} />
             <Row k="Target" v={t.take ? <>Buy back at <b className="text-teal-300">{Math.round(t.take * 100)}% profit</b> of the premium</> : "None"} />
             <Row k="Close" v={<>{t.take ? "Target not reached: close at " : "Always close at "}<b className="font-mono">{t.close}</b></>} />
-            <Row k="Size" v={<><b className="font-mono">{n(lev(t), 0)}x</b>{t.nlegs > 1 ? ` (${n(lev(t) / 2, lev(t) % 2 ? 1 : 0)}x on the put, ${n(lev(t) / 2, lev(t) % 2 ? 1 : 0)}x on the call)` : " on the put"}</>} />
+            <Row k="Size" v={<><b className="font-mono">{x(lev(t))}x</b>{t.nlegs > 1 ? ` (${x(lev(t) / 2)}x on the put, ${x(lev(t) / 2)}x on the call)` : " on the put"}</>} />
           </dl>
           <p className="mt-1.5 text-[12px] text-slate-400">Backtest: {n(t.bt.trades, 0)} trades, {n(t.bt.win * 100, 1)}% won</p>
         </div>); })}</div>
       <Always items={["One trade at a time. If a trade is still open, the next check is skipped.", "No stop. On a Day Put the option you buy limits the loss fully. On a strangle it covers only part of the lots on many nights, so a very big BTC move can lose more. Never sell without it.",
         "Every trade is closed before 16:57, so the money is free for Option Picks at 17:02.",
-        `Size: ${same ? `${n(lev(trades[0]), 0)}x the capital on every trade` : "the capital times the leverage of the trade"}. With $${n(size.capital, 0)} at ${n(lev(trades[0]), 0)}x you sell options on $${n(size.capital * lev(trades[0]), 0)} of BTC.`,
+        `Size: every trade has its own, all from the page's one leverage of ${x(size.lev)}x. The strangles are half, because a big move at night can cost more than their protection covers.`,
         "Never on a Saturday expiry: that day belongs to the Saturday Fly."]} />
     </Frame>
   );
 }
 
 // Saturday Fly, in the order you do it. Checked against satpaper.py and satfly.py by tests/test_sysaudit.py.
-const FLY = { open: "Friday 21:30", close: "Saturday 17:04", wing: "5%", vol: "55.2%" };
-export function FlyRule({ lev = 10, rv = null }) {
+const FLY = { open: "Friday 21:30", close: "Saturday 17:30", wing: "5%", vol: "55.2%" };
+export function FlyRule({ lev = 13, rv = null }) {
   const skip = rv != null && rv > 0.552;
   return (
     <Frame title="The rule" sub="one trade a week · India time" testid="fly-easy">
       <dl className="grid gap-x-8 divide-y divide-line/60 md:grid-cols-2 md:divide-y-0">
         <Row k="Look first" v={<>BTC's 30-day volatility. Above {FLY.vol}: <b className="text-red-300">SKIP</b> the week{rv != null ? <>. Now {n(rv * 100, 1)}%: <b className={skip ? "text-red-300" : "text-teal-300"}>{skip ? "SKIP" : "TRADE"}</b></> : null}</>} />
         <Row k="Open" v={<b className="font-mono">{FLY.open}</b>} />
-        <Row k="Close" v={<><b className="font-mono">{FLY.close}</b>, always, in profit or in loss</>} />
+        <Row k="Close" v={<><b className="font-mono">{FLY.close}</b>. Do nothing: Delta settles all four options by itself</>} />
         <Row k="Sell" cls="text-amber-300" v="1 put and 1 call at BTC's price (the same strike), Saturday 17:30 expiry" />
         <Row k="Target" v="None" />
         <Row k="Buy to protect" cls="text-teal-300" v={`1 put ${FLY.wing} below and 1 call ${FLY.wing} above, on all the lots`} />

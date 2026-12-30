@@ -121,7 +121,7 @@ def test_saturday_fly_and_one_trade_plan_rows_are_their_pages_numbers():
     assert fly["yearly"] == {y["year"]: y["net"] for y in o["yearly"] if y["year"] != "Total"} and "Total" not in fly["yearly"]
     one = by[solo.SOLO]
     s = solo.backtest_data()["summary"]
-    assert (one["trades"], one["wins"], one["net"], one["capital"], one["page"]) == (981, 873, 11757.39, 4000.0, "/solo-plan")
+    assert (one["trades"], one["wins"], one["net"], one["capital"], one["page"]) == (977, 899, 8013.75, 4000.0, "/solo-plan")
     assert abs(one["per_year"] - s["per_year"]) < 0.0006 and one["yearly"] == s["years"]          # the same yearly figure as its own page
     assert one["status"] == fly["status"] == "Proven" and one["stage"] == fly["stage"] == "Paper trading"
     assert "not a clean unseen year" in one["note"] and "few trades" in fly["note"]                # the limits are said on the row
@@ -135,7 +135,7 @@ def test_one_trade_plan_row_follows_the_bots_own_sizes():
     a = asyncio.run(research.one_trade(dict(solo.DEFAULTS)))
     b = asyncio.run(research.one_trade({**solo.DEFAULTS, "capital": 8000.0}))
     assert abs(b["net"] - 2 * a["net"]) < 0.01 * a["net"] and b["capital"] == 8000.0 and abs(b["return"] - a["return"]) < 0.02      # lots round down
-    assert a["trades"] == b["trades"] == 981
+    assert a["trades"] == b["trades"] == 977
 
 
 def test_two_new_ideas_are_counted_once_each():

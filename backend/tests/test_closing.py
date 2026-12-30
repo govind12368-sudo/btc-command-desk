@@ -137,11 +137,12 @@ def test_the_second_look_stops_the_sale(bot):
 
 
 def test_no_trade_while_the_money_is_used(bot):
-    """One account: the Saturday Fly closes at 17:04, after the protection has to be bought. The One Trade Plan is over by 16:55."""
+    """One account: the Saturday Fly is held to 17:30 (30 Dec 2026), long after the protection has to be bought. The One Trade Plan is over by 16:55."""
     async def go():
         T = cb.times(D)
-        await bot["db"].satpaper_trades.insert_one({"_id": D.isoformat(), "status": "open", "close": T["settle"] - 1560})
-        assert "Saturday Fly" in await cb.busy(D, 0)
+        await bot["db"].satpaper_trades.insert_one({"_id": D.isoformat(), "status": "open", "close": None})
+        assert await cb.busy(D, 0) == "The Saturday Fly still uses the money until 17:30"
+        await bot["db"].satpaper_trades.update_one({"_id": D.isoformat()}, {"$set": {"close": T["settle"] - 1560}})     # a trade kept under the older close: its own time
         await cb.step(ts(17, 1)); doc = await bot["db"][cb.COLL].find_one({"_id": D.isoformat()})
         assert doc["status"] == "skipped" and "17:04" in doc["signal"]["why"]
         await bot["db"].satpaper_trades.update_one({"_id": D.isoformat()}, {"$set": {"status": "closed"}})

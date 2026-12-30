@@ -11,7 +11,7 @@ import { n, signedUsd } from "@/lib/fmt";
 const SPAN = { picks: 86400, solo: 86400, fly: 7 * 86400 };
 // Target, stop and close of each trade, always shown with it (owner, 25 Dec 2026: "the target is not showing"). tests/test_sysaudit.py compares them with the rules.
 const PLAN = {
-  picks: ["none", "none, the bought put and call limit the loss", "settles at 17:30"], fly: ["none", "none, the wings limit the loss", "Saturday 17:04"],
+  picks: ["none", "none, the bought put and call limit the loss", "settles at 17:30"], fly: ["none", "none, the wings limit the loss", "settles Saturday 17:30"],
   night: ["50% of the premium", "none, the wings limit the loss", "16:45"], down: ["80% of the premium", "none, the wings limit the loss", "16:55"], day: ["none", "none, the wing limits the loss", "16:45"],
 };
 const planOf = (s, title = "") => PLAN[s !== "solo" ? s : /Night Strangle/.test(title) ? "night" : /Down Strangle/.test(title) ? "down" : /Day Put/.test(title) ? "day" : ""];

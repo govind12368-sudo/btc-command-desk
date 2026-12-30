@@ -47,8 +47,8 @@ def test_decision_table():
     assert [pick("up", m) for m in ("Up", "Range", "Down")] == ["day_up", None, None]
     assert [pick("range", m) for m in ("Up", "Range", "Down")] == [None, "day_range", None]
     assert solo.decide("up", "Range") == (None, "market", "Range market: no trade at 09:30. The 12:30 check can sell the Day Put")
-    assert {k: (v["take"], v["hold"], v["lev"]) for k, v in solo.KINDS.items()} == {"night": (0.5, False, "lev_night"), "down": (0.8, False, "lev_down"), "day_up": (None, False, "lev_day"),
-                                                                                       "day_range": (None, False, "lev_day")}
+    assert {k: (v["take"], v["hold"], v["lev"]) for k, v in solo.KINDS.items()} == {"night": (0.5, False, "lev_night"), "down": (0.8, False, "lev_down"), "day_up": (None, False, "lev_up"),
+                                                                                       "day_range": (None, False, "lev_range")}
     assert {k: v["close"] for k, v in solo.KINDS.items()} == {"night": "16:45", "down": "16:55", "day_up": "16:45", "day_range": "16:45"}      # all before Option Picks at 17:06
     rows = solo.table_view()
     assert [(r["time"], r["Up"], r["Range"], r["Down"]) for r in rows] == [("23:30", "No trade", "Night Strangle", "Down Strangle"), ("09:30", "Day Put: Up", "Wait for 12:30", "No trade"),
@@ -161,9 +161,10 @@ def book(rows_, cap, lev, max_lots=None):
 def test_the_card_matches_the_backtest_file():
     h = json.load(open(os.path.join(HERE, "..", "solo_history.json")))
     T, B = h["trades"], solo.BACKTEST
-    lev = {"day_up": B["lev_day"], "day_range": B["lev_day"], "night": B["lev_night"], "down": B["lev_down"]}
+    lev = {k: B[v["lev"]] for k, v in solo.KINDS.items()}
+    assert lev == {"night": 5, "down": 5, "day_up": 8, "day_range": 10} and B["leverage"] == 10       # Safer 2 (owner, 30 Dec 2026)
     nets, bal, dd = book(T, B["capital"], lev)
-    assert len(T) == B["trades"] == 981 and sum(p > 0 for p in nets) == B["wins"] and sum(p <= 0 for p in nets) == B["losses"]
+    assert len(T) == B["trades"] == 977 and sum(p > 0 for p in nets) == B["wins"] and sum(p <= 0 for p in nets) == B["losses"]
     assert round(bal - B["capital"], 2) == B["net_fixed"] and round(dd, 2) == B["max_dd"] and round(min(nets), 2) == B["worst"] and T[nets.index(min(nets))]["day"] == B["worst_day"]
     assert round(B["wins"] / B["trades"], 3) == B["win_rate"] and round(dd / B["capital"], 3) == B["max_dd_pct"]
     assert {y: round(sum(p for r, p in zip(T, nets) if r["day"][:4] == y), 2) for y in ("2024", "2025", "2026")} == B["years"]
@@ -203,7 +204,8 @@ def test_the_backtest_rows_follow_the_rules():
         assert d.weekday() != 5 and r["exit_ts"] <= mp.expiry_ts(d)
         if r["kind"] in ("day_up", "day_range"):
             assert len(r["legs"]) == 1 and r["legs"][0][2] == "P" and len(r["wings"]) == 1 and r["wings"][0][3] == 1.0 and r["exit"] == "Close 16:45" and hm(r["exit_ts"]) == "16:45"
-            off = -0.005                                                                              # both Day Puts (Up since 29 Dec 2026)
+            off, wing = (-0.005, 0.03) if r["kind"] == "day_up" else (-0.01, 0.02)                    # Safer 2 (owner, 30 Dec 2026): the Range put 1% below, its wing 2% lower
+            assert solo.WINGS[r["kind"]] == wing and mp.SLOTS[solo.KINDS[r["kind"]]["slot"]]["legs"] == (("P", off),)
             assert abs(r["legs"][0][1] - r["spot"] * (1 + off)) <= solo.NEAR * r["spot"] + 1e-6 and r["wings"][0][1] < r["legs"][0][1] - solo.WING_MIN * r["spot"]
             assert (r["market"], hm(r["entry_ts"])) == (("Up", "09:30") if r["kind"] == "day_up" else ("Range", "12:30"))
             assert r["kind"] != "day_up" or r["ch24"] >= solo.FALL
@@ -211,8 +213,11 @@ def test_the_backtest_rows_follow_the_rules():
             assert len(r["legs"]) == 2 and hm(r["entry_ts"]) == "23:30" and r["market"] == ("Range" if r["kind"] == "night" else "Down")
             assert r["exit"] in (("Take 50%", "Close 16:45") if r["kind"] == "night" else ("Take 80%", "Close 16:55"))
             assert r["exit"] != "Close 16:55" or hm(r["exit_ts"]) == "16:55"
+    for k, w in solo.WINGS.items():                                                                # the protection sits at its distance (the first months had few listed strikes)
+        gap = sorted(abs((r["legs"][0][1] - r["wings"][0][1]) / r["spot"] - w) for r in T if r["kind"] == k)
+        assert gap[len(gap) // 2] < 0.002 and gap[int(len(gap) * 0.95)] < 0.01, k
     bt = solo.backtest_data()
-    assert len(bt["trades"]) == 981 and bt["trades"][0]["nlegs"] in (1, 2) and bt["summary"] is solo.BACKTEST and bt["max_lots"] == 5000
+    assert len(bt["trades"]) == 977 and bt["trades"][0]["nlegs"] in (1, 2) and bt["summary"] is solo.BACKTEST and bt["max_lots"] == 5000
     assert {t["kind"] for t in solo.trade_cards()} == set(solo.KINDS) and [t["name"] for t in solo.trade_cards()] == ["Night Strangle", "Down Strangle", "Day Put: Up", "Day Put: Range"]
 
 
@@ -279,7 +284,7 @@ def strangle_marks(m, later=None):
 
 def day_put_marks(m):
     m.set("P-BTC-45000", (0, 390.0), (T_UP + 3600, 200.0))
-    m.set("P-BTC-44800", (0, 300.0), (T_UP + 3600, 150.0))                                         # 0.5% below 45,000: the put both Day Puts sell
+    m.set("P-BTC-44800", (0, 300.0), (T_UP + 3600, 150.0))                                         # 0.5% below 45,000: the put the Day Put: Up sells
     m.set("P-BTC-44600", (0, 200.0))
     for k, v in ((43800, 50.0), (43600, 45.0), (43400, 40.0)):                                   # the wing's candidates (43,200 is the strangle's put: left alone)
         m.set(f"P-BTC-{k}", (0, v), (T_UP + 3600, 9.0))
@@ -302,12 +307,12 @@ def test_engine_night_strangle_target_then_the_day_put_takes_the_free_seat(monke
         assert "status" not in await tick("night", T_NIGHT + 30)                                   # not before one minute after the check
         n = await tick("night", T_NIGHT + 61)
         assert (n["status"], n["kind"], n["take"], n["hold"], n["market"]) == ("open", "night", 0.5, False, "Range")
-        assert [l[1] for l in n["legs"]] == [43200.0, 46800.0] and n["qty"] == pytest.approx(0.444) and n["settings"] == {"capital": 4000.0, "leverage": 10.0}
+        assert [l[1] for l in n["legs"]] == [43200.0, 46800.0] and n["qty"] == pytest.approx(0.222) and n["settings"] == {"capital": 4000.0, "leverage": 5.0}      # half the page's 10x (Safer 2)
         assert [(w["k"], w["share"]) for w in n["wings"]] == [(42800.0, 1.0), (47200.0, 1.0)]       # the Plan's insurance wing: the nearest one within 10% of the premium
         n = await tick("night", at(2026, 12, 24, 2, 31))
         assert (n["status"], n["rule"]["exit"], n["rule"]["exit_ts"]) == ("closed", "Take 50%", at(2026, 12, 24, 2, 15)) and n["rule"]["net"] > 0
         u = await tick("up", T_UP + 61)                                                            # Up market, BTC flat over 24 hours, seat free
-        assert (u["status"], u["kind"], u["take"], u["hold"]) == ("open", "day_up", None, False) and u["legs"][0][1] == 44800.0 and u["qty"] == pytest.approx(0.888)
+        assert (u["status"], u["kind"], u["take"], u["hold"]) == ("open", "day_up", None, False) and u["legs"][0][1] == 44800.0 and u["qty"] == pytest.approx(0.711)      # 8x
         assert [(w["k"], w["qty"], w["share"]) for w in u["wings"]] == [(43400.0, u["qty"], 1.0)]   # 3% of 45,000 below the sold strike (44,800), on all the lots
         g = await tick("range", T_RANGE + 61)
         assert g["status"] == "no trade" and "the seat is taken by Day Put: Up (open since 24 Dec 09:30)" in g["why"]
@@ -316,7 +321,7 @@ def test_engine_night_strangle_target_then_the_day_put_takes_the_free_seat(monke
         assert (u["status"], r["exit"], r["exit_ts"]) == ("closed", "Close 16:45", T_CLOSE)
         fee = lambda px: min(0.0001 * 45000, 0.035 * px) * 1.18
         want = (300 - 3.0) - (150 + 1.5) - fee(300) - fee(150) - (40 + 0.4 + fee(40)) + (9 - 0.1 - fee(9))      # sold at the mark less 1%, bought back plus 1%, the wing bought and sold back
-        assert r["net_btc"] == pytest.approx(want) and r["net"] == pytest.approx(want * 0.888, abs=0.01)
+        assert r["net_btc"] == pytest.approx(want) and r["net"] == pytest.approx(want * 0.711, abs=0.01)
         ev = [e["text"] async for e in fake[solo.EVENTS].find({})]
         assert any(t.startswith("Wed 23 Dec 23:30 check: Range market") and "Night Strangle. Sold 43,200 P / 46,800 C (expiry 24 Dec)" in t for t in ev)      # the evening before the expiry
         assert any(t.startswith("Thu 24 Dec 12:30 check: no trade") for t in ev) and any(t.startswith("Thu 24 Dec 16:45: Day Put: Up closed (Close 16:45)") and "The seat is free" in t for t in ev)
@@ -379,7 +384,7 @@ def test_engine_down_strangle_is_closed_at_1655_and_day_put_needs_its_wing(monke
             docs[:] = [x for x in docs if x["_id"] != d["_id"]] + [d]
             return d
         d = await tick("night", T_NIGHT + 61)
-        assert (d["status"], d["kind"], d["take"], d["hold"], d["qty"]) == ("open", "down", 0.8, False, pytest.approx(0.444)) and d["close_at"] == T_LATE      # $4,000 x 10 / 2 / 45,000
+        assert (d["status"], d["kind"], d["take"], d["hold"], d["qty"]) == ("open", "down", 0.8, False, pytest.approx(0.222)) and d["close_at"] == T_LATE      # $4,000 x 5 / 2 / 45,000
         assert (await tick("up", T_UP + 61))["why"].startswith("Down market: no day trade") and (await tick("range", T_RANGE + 61))["status"] == "no trade"
         d = await tick("night", T_CLOSE + 120)
         assert d["status"] == "open" and solo.seat(docs, T_CLOSE + 60) is d                         # no buy-back at 16:45
@@ -426,8 +431,9 @@ def test_engine_down_strangle_is_closed_at_1655_and_day_put_needs_its_wing(monke
         b, bad = await solo._day_put(THU, "solo_up", T_UP, 45000.0, m2.prods, size)
         assert bad is None and b["legs"] == [("P-BTC-44800", 44800.0, "P")] and b["wings"][0]["k"] == 43400.0 and b["wings"][0]["qty"] == 0.444
         m2.now = T_RANGE + 61
-        b, _ = await solo._day_put(THU, "solo_range", T_RANGE, 45000.0, m2.prods, size)             # the same strikes at 12:30
-        assert b["legs"][0][1] == 44800.0 and b["wings"][0]["k"] == 43400.0
+        m2.set("P-BTC-44600", (0, 190.0)); m2.set("P-BTC-43600", (0, 45.0)); m2.set("P-BTC-43800", (0, 50.0))
+        b, _ = await solo._day_put(THU, "solo_range", T_RANGE, 45000.0, m2.prods, size)             # Safer 2: 1% below 45,000 = 44,550 -> 44,600; the wing 2% of 45,000 lower = 43,700 -> 43,600
+        assert b["legs"][0][1] == 44600.0 and b["wings"][0]["k"] == 43600.0 and b["wings"][0]["qty"] == 0.444
         far = {s: p for s, p in m2.prods.items() if p["k"] not in (44400.0, 44600.0, 44800.0, 45000.0)}      # nothing within 0.6% of 45,000 from 44,775
         assert (await solo._day_put(THU, "solo_up", T_UP, 45000.0, far, size))[1].startswith("no listed put with a price within 0.6%")
     asyncio.run(build())
@@ -437,7 +443,7 @@ def test_live_chain_pick_and_texts():
     ch = {f"P-BTC-{k}": {"k": float(k), "type": "P", "mark": v, "bid": v - 1, "ask": v + 1} for k, v in ((45200, 400.0), (45000, 300.0), (44800, 240.0), (43800, 46.0), (43600, 40.0), (43400, 35.0))}
     ch["C-BTC-45000"] = {"k": 45000.0, "type": "C", "mark": 280.0}
     assert solo.day_put_pick(ch, "day_up", 45060.0) == ("P-BTC-44800", "P-BTC-43400")               # 0.5% below 45,060 = 44,835; wing 44,800 - 1,352 = 43,448
-    assert solo.day_put_pick(ch, "day_range", 45060.0) == ("P-BTC-44800", "P-BTC-43400")            # 0.5% below = 44,835; wing 44,800 - 1,352 = 43,448
+    assert solo.day_put_pick(ch, "day_range", 45060.0) == ("P-BTC-44800", "P-BTC-43800")            # Safer 2: 1% below = 44,609, nearest listed 44,800; wing 44,800 - 901 = 43,899
     assert solo.day_put_pick(ch, "day_up", 46000.0) is None                                         # no put within 0.6%
     assert solo.day_put_pick({k: v for k, v in ch.items() if v["k"] > 44700}, "day_up", 45300.0) == ("P-BTC-45000", "P-BTC-44800")      # nothing 3% lower listed: the lowest one, if at least 0.4% lower
     assert solo.day_put_pick({k: v for k, v in ch.items() if v["k"] > 44900}, "day_up", 45300.0) == ("P-BTC-45000", None)
@@ -455,14 +461,17 @@ def test_settings_validation(monkeypatch):
     monkeypatch.setattr(mp, "db", fake)
 
     async def go():
-        assert await solo.settings() == {"enabled": True, "capital": 4000.0, "lev_day": 10.0, "lev_night": 10.0, "lev_down": 10.0}
-        for bad in ({"lev_day": 51}, {"capital": 0}, {"lev_night": "x"}, {}, {"leverage": 51}, {"leverage": "x"}):
+        assert await solo.settings() == {"enabled": True, "capital": 4000.0, "leverage": 10.0, "lev_up": 8.0, "lev_range": 10.0, "lev_night": 5.0, "lev_down": 5.0}
+        # a size saved before Safer 2 (owner, 30 Dec 2026): the capital stays, the old leverage of all four trades is not used any more
+        await fake[solo.STATE].insert_one({"_id": "settings", "enabled": True, "capital": 8000.0, "lev_day": 12.0, "lev_night": 12.0, "lev_down": 12.0})
+        assert await solo.settings() == {"enabled": True, "capital": 8000.0, "leverage": 10.0, "lev_up": 8.0, "lev_range": 10.0, "lev_night": 5.0, "lev_down": 5.0}
+        for bad in ({"lev_up": 5}, {"capital": 0}, {"lev_night": "x"}, {}, {"leverage": 51}, {"leverage": "x"}):
             with pytest.raises(ValueError):
                 await solo.save_settings(bad, "t")
-        await solo.save_settings({"capital": 8000, "lev_day": 4, "enabled": False}, "t")
-        assert await solo.settings() == {"enabled": False, "capital": 8000.0, "lev_day": 4.0, "lev_night": 10.0, "lev_down": 10.0}
-        await solo.save_settings({"capital": 8000, "leverage": 6}, "t")                             # the page's one leverage: the same on all four trades (owner, 29 Dec 2026)
-        assert await solo.settings() == {"enabled": False, "capital": 8000.0, "lev_day": 6.0, "lev_night": 6.0, "lev_down": 6.0}
+        await solo.save_settings({"capital": 6000, "enabled": False}, "t")
+        assert await solo.settings() == {"enabled": False, "capital": 6000.0, "leverage": 10.0, "lev_up": 8.0, "lev_range": 10.0, "lev_night": 5.0, "lev_down": 5.0}
+        await solo.save_settings({"capital": 8000, "leverage": 6}, "t")                             # the page's one leverage: every trade keeps its part of it
+        assert await solo.settings() == {"enabled": False, "capital": 8000.0, "leverage": 6.0, "lev_up": 4.8, "lev_range": 6.0, "lev_night": 3.0, "lev_down": 3.0}
         assert (await mp.settings())["capital"] == mp.DEFAULTS["capital"]                           # the Plan's settings are separate
         d = await solo.dashboard(light=True)
         assert d["settings"]["enabled"] is False and d["ticket"] is None and d["journal"] == [] and len(d["trades"]) == 4 and len(d["rules"]) == 7
@@ -493,13 +502,13 @@ def test_the_board_and_the_menu_know_the_solo_plan():
 
 
 def test_the_name_changed_and_nothing_else():
-    """Owner, 23 Dec 2026: "Solo Plan" became "One Trade Plan". The address, the collections, the checks and the table stay. Sizes: 10x on every trade (owner, 25 Dec 2026)."""
+    """Owner, 23 Dec 2026: "Solo Plan" became "One Trade Plan". The address, the collections, the checks and the table stay. Sizes: Safer 2 (owner, 30 Dec 2026)."""
     assert solo.SOLO == "One Trade Plan" and solo.NAME.startswith("One Trade Plan") and solo.LINK == "/solo-plan"
     assert (solo.COLL, solo.EVENTS, solo.STATE) == ("solo_trades", "solo_events", "solo_state")
-    assert solo.DEFAULTS == {"enabled": True, "capital": 4000.0, "lev_day": 10.0, "lev_night": 10.0, "lev_down": 10.0}
+    assert solo.DEFAULTS == {"enabled": True, "capital": 4000.0, "leverage": 10.0, "lev_up": 8.0, "lev_range": 10.0, "lev_night": 5.0, "lev_down": 5.0}
     assert solo.TABLE == {"night": {"Up": None, "Range": "night", "Down": "down"}, "up": {"Up": "day_up", "Range": None, "Down": None}, "range": {"Up": None, "Range": "day_range", "Down": None}}
     assert {k: (v["take"], v["hold"]) for k, v in solo.KINDS.items()} == {"night": (0.5, False), "down": (0.8, False), "day_up": (None, False), "day_range": (None, False)}
-    assert (solo.FALL, solo.NEAR, solo.WING, solo.WING_MIN) == (-0.02, 0.006, 0.03, 0.004)
+    assert (solo.FALL, solo.NEAR, solo.WINGS, solo.WING_MIN) == (-0.02, 0.006, {"day_up": 0.03, "day_range": 0.02}, 0.004)
     for text in solo.RULES + [p["do"] + p["dont"] for p in solo.PLAYBOOK]:
         assert "Solo" not in text and "Market Plan" not in text                                   # the rules never named the plan or the retired strategies
 
@@ -535,7 +544,7 @@ def test_calculator_day_put():
     assert r["max_loss"] == pytest.approx(worst, abs=0.01) and -0.14 < r["max_loss"] / 4000 < -0.12
     sc = {s["key"]: s for s in r["scenarios"]}
     assert sc["m-10"]["pnl"] == sc["max"]["pnl"] == r["max_loss"] and sc["m-1"]["pnl"] == pytest.approx((260 - 450 - fee(300) - fee(40) - fee(450)) * 0.44, abs=0.01)
-    assert "take" not in sc and sc["bt_worst"]["pnl"] == pytest.approx(-623.88 * (0.44 * 45000) / 40000, abs=0.01)      # the backtest's worst Day Put: Up at this size
+    assert "take" not in sc and sc["bt_worst"]["pnl"] == pytest.approx(-498.72 * (0.44 * 45000) / 32000, abs=0.01)      # the backtest's worst Day Put: Up at this size
     assert r["curve"][0]["pnl"] == pytest.approx(r["max_loss"], abs=0.01) and r["curve"][-1]["pnl"] == r["best"] and r["breakeven"] == [44740.0]
     miss = solocalc.calc({"trade": "day_range", "capital": 4000, "price": 45000, "put": 240})
     assert not miss["ok"] and miss["leverage"] == 10.0 and any("never sold without its wing" in x for x in miss["missing"])
@@ -545,7 +554,7 @@ def test_calculator_strangles():
     base = {"capital": 4000, "price": 45000, "put": 30, "call": 25, "put_strike": 43200, "call_strike": 46800, "put_wing": 2, "put_wing_strike": 42800, "put_wing_share": 1.0,
             "call_wing": 2, "call_wing_strike": 47200, "call_wing_share": 0.5}
     n = solocalc.calc({"trade": "night", **base}, date(2026, 12, 23))
-    assert n["ok"] and n["leverage"] == 10.0 and n["take"] == 0.5 and n["end"] == "16:45" and not n["wing_full"] and not n["max_loss_capped"] and n["paper_lots"] == 444
+    assert n["ok"] and n["leverage"] == 5.0 and n["take"] == 0.5 and n["end"] == "16:45" and not n["wing_full"] and not n["max_loss_capped"] and n["paper_lots"] == 222
     assert [l["lots"] for l in n["legs"]] == [n["lots"], n["lots"], n["lots"], n["lots"] // 2]
     fee = lambda px: min(0.0001 * 45000, 0.035 * px) * 1.18
     q = n["lots"] * 0.001
@@ -554,7 +563,7 @@ def test_calculator_strangles():
     assert sc["m-10"]["pnl"] == pytest.approx((52 - (2700 - 2300) - (fee(30) + fee(25) + fee(2) * 1.5) - fee(2700) - fee(2300)) * q, abs=0.01)      # the put side has a full wing
     assert sc["m10"]["pnl"] < sc["m-10"]["pnl"] and n["breakeven"] == [43148.0, 46852.0]            # the call wing covers half the lots only
     d = solocalc.calc({"trade": "down", **base, "call_wing_share": 1.0}, date(2026, 12, 23))
-    assert d["leverage"] == 10.0 and d["take"] == 0.8 and d["end"] == "16:55" and d["wing_full"] and d["max_loss_capped"] and d["lots"] == n["lots"] == 443      # the same leverage since 25 Dec 2026
+    assert d["leverage"] == 5.0 and d["take"] == 0.8 and d["end"] == "16:55" and d["wing_full"] and d["max_loss_capped"] and d["lots"] == n["lots"] == 221      # the same leverage on both strangles
     assert {s["key"]: s for s in d["scenarios"]}["take"]["label"] == "Target reached: 80% of the premium kept"
     bare = solocalc.calc({"trade": "night", "capital": 4000, "price": 45000, "put": 30, "call": 25})
     assert bare["ok"] and not bare["hedged"] and any("No wing price typed" in w["text"] for w in bare["warnings"])
@@ -568,17 +577,23 @@ def test_calculator_next_entry():
     assert solocalc.next_entry("day_range", datetime(2026, 12, 23, 17, 0, tzinfo=mp.IST))[0] == THU
     fri = datetime(2026, 12, 25, 18, 0, tzinfo=mp.IST)
     assert solocalc.next_entry("night", fri)[0] == date(2026, 12, 27) and solocalc.next_entry("day_range", fri)[0] == date(2026, 12, 27)      # never a Saturday expiry; Sunday trades
-    assert solocalc.default_leverage("day_range") == solocalc.default_leverage("night") == solocalc.default_leverage("down") == 10.0
+    assert [solocalc.default_leverage(k) for k in ("day_up", "day_range", "night", "down")] == [8.0, 10.0, 5.0, 5.0]
 
 
-def test_ten_times_on_every_trade_and_the_easy_rule():
-    """Owner, 25 Dec 2026: "deploy One Trade Plan 10x / 10x / 10x" and "rule also to be show clear easy to understand"."""
-    assert [solo.DEFAULTS[k] for k in solo.LEV_KEYS] == [solo.BACKTEST[k] for k in solo.LEV_KEYS] == [10, 10, 10]
+def test_safer_2_sizes_and_the_easy_rule():
+    """Owner, 30 Dec 2026: Safer 2, 8x / 10x / 5x / 5x from the page's one leverage. Owner, 25 Dec 2026: "rule also to be show clear easy to understand"."""
+    assert [solo.DEFAULTS[k] for k in solo.LEV_KEYS] == [solo.BACKTEST[k] for k in solo.LEV_KEYS] == [8, 10, 5, 5] and solo.levs_text(solo.DEFAULTS) == "8x / 10x / 5x"
+    from pathlib import Path
+    import re
+    src = Path(__file__).resolve().parents[2] / "frontend/src/lib/sizing.js"
+    if src.exists():                                                                              # the page works the same parts out by itself
+        js = {k: float(v) for k, v in re.findall(r"(\w+): ([\d.]+)", re.search(r"SOLO_SHARE = \{(.*?)\}", src.read_text()).group(1))}
+        assert js == {k: solo.SHARES[v["lev"]] for k, v in solo.KINDS.items()}
     cards = {t["kind"]: t for t in solo.trade_cards()}
     assert {k: (t["time"], t["close"], t["take"]) for k, t in cards.items()} == {"night": ("23:30", "16:45", 0.5), "down": ("23:30", "16:55", 0.8), "day_up": ("09:30", "16:45", None), "day_range": ("12:30", "16:45", None)}
     for k, t in cards.items():                                                                   # the short text says the same strikes as the full rule
-        assert set(t["short"]) == {"sell", "wing"} and ("4%" in t["short"]["sell"] if t["nlegs"] == 2 else "3%" in t["short"]["wing"]) and t["lev"] in solo.LEV_KEYS
-    assert "0.5% below" in cards["day_range"]["short"]["sell"] and "more than 2%" in cards["day_up"]["short"]["sell"]
+        assert set(t["short"]) == {"sell", "wing"} and ("4%" in t["short"]["sell"] if t["nlegs"] == 2 else ("3%" if k == "day_up" else "2%") in t["short"]["wing"]) and t["lev"] in solo.LEV_KEYS
+    assert "1% below" in cards["day_range"]["short"]["sell"] and "0.5% below" in cards["day_up"]["short"]["sell"] and "more than 2%" in cards["day_up"]["short"]["sell"]
 
 
 def test_the_target_as_a_waiting_buy_order(monkeypatch):

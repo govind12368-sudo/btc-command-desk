@@ -121,7 +121,7 @@ async def picks(now_ts):
 DO = {
     "night": ["Buy back both sold options when together they cost half of what you got for them. Not reached: buy them back at 16:45"],
     "down": ["Buy back both sold options when together they cost 20% of what you got for them. Not reached: buy them back at 16:55. Be done before 16:57, Option Picks needs the money at 17:02"],
-    "day_up": ["Buy the sold put back at 16:45 and sell the other one"], "day_range": ["Buy the sold put back at 16:45 and sell the other one"], "fly": ["Saturday 17:04: close all four options. Skip Option Picks that day"],
+    "day_up": ["Buy the sold put back at 16:45 and sell the other one"], "day_range": ["Buy the sold put back at 16:45 and sell the other one"], "fly": ["Hold to Saturday 17:30: Delta settles all four options by itself, nothing to close. Skip Option Picks that day"],
 }
 
 
@@ -133,7 +133,7 @@ def from_row(key, x, now_ts, seat_open=False):
     if run and seat_open and st != "wait":
         run, why = False, "Another trade of the plan is still open. One trade at a time"
     out = {"key": key, "name": x["name"], "to": x["to"], "ts": x["ts"], "stage": st, "clock": _hm(x["ts"]), "trade": x.get("trade") or x["title"], "action": None if x["state"] == "unknown" else "TRADE" if run else "SKIP",
-           "why": why, "legs": legs, "lots": next((l["lots"] for l in legs if l["side"] == "SELL"), 0), "final": st != "wait", "do": [], "day": x.get("day"), "market": x.get("market")}
+           "why": why, "legs": legs, "lots": next((l["lots"] for l in legs if l["side"] == "SELL"), 0), "final": st != "wait", "do": [], "day": x.get("day"), "market": x.get("market"), "pick": x.get("pick")}
     if out["action"] == "TRADE":
         t = _hm(x["ts"])
         out["do"] = ([{"t": t, "x": f"Buy {_word(legs, 'BUY')}"}] if any(l["side"] == "BUY" for l in legs) else []) + ([{"t": t, "x": f"Sell {_word(legs, 'SELL')}"}] if legs else [{"t": t, "x": x["title"]}])
@@ -156,7 +156,7 @@ async def board_calls(now_ts):
         c = from_row(key, rows[0], now_ts, busy) if rows else None
         s = size[key]
         for z in [c] if c else []:
-            lev = s["lev_day"] if key == "solo" else s["leverage"]
+            lev = s[solo.KINDS[rows[0]["pick"]]["lev"]] if key == "solo" and rows[0].get("pick") else s["leverage"]
             z.update(capital=s["capital"], leverage=lev, delta_leverage=sp.type_leverage(lev), btc=(b.get("market") or {}).get("btc"))
             nxt = next((x for x in rows[1:] if x["state"] == "run"), None) if z["action"] == "SKIP" else None
             if nxt:

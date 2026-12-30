@@ -3,7 +3,7 @@ import { api, errText } from "@/lib/api";
 import { Input } from "@/components/desk/forms";
 import { n, signedUsd } from "@/lib/fmt";
 import { useFetch } from "@/hooks/useFetch";
-import { qtyFor, typeLeverage } from "@/lib/sizing";
+import { qtyFor, soloLev, typeLeverage } from "@/lib/sizing";
 
 // One capital and one leverage for a whole strategy page (owner, 29 Dec 2026: "only one capital and leverage option ... change every figure of this page"). Typing changes the
 // figures at once; a second later it is saved on the server, so the signal, the lots in the email and the next practice trade use the same two numbers. An open trade keeps its size.
@@ -49,17 +49,19 @@ export function OneSizeBar({ s, vs, forms }) {
   const { data } = useFetch(`/trade-call?s=${s}`, 10000, { topic: null });
   if (!vs.ready) return null;
   const c = data?.calls?.[0], btc = c?.btc, legs = c?.legs || [], sold = legs.filter((l) => l.side === "SELL").length;
-  const p = btc && sold ? plan(vs.size, btc, legs, sold) : null, type = typeLeverage(vs.size.lev);
+  const solo = s === "solo", kind = solo ? c?.pick : null, lev = kind ? soloLev(kind, vs.size.lev) : vs.size.lev;      // One Trade Plan: the coming trade's own part of the page's leverage
+  const p = btc && sold ? plan({ ...vs.size, lev }, btc, legs, sold) : null, type = typeLeverage(lev), x = (v) => n(v, v % 1 ? 1 : 0);
   const word = (l) => `${l.side === "SELL" ? "Sell" : "Buy"} ${n(l.k, 0)} ${l.type}`;
   return (
     <section className="rounded-lg border-2 border-amber-400/60 bg-amber-500/[0.05]" data-testid="one-size">
       <div className="grid grid-cols-2 items-end gap-x-5 gap-y-3 px-4 py-4 sm:flex sm:flex-wrap sm:gap-x-7 sm:gap-y-4">
         <Box label="Capital" pre="$" value={vs.v.cap} onChange={(x) => vs.set("cap", x)} testid="size-capital" w="w-full max-w-40" />
-        <Box label="Leverage" post="x" value={vs.v.lev} onChange={(x) => vs.set("lev", x)} testid="size-leverage" w="w-24" />
-        <div className="sm:min-w-[190px]"><p className="text-[13.5px] text-slate-300">Options you sell, in total</p><p className="mt-1 font-mono text-[22px] font-bold leading-[46px] text-slate-50">${n(vs.size.cap * vs.size.lev, 0)}</p></div>
+        <Box label={solo ? "Leverage (10x = Safer 2)" : "Leverage"} post="x" value={vs.v.lev} onChange={(x) => vs.set("lev", x)} testid="size-leverage" w="w-24" />
+        <div className="sm:min-w-[190px]"><p className="text-[13.5px] text-slate-300">Options you sell, in total</p><p className="mt-1 font-mono text-[22px] font-bold leading-[46px] text-slate-50">${n(vs.size.cap * lev, 0)}</p></div>
         <div><p className="text-[13.5px] text-slate-300">Type this leverage on Delta</p><p className="mt-1 font-mono text-[22px] font-bold leading-[46px] text-slate-50" data-testid="size-type">{type}x</p></div>
         <p className={`col-span-2 text-[13.5px] sm:min-w-[200px] sm:flex-1 sm:pb-3 ${vs.msg?.bad ? "font-semibold text-red-300" : vs.msg?.ok ? "text-teal-300" : "text-slate-400"}`} role="status" data-testid="size-msg">{vs.msg?.text || "Every figure on this page follows these two numbers"}</p>
       </div>
+      {solo && <p className="border-t border-line px-4 py-2.5 text-[14px] text-slate-200" data-testid="size-solo">Each trade takes its own part: Day Put: Up <b className="font-mono text-slate-50">{x(soloLev("day_up", vs.size.lev))}x</b>, Day Put: Range <b className="font-mono text-slate-50">{x(soloLev("day_range", vs.size.lev))}x</b>, strangles <b className="font-mono text-slate-50">{x(soloLev("night", vs.size.lev))}x</b>.{kind ? " The figures here are for the next trade." : ""}</p>}
       <div className="border-t border-line px-4 py-3" data-testid="size-legs">
         {p ? <>
           <div className="overflow-x-auto scroll-thin"><table className="desk-table"><thead><tr><th>Option</th><th className="num">Lots</th><th className="num">BTC</th><th className="num">Money blocked</th><th className="num">You get / pay</th></tr></thead>
@@ -70,7 +72,7 @@ export function OneSizeBar({ s, vs, forms }) {
           {p.open.length > 0 && <p className="mt-2 text-[13.5px] font-semibold text-red-300">Delta lists no full protection for the {p.open.map((l) => l.type).join(" and the ")} now, so that side has no limit.</p>}
           {s === "fly" && vs.size.lev > 18 && <p className="mt-2 text-[13.5px] font-semibold text-red-300">Above 18x Delta can close a sold option by itself before the protection 5% away starts to help.</p>}
           <p className="mt-2 text-[13px] text-slate-400">At the prices now, with BTC at ${n(btc, 0)}. An estimate: Delta shows the real margin.</p>
-        </> : <ul className="grid gap-x-8 gap-y-1.5 text-[14px] text-slate-200 sm:grid-cols-2">{(forms || []).map(([t, k]) => <li key={t}>{t}: <b className="font-mono text-slate-50">{btc ? `${n(Math.round(qtyFor(vs.size.cap, vs.size.lev, k, btc) * 1000), 0)} lots` : "—"}</b>{s === "fly" ? "" : k > 1 ? " on the put and the same on the call" : " on the put"}</li>)}{!forms && <li className="text-slate-400">The lots of each option show here when Delta lists the prices.</li>}</ul>}
+        </> : <ul className="grid gap-x-8 gap-y-1.5 text-[14px] text-slate-200 sm:grid-cols-2">{(forms || []).map(([t, k, kd]) => <li key={t}>{t}: <b className="font-mono text-slate-50">{btc ? `${n(Math.round(qtyFor(vs.size.cap, kd ? soloLev(kd, vs.size.lev) : vs.size.lev, k, btc) * 1000), 0)} lots` : "—"}</b>{s === "fly" ? "" : k > 1 ? " on the put and the same on the call" : " on the put"}</li>)}{!forms && <li className="text-slate-400">The lots of each option show here when Delta lists the prices.</li>}</ul>}
       </div>
     </section>
   );

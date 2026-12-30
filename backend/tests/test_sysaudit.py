@@ -33,7 +33,7 @@ def test_every_part_of_the_site_uses_the_same_rule(sa):
     c = sa.rule_checks()
     assert len(c) == 6 and all(x["status"] == "OK" for x in c), c
     t = sa.timetable(date(2026, 12, 26))
-    assert [sa._hm(t[k]) for k in ("solo_day", "solo", "fly", "entry", "fill", "settle")] == ["16:45", "16:55", "17:04", "17:02", "17:03", "17:30"]
+    assert [sa._hm(t[k]) for k in ("solo_day", "solo", "fly", "entry", "fill", "settle")] == ["16:45", "16:55", "17:30", "17:02", "17:03", "17:30"]
 
 
 @pytest.mark.parametrize("mod,name,value,check", [("sigcheck", "PUT_MIN", 16.0, "Option Picks price checks"), ("closing", "BALANCE_MIN", 0.2, "Option Picks price checks"), ("optpicks", "WING", 0.02, "Option Picks price checks"),
@@ -51,7 +51,8 @@ def test_the_newest_rule_change_is_the_rule_that_runs(sa):
     now = sa.rule_now()
     last = {k: next(x for d, s, x in sa.RULES if s == k) for k in ("solo", "optpicks", "fly")}
     assert "17:03" in last["optpicks"] and "three price checks" in last["optpicks"] and "17:03" in now["optpicks"] and "three price checks" in now["optpicks"] and "no stop" in now["optpicks"]
-    assert "to 16:55" in last["solo"] and "16:55" in now["solo"] and any("0.5% below" in x for d, s, x in sa.RULES if (d, s) == ("2026-12-29", "solo")) and "No trade" in last["fly"] and "volatile week" in now["fly"] and "17:04" in now["fly"]
+    assert "Safer 2" in last["solo"] and "1% below BTC" in last["solo"] and "16:55" in now["solo"] and any("8x Day Put: Up, 10x Day Put: Range, 5x both strangles" in x for d, s, x in sa.RULES if (d, s) == ("2026-12-30", "solo"))
+    assert "Safer 2" in last["fly"] and "17:30 settlement" in last["fly"] and "13x" in last["fly"] and "volatile week" in now["fly"] and "17:30" in now["fly"] and "17:04" not in now["fly"]
     assert [d for d, _, _ in sa.RULES] == sorted((d for d, _, _ in sa.RULES), reverse=True)
 
 
@@ -108,7 +109,7 @@ def test_the_whole_report_reads_only(sa):
     assert {s["key"] for s in r["strategies"]} == set(sa.KEYS) and r["money"]["real"] == [] and r["two_factor"] is False
     assert r["summary"]["total"] >= r["summary"]["ok"] > 0
     bt = {s["key"]: s["backtest"] for s in r["strategies"]}
-    assert bt["optpicks"]["trades"] == 494 and round(bt["optpicks"]["net"]) == 12007 and round(bt["fly"]["net"]) == 7805 and round(bt["solo"]["net"]) == 11757 and bt["solo"]["size"] == "$4,000 at 10x / 10x / 10x"
+    assert bt["optpicks"]["trades"] == 494 and round(bt["optpicks"]["net"]) == 12007 and round(bt["fly"]["net"]) == 10922 and bt["fly"]["size"] == "$4,000 at 13x" and round(bt["solo"]["net"]) == 8014 and bt["solo"]["size"] == "$4,000 at 8x / 10x / 5x"
     e = r["afternoon"]["events"]
     assert [x["ts"] for x in e] == sorted(x["ts"] for x in e) and r["afternoon"]["from"] < e[0]["ts"] < e[-1]["ts"] < r["afternoon"]["to"]
     txt = repr(r).lower()
@@ -120,6 +121,7 @@ def test_the_targets_are_written_in_every_rule_and_match_the_code(sa):
     import satfly
     import satpaper as sp
     import solo
+    at = lambda ts: datetime.fromtimestamp(ts, IST).strftime("%H:%M")
     now, line = sa.rule_now(), next(r for r in solo.RULES if r.startswith("Target:"))
     assert (solo.KINDS["night"]["take"], solo.KINDS["down"]["take"], solo.KINDS["day_up"]["take"], solo.KINDS["day_range"]["take"]) == (0.5, 0.8, None, None)
     assert "Night Strangle 50%" in line and "Down Strangle 80%" in line and "Day Puts have no target" in line
@@ -131,7 +133,7 @@ def test_the_targets_are_written_in_every_rule_and_match_the_code(sa):
     if src.exists():                                            # the server's image holds the backend only
         js, end = dict(re.findall(r'(night|down|day|fly|picks): \["([^"]*)"', src.read_text())), dict(re.findall(r'(night|down|day|fly|picks): \["[^"]*", "[^"]*", "([^"]*)"', src.read_text()))
         assert js == {"picks": "none", "fly": "none", "night": "50% of the premium", "down": "80% of the premium", "day": "none"}
-        assert end["down"] == solo.LAST and end["fly"].endswith(sp.CLOSED.split()[-1]) and end["night"] == solo.KINDS["night"]["close"] == end["day"] == solo.KINDS["day_up"]["close"]
+        assert end["down"] == solo.LAST and end["fly"].endswith(at(sp.times(date(2026, 12, 26))[1] - sp.LATE)) and end["night"] == solo.KINDS["night"]["close"] == end["day"] == solo.KINDS["day_up"]["close"]
 
 
 def test_the_easy_rule_of_the_fly_matches_the_code():

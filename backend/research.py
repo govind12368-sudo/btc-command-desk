@@ -62,7 +62,8 @@ FUNNEL = [
 ]
 
 # Shown to admins only (the pages named were admin-only): what left the site.
-CHANGES = ["23 Dec 2026: the Market Plan and Night Strangle left the site. The One Trade Plan trades their night trades itself, one trade at a time; "
+CHANGES = ["30 Dec 2026: the One Trade Plan and the Saturday Fly run in safer versions. Their rows here are the new versions, tested again from the first trade.",
+           "23 Dec 2026: the Market Plan and Night Strangle left the site. The One Trade Plan trades their night trades itself, one trade at a time; "
            "their paper records and backtests are kept."]
 
 STEPS = [
@@ -146,7 +147,7 @@ async def one_trade(cfg=None):
         except Exception:
             cfg = dict(solo.DEFAULTS)
     cap = cfg["capital"]
-    lev = {"day_up": cfg["lev_day"], "day_range": cfg["lev_day"], "night": cfg["lev_night"], "down": cfg["lev_down"]}
+    lev = {k: cfg[v["lev"]] for k, v in solo.KINDS.items()}
     nets = [(r["day"], r["net_btc"] * (math.floor(cap * lev[r["kind"]] / (r.get("nlegs") or 1) / r["spot"] / 0.001 + 1e-6) * 0.001)) for r in rows]
     return _row(solo.SOLO, "Option selling by the clock and the market type", rows[0]["day"], rows[-1]["day"], len(rows), sum(1 for _, v in nets if v > 0), sum(v for _, v in nets), cap,
                 "Paper trading", f"${cap:,.0f}, fixed size, one trade open at a time. Its parts were chosen on 2024 and 2025; 2026 was read more than once while it was built, "
