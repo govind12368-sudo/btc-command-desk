@@ -62,7 +62,8 @@ FUNNEL = [
 ]
 
 # Shown to admins only (the pages named were admin-only): what left the site.
-CHANGES = ["30 Dec 2026: the One Trade Plan and the Saturday Fly run in safer versions. Their rows here are the new versions, tested again from the first trade.",
+CHANGES = ["31 Dec 2026: the One Trade Plan runs in its Four Shield version: four safety rules on top of the plan. Its row here is the new version, tested again from the first trade.",
+           "30 Dec 2026: the Saturday Fly runs in a safer version. Its row here is the new version, tested again from the first trade.",
            "23 Dec 2026: the Market Plan and Night Strangle left the site. The One Trade Plan trades their night trades itself, one trade at a time; "
            "their paper records and backtests are kept."]
 
@@ -135,7 +136,6 @@ FLY = "Saturday Fly"
 
 async def one_trade(cfg=None):
     """The One Trade Plan's row: its backtest file sized by the site's lot rule at the paper bot's own capital and leverages (the figures of its page)."""
-    import math
     import solo
     bt = solo.backtest_data()
     rows = (bt or {}).get("trades") or []
@@ -147,8 +147,7 @@ async def one_trade(cfg=None):
         except Exception:
             cfg = dict(solo.DEFAULTS)
     cap = cfg["capital"]
-    lev = {k: cfg[v["lev"]] for k, v in solo.KINDS.items()}
-    nets = [(r["day"], r["net_btc"] * (math.floor(cap * lev[r["kind"]] / (r.get("nlegs") or 1) / r["spot"] / 0.001 + 1e-6) * 0.001)) for r in rows]
+    nets = [(r["day"], r["net_btc"] * solo.row_qty(cfg, r)) for r in rows]
     return _row(solo.SOLO, "Option selling by the clock and the market type", rows[0]["day"], rows[-1]["day"], len(rows), sum(1 for _, v in nets if v > 0), sum(v for _, v in nets), cap,
                 "Paper trading", f"${cap:,.0f}, fixed size, one trade open at a time. Its parts were chosen on 2024 and 2025; 2026 was read more than once while it was built, "
                 "so 2026 is not a clean unseen year", solo.LINK, yearly=_by_year(nets), months=(bt.get("summary") or {}).get("months"))

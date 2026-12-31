@@ -96,8 +96,6 @@ def saturday_rows():
 async def one_trade_rows():
     """The One Trade Plan (it joined this table on 23 Dec 2026): its backtest file sized by the site's lot rule at the paper bot's own capital and leverages,
     the figures of its page. One trade is open at a time, so the drawdown is the plain running one."""
-    import math
-
     import solo
     bt = solo.backtest_data()
     trades = (bt or {}).get("trades") or []
@@ -108,11 +106,10 @@ async def one_trade_rows():
     except Exception:
         cfg = dict(solo.DEFAULTS)
     cap = cfg["capital"]
-    lev = {k: cfg[v["lev"]] for k, v in solo.KINDS.items()}
     gross = fees = net = peak = dd = 0.0
     wins, worst = 0, 0.0
     for t in trades:
-        q = math.floor(cap * lev[t["kind"]] / (t.get("nlegs") or 1) / t["spot"] / 0.001 + 1e-6) * 0.001
+        q = solo.row_qty(cfg, t)
         v = t["net_btc"] * q
         gross += t["gross_btc"] * q; fees += t["costs_btc"] * q; net += v
         wins += v > 0; worst = min(worst, v)

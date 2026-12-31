@@ -64,7 +64,7 @@ def test_summary_for_users_has_no_paper_bots_and_no_hidden_pages(monkeypatch):
 def test_the_one_trade_plan_card(monkeypatch):
     import solo
     bt = home._one_trade_backtest(dict(solo.DEFAULTS))                              # the bot's own sizes: the figures of its page
-    assert bt["trades"] == 977 and abs(bt["net"] - 8013.75) < 0.01 and abs(bt["win_rate"] - 899 / 977) < 1e-9 and bt["since"] == "2024-04-01" and bt["size"] == "$4,000 × 8x / 10x / 5x · fixed"
+    assert bt["trades"] == 723 and abs(bt["net"] - 7274.98) < 0.01 and abs(bt["win_rate"] - 652 / 723) < 1e-9 and bt["since"] == "2024-04-03" and bt["size"] == "$4,000 × 8x / 10x / 5x · fixed"
     async def dash(light=False):
         assert light
         return {"summary": {"trades": 3, "wins": 2, "net": 41.5}, "market_now": {"market": "Down", "chg30": -0.23, "btc": 47000.0}, "settings": dict(solo.DEFAULTS),
@@ -73,7 +73,7 @@ def test_the_one_trade_plan_card(monkeypatch):
     c = run(home._one_trade())
     assert (c["key"], c["name"], c["to"], c["kind"], c["bot"]) == ("solo", "One Trade Plan", "/solo-plan", "options", "paper")
     assert c["today"] == {"status": "open", "net": -12.0, "note": "Down Strangle"} and c["paper"] == {"trades": 3, "wins": 2, "net": 41.5, "size": "$4,000 × 8x / 10x / 5x"}
-    assert c["next_entry"].startswith("check ") and c["market"]["type"] == "Down" and c["backtest"]["trades"] == 977
+    assert c["next_entry"].startswith("check ") and c["market"]["type"] == "Down" and c["backtest"]["trades"] == 723
     async def paused(light=False):
         return {"summary": {}, "market_now": {}, "settings": {**solo.DEFAULTS, "enabled": False}, "open": [], "today": []}
     monkeypatch.setattr(solo, "dashboard", paused)

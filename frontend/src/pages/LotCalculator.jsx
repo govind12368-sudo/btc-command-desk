@@ -481,6 +481,7 @@ function SoloCalc({ v, setV, asked, page }) {
   const [busy, setBusy] = useState(false);
   const trade = v.trade, two = trade === "night" || trade === "down";
   const lev = v.levs?.[trade] ?? SOLO_LEV[trade];
+  const [half, setHalf] = useState(null);                 // Four Shield: half the lots of a Day Put near the 3-day high; null = what the rule says now
   const set = (k, manual = false) => (e) => { const x = e.target.value; setV((s) => ({ ...s, [k]: x })); if (manual) setLive(false); };
   const seq = useRef(0), chosen = useRef(!!asked);
   const fetchLive = async () => {
@@ -502,21 +503,21 @@ function SoloCalc({ v, setV, asked, page }) {
     const t = setInterval(() => { if (document.visibilityState === "visible") fetchLive(); }, POLL_MS);
     return () => { clearInterval(t); seq.current += 1; };
   }, [live, trade]); // eslint-disable-line react-hooks/exhaustive-deps
-  const same = q?.trade === trade;
+  const same = q?.trade === trade, part = two ? 1 : half == null ? (same && q?.part) || 1 : half ? 0.5 : 1;
   const nearLive = !!(same && q?.ok && q.price && num(v.price) && Math.abs(num(v.price) / q.price - 1) < 0.005);
   const cseq = useRef(0);
   useEffect(() => {
     const id = ++cseq.current;
-    const body = { trade, capital: num(v.capital), keep_free: num(v.keep_free) || 0, leverage: num(lev), price: num(v.price), put: num(v.put), call: two ? num(v.call) : null, put_wing: num(v.put_wing), call_wing: two ? num(v.call_wing) : null,
+    const body = { trade, part, capital: num(v.capital), keep_free: num(v.keep_free) || 0, leverage: num(lev), price: num(v.price), put: num(v.put), call: two ? num(v.call) : null, put_wing: num(v.put_wing), call_wing: two ? num(v.call_wing) : null,
       ...(same && q?.ok ? { put_wing_share: q.put_wing_share, call_wing_share: two ? q.call_wing_share : null } : {}),
       ...(nearLive ? { put_strike: q.put_strike, call_strike: q.call_strike, put_wing_strike: q.put_wing_strike, call_wing_strike: q.call_wing_strike } : {}) };
     const t = setTimeout(async () => {
       try { const r = (await api.post("/solo/calc", body)).data; if (id === cseq.current) { setRes(r); setErr(null); } } catch (e) { if (id === cseq.current) setErr(errText(e)); }
     }, 180);
     return () => clearTimeout(t);
-  }, [v, lev, live, q, nearLive, two, trade, same]);
+  }, [v, lev, live, q, nearLive, two, trade, same, part]);
   const ok = res?.ok && res.trade === trade;
-  const pick = (k) => { chosen.current = true; if (k === trade) { if (live) fetchLive(); else setLive(true); return; } setQ(null); setRes(null); setV((s) => ({ ...s, trade: k })); setLive(true); };
+  const pick = (k) => { chosen.current = true; if (k === trade) { if (live) fetchLive(); else setLive(true); return; } setQ(null); setRes(null); setHalf(null); setV((s) => ({ ...s, trade: k })); setLive(true); };
   const legsIn = [["put", "Put (sell)", q?.put_strike, q?.put_bid], ...(two ? [["call", "Call (sell)", q?.call_strike, q?.call_bid]] : [])];
   const wingsIn = [["put_wing", "Put wing (buy)", q?.put_wing_strike], ...(two ? [["call_wing", "Call wing (buy)", q?.call_wing_strike]] : [])];
   const sc = (k) => res?.scenarios?.find((x) => x.key === k);
@@ -543,6 +544,9 @@ function SoloCalc({ v, setV, asked, page }) {
               <Field label="Leverage (x)" hint={`One Trade Plan page: ${page?.levs?.[trade] ?? SOLO_LEV[trade]}x`}><NumIn data-testid="solo-leverage" value={lev} onChange={(e) => { const x = e.target.value; setV((s) => ({ ...s, levs: { ...(s.levs || {}), [trade]: x } })); }} /></Field>
               <Field label="BTC price ($)" hint={live ? "live from Delta" : "typed by you"}><NumIn data-testid="solo-price" value={v.price} onChange={set("price", true)} /></Field>
             </div>
+            {!two && <div className="mt-3 flex flex-wrap items-center justify-between gap-2" data-testid="solo-part"><span className="text-[13px] text-slate-300">{same && q?.part ? (q.part < 1 ? "BTC is within 1% of its 3-day high: the rule sells half" : "Not near the 3-day high: the rule sells all") : "Half the lots within 1% of the 3-day high"}</span>
+              <Seg testid="solo-half" value={part < 1 ? "half" : "full"} onChange={(k) => setHalf(k === "half")} options={[["full", "All lots"], ["half", "Half"]]} /></div>}
+            {same && q?.wild && <Note tone="red" className="mt-2">The rule skips this trade now: the volatility index is {n(q.dvol, 1)} (70 or more).</Note>}
           </Card>
           <Card title="Premiums" sub="$ per 1 BTC" testid="solo-premiums" right={<span className={`font-mono text-[12px] ${live ? "text-teal-300" : "text-amber-300"}`}>{live ? `LIVE${q?.fetched_ist ? ` ${q.fetched_ist}` : ""}` : "MANUAL"}</span>}>
             <div className="grid grid-cols-2 gap-x-3 gap-y-2.5">
@@ -577,7 +581,7 @@ function SoloCalc({ v, setV, asked, page }) {
           {!ok ? <Card><Empty>{res?.trade === trade && res?.missing?.length ? `Still needed: ${res.missing.join(", ")}.` : res?.trade === trade && res && !res.ok ? "This capital does not buy 1 lot at this leverage." : "Calculating…"}</Empty></Card> : (
             <>
               <div className="grid grid-cols-2 gap-2 md:grid-cols-3 2xl:grid-cols-6" data-testid="solo-summary">
-                <Tile testid="solo-lots" label="Lots per sold leg" value={n(res.lots, 0)} sub={`${res.btc.toFixed(3)} BTC${two ? " on each of the two" : ""} · practice bot's rule: ${n(res.paper_lots, 0)}`} cls="text-amber-300" />
+                <Tile testid="solo-lots" label="Lots per sold leg" value={n(res.lots, 0)} sub={`${res.btc.toFixed(3)} BTC${two ? " on each of the two" : ""} · practice bot's rule: ${n(res.paper_lots, 0)}${res.part < 1 ? ", half the lots" : ""}`} cls="text-amber-300" />
                 <Tile label={res.hedged ? "Net credit (after the wing)" : "Credit received"} value={usd(res.credit)} sub={`${pct(res.credit / res.capital, 2)} of the capital`} cls="text-teal-300" />
                 <Tile testid="solo-max-profit" label="Most it can make" value={signedUsd(res.max_profit)} sub={`${pct(res.max_profit / res.capital)} · sold option${two ? "s" : ""} worth $0 at ${res.end}`} cls="text-teal-300" />
                 <Tile testid="solo-max-loss" label={res.max_loss_capped ? "Most it can lose (the wing caps it)" : "Loss if BTC moves 20%"} value={signedUsd(res.max_loss)} cls="text-red-300" sub={`${pct(res.max_loss / res.capital)} of the capital${res.max_loss_capped ? "" : " · not capped"}`} />

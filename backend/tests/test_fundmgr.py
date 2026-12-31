@@ -313,8 +313,10 @@ def test_new_strategies_trades_carry_the_size_they_opened_with(fm):
 def test_history_uses_the_pages_own_backtests_at_the_paper_bots_sizes(fm, monkeypatch):
     import solo
     s, f = fm.solo_history(), fm.fly_history()
-    assert len(s) == 977 and abs(sum(x["net"] for x in s) - solo.BACKTEST["net_fixed"]) < 3 and min(x["net"] for x in s) == solo.BACKTEST["worst"]     # the One Trade Plan page's own figure
+    assert len(s) == 723 and abs(sum(x["net"] for x in s) - solo.BACKTEST["net_fixed"]) < 3 and min(x["net"] for x in s) == solo.BACKTEST["worst"]     # the One Trade Plan page's own figure
     assert len(f) == 112 and abs(sum(x["net"] for x in f) - 10922.15) < 1                         # one size for the page, the practice bot and the fund: $4,000 at 13x, the put and the call together
+    worse = fm.solo_history(stress=True)                                                           # every row has its exit prices, so the "worse prices" test runs (it stopped on 29 Dec 2026)
+    assert len(worse) == len(s) and sum(x["net"] for x in worse) < sum(x["net"] for x in s) and all(None not in t["exits"] for t in solo.backtest_data()["trades"])
     twice = fm.solo_history({**solo.DEFAULTS, "capital": 8000.0})
     assert abs(sum(x["net"] for x in twice) / sum(x["net"] for x in s) - 2) < 0.02
     # the money rule behind the pool: no two trades of the three strategies are ever open at the same time, and each is over by 17:30 (the One Trade Plan by 16:55) on its expiry day

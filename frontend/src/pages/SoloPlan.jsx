@@ -14,8 +14,8 @@ import { OneSizeBar, useOneSize } from "@/components/desk/OneSize";
 import SignalCheck from "@/components/desk/SignalCheck";
 import { qtyFor, sizeRows, soloLev } from "@/lib/sizing";
 import { SoloDecision } from "@/components/desk/SoloDecision";
-import { PlanRule } from "@/components/desk/RuleEasy";
-import { ONE } from "@/lib/names";
+import { PlanRule, Shields } from "@/components/desk/RuleEasy";
+import { ONE, ONE_V } from "@/lib/names";
 
 // One Trade Plan (owner, 23 Dec 2026; first named Solo Plan): one trade at a time, chosen by the clock and the market type. A strangle by night (Night Strangle on a
 // Range night, Down Strangle on a Down night), a Day Put by day (Up at 09:30, Range at 12:30), never two at once.
@@ -47,7 +47,7 @@ function Tile({ label, value, sub, cls = "text-slate-50", testid }) {
   );
 }
 
-// One leverage for the whole page; each trade takes its part of it (owner, 30 Dec 2026, Safer 2: 10x = 8x / 10x / 5x / 5x).
+// One leverage for the whole page; each trade takes its part of it (owner, 30 Dec 2026: 10x = 8x / 10x / 5x / 5x). Four Shield (31 Dec 2026): `part` is half on a Day Put near the 3-day high.
 const levOf = (kind, size) => soloLev(kind, size.lev);
 
 // ---------------------------------------------------------------- the ticket: the open trade, or the next check that is expected to trade
@@ -58,7 +58,7 @@ function Ticket({ tk, size }) {
   useEffect(() => { const t = setInterval(() => setLeft((x) => (x == null ? x : x - 1)), 1000); return () => clearInterval(t); }, []);
   if (!tk || tk.state === "none") return <Card><Empty>No check is scheduled.</Empty></Card>;
   const lev = tk.kind ? levOf(tk.kind, size) : 0;
-  const lots = lotsFor(size.cap, lev, tk.nlegs || 1, tk.size_price);
+  const lots = lotsFor(size.cap * (tk.part || 1), lev, tk.nlegs || 1, tk.size_price);
   const lines = (tk.lines || []).map((l) => {
     if (!lots || lots === (tk.lines || [])[0]?.lots) return l;                 // the bot's own size: its own lots, to the lot
     const lt = l.side === "BUY" && l.share != null && l.share < 0.999 ? Math.floor(lots * l.share + 1e-6) : lots;
@@ -78,6 +78,7 @@ function Ticket({ tk, size }) {
         {open ? <>It holds the seat: no other trade of the plan opens before it closes · </> : <>{tk.why}{tk.matches && tk.cond ? `. Needs ${tk.cond} at ${timeIst(tk.entry_ist)}` : ""} · </>}
         expiry {tk.expiry_label} · BTC now <b className="font-mono text-slate-100">${n(tk.btc, 0)}</b>{open && tk.market ? <> · entered in a <b className={MKT[tk.market]}>{tk.market}</b> market ({pct(tk.chg30)} in 30 days at the entry)</> : null}
       </div>
+      {(tk.part || 1) < 1 && <div className="mt-1 text-[13.5px] font-semibold text-amber-300">Half the lots: BTC was within 1% of its 3-day high.</div>}
       {tk.seat_note && <div className="mt-1 text-[13px] text-amber-200/90">{tk.seat_note}.</div>}
       {lines.length > 0 && (
         <ul className="mt-3 space-y-1.5 md:hidden" data-testid="solo-lines-mobile">{lines.map((l) => (
@@ -214,7 +215,7 @@ function BacktestTab({ bt, size }) {
   const [kind, setKind] = useState("all");
   const [showAll, setShowAll] = useState(false);
   const maxQty = (bt?.max_lots || 5000) * 0.001;
-  const R = useMemo(() => (bt ? sizeRows(bt.trades, (r, c) => Math.min(qtyFor(c, levOf(r.kind, size), r.nlegs || 1, r.spot), maxQty), size.cap) : null), [bt, size.cap, size.lev, maxQty]); // eslint-disable-line react-hooks/exhaustive-deps
+  const R = useMemo(() => (bt ? sizeRows(bt.trades, (r, c) => Math.min(qtyFor(c * (r.part || 1), levOf(r.kind, size), r.nlegs || 1, r.spot), maxQty), size.cap) : null), [bt, size.cap, size.lev, maxQty]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!bt || !R) return <Empty>The backtest is not on this server yet.</Empty>;
   const years = R.years.map((y) => y.year);
   const rows = R.rows.filter((r) => (year === "all" || r.day.startsWith(year)) && (kind === "all" || r.kind === kind)).reverse();
@@ -223,7 +224,7 @@ function BacktestTab({ bt, size }) {
   const mo = {}; R.rows.forEach((r) => { const k = r.day.slice(0, 7); mo[k] = (mo[k] || 0) + r.net; });
   const moVals = Object.values(mo), moWin = moVals.filter((x) => x > 0).length, moWorst = moVals.length ? Math.min(...moVals) : 0;
   const chip = (on) => `rounded-sm border px-1.5 py-0.5 font-mono text-[12px] ${on ? "border-amber-400/60 bg-amber-500/15 text-amber-200" : "border-line2 text-slate-400"}`;
-  const stress = bt.stress || {};
+  const stress = bt.stress || {}, skips = [...bt.skipped_seat, ...bt.skipped_fall, ...(bt.skipped_wild || []), ...(bt.skipped_cheap || [])];
   return (
     <div className="space-y-3">
       <Strip R={R} cap={size.cap} testid="solo-backtest" extra={<Tile label="Net, compounded" value={signedUsd(R.net_c, 0)} sub={`end balance ${usd(R.end_c, 0)} · at most ${n(bt.max_lots, 0)} lots a leg`} cls={tone(R.net_c)} />} />
@@ -231,7 +232,7 @@ function BacktestTab({ bt, size }) {
         <Tile label="A year, on the capital" value={`${n((R.net / Math.max(size.cap, 1) / months) * 12 * 100, 1)}%`} sub={`${signedUsd(R.net / months, 0)} a month on average`} cls={tone(R.net)} testid="solo-bt-year" />
         <Tile label="Months in profit" value={`${moWin} of ${moVals.length}`} sub={`worst month ${signedUsd(moWorst, 0)}`} />
         <Tile label="At Delta's real traded prices" value={signedUsd(realNet, 0)} sub={`${n(realShare * 100, 0)}% of the entries had a real trade; the rest at the backtest price`} cls={tone(realNet)} />
-        <Tile label="Checks that made no trade" value={`${n(bt.skipped_seat.length, 0)} + ${n(bt.skipped_fall.length, 0)}`} sub="seat taken + after a 2% fall in 24 hours" />
+        <Tile label="Checks that made no trade" value={n(skips.length, 0)} sub={`${n(bt.skipped_cheap?.length || 0, 0)} cheap strangles, ${n(bt.skipped_wild?.length || 0, 0)} wild days`} />
       </div>
       <Note tone="slate">Delta Exchange India at real traded prices, 1 Apr 2024 to 28 Dec 2026 (first trade {bt.from}, last {bt.to}). Delta's fees, 18% GST and 2% worse prices are included.</Note>
       {bt.summary?.note && <Note tone="amber">{bt.summary.note}</Note>}
@@ -264,7 +265,7 @@ function BacktestTab({ bt, size }) {
           <thead><tr><th>Expiry</th><th>Trade</th><th>Entry (IST)</th><th className="num">BTC</th><th className="num">Qty per leg</th><th>Legs: sell @ mark → exit</th><th className="num">Gross</th><th className="num">Costs</th><th className="num">Net</th><th className="num">Balance</th><th>Exit</th></tr></thead>
           <tbody>{shown.map((r) => (
             <tr key={`${r.day}-${r.kind}`}><td className="whitespace-nowrap font-mono">{r.day}</td><td className="whitespace-nowrap font-semibold">{r.name} <span className={`text-[12px] font-normal ${MKT[r.market]}`}>{r.market}</span></td>
-              <td className="whitespace-nowrap font-mono">{whenIst(r.entry_ist)}</td><td className="num">{n(r.spot, 0)}</td><td className="num">{r.qty.toFixed(3)}</td>
+              <td className="whitespace-nowrap font-mono">{whenIst(r.entry_ist)}</td><td className="num">{n(r.spot, 0)}</td><td className="num">{r.qty.toFixed(3)}{(r.part || 1) < 1 && <div className="text-[12px] text-amber-300">half</div>}</td>
               <td className="min-w-[210px] whitespace-nowrap text-[12px]">{r.strikes.map((k, i) => <div key={i}>SELL {n(k, 0)} {legName(r.types[i])} @ {usd(r.marks[i], 1)}{r.exits?.[i] != null ? ` → ${usd(r.exits[i], 1)}` : ""}</div>)}
                 {r.wings.map((w, i) => <div key={i} className="text-teal-200">BUY wing {n(w.strike, 0)} {legName(w.type)}{w.share < 0.999 ? ` (${n(w.share * 100, 0)}% of lots)` : ""} @ {usd(w.mark, 1)}{w.exit != null ? ` → ${usd(w.exit, 1)}` : ""}</div>)}</td>
               <td className={`num ${tone(r.gross)}`}>{signedUsd(r.gross)}</td><td className="num">{signedUsd(-r.costs)}</td><td className={`num font-semibold ${tone(r.net)}`}>{signedUsd(r.net)}</td>
@@ -272,10 +273,10 @@ function BacktestTab({ bt, size }) {
         </table></div>
         {rows.length > shown.length && <div className="px-3 py-2 text-center"><Btn tone="ghost" onClick={() => setShowAll(true)}>Show all {rows.length} trades</Btn></div>}
       </Card>
-      <Card title="Checks that made no trade" sub={`${bt.skipped_seat.length} because the seat was taken · ${bt.skipped_fall.length} Up mornings after a fall of more than 2% in 24 hours`} pad={false} testid="solo-skipped">
+      <Card title="Checks that made no trade" sub={`${bt.skipped_cheap?.length || 0} strangles that paid too little · ${bt.skipped_wild?.length || 0} in a wild market · ${bt.skipped_fall.length} Up mornings after a fall of more than 2% in 24 hours · ${bt.skipped_seat.length} because the seat was taken`} pad={false} testid="solo-skipped">
         <div className="max-h-[320px] overflow-auto scroll-thin"><table className="desk-table">
           <thead><tr><th>Expiry</th><th>Check (IST)</th><th>Trade not taken</th><th>Why</th></tr></thead>
-          <tbody>{[...bt.skipped_seat, ...bt.skipped_fall].sort((a, b) => (a.entry_ist < b.entry_ist ? 1 : -1)).map((s) => (
+          <tbody>{[...skips].sort((a, b) => (a.entry_ist < b.entry_ist ? 1 : -1)).map((s) => (
             <tr key={`${s.day}-${s.kind}-${s.why.length}`}><td className="whitespace-nowrap font-mono">{s.day}</td><td className="whitespace-nowrap font-mono">{whenIst(s.entry_ist)}</td><td className="whitespace-nowrap">{s.name}</td><td className="text-[13px] text-slate-400">{s.why}</td></tr>))}</tbody>
         </table></div>
       </Card>
@@ -287,7 +288,7 @@ function BacktestTab({ bt, size }) {
 function monthsOf(rows, size, maxLots) {
   const by = {}, curve = []; let bal = size.cap;
   for (const r of rows || []) {
-    const q = Math.min(qtyFor(size.cap, levOf(r.kind, size), r.nlegs || 1, r.spot), (maxLots || 5000) / 1000), k = r.day.slice(0, 7), net = r.net_btc * q, x = (by[k] = by[k] || { month: k, net: 0, trades: 0, wins: 0 });
+    const q = Math.min(qtyFor(size.cap * (r.part || 1), levOf(r.kind, size), r.nlegs || 1, r.spot), (maxLots || 5000) / 1000), k = r.day.slice(0, 7), net = r.net_btc * q, x = (by[k] = by[k] || { month: k, net: 0, trades: 0, wins: 0 });
     bal += net; curve.push([r.day, bal]); x.net += net; x.trades += 1; x.wins += net > 0 ? 1 : 0;
   }
   return { months: Object.values(by).map((x) => ({ ...x, win_rate: x.wins / x.trades })).sort((a, b) => (a.month < b.month ? -1 : 1)), curve };
@@ -370,9 +371,9 @@ export default function SoloPlan() {
   if (!d) return <Empty>Loading…</Empty>;
   const s = d.summary, m = d.market_now, size = vs.size;
   const { months, curve } = monthsOf(bt?.trades, size, bt?.max_lots);
-  const qty = (r, c) => qtyFor(c, levOf(r.kind, size), r.nlegs || 1, r.spot);
+  const qty = (r, c) => qtyFor(c * (r.part || 1), levOf(r.kind, size), r.nlegs || 1, r.spot);
   const P = sizeRows([...d.journal].reverse().map((j) => ({ ...j, day: j.expiry })), qty, size.cap);
-  const openRows = (d.open || []).map((o) => { const q = qty({ kind: o.kind, nlegs: o.nlegs, spot: o.spot }, size.cap); return { ...o, my_qty: q, my_pnl: o.pnl_now_btc != null ? o.pnl_now_btc * q : null }; });
+  const openRows = (d.open || []).map((o) => { const q = qty({ kind: o.kind, nlegs: o.nlegs, spot: o.spot, part: o.part }, size.cap); return { ...o, my_qty: q, my_pnl: o.pnl_now_btc != null ? o.pnl_now_btc * q : null }; });
   const openPnl = openRows.reduce((a, o) => a + (o.my_pnl || 0), 0);
   const sameSize = st.capital === size.cap && st.leverage === size.lev;
   const openKind = (d.open || [])[0]?.kind || null;
@@ -380,7 +381,7 @@ export default function SoloPlan() {
   const next = nextRow ? { kind: nextRow.pick, sure: !nextRow.seat_note } : null;
   return (
     <div className="space-y-3" data-testid="solo-plan">
-      <PageHead title={ONE} sub="One trade at a time: a strangle at night or a Day Put by day. Practice only, no orders are placed" right={<>
+      <PageHead title={`${ONE}: ${ONE_V}`} sub="One trade at a time: a strangle at night or a Day Put by day, with four safety rules. Practice only, no orders are placed" right={<>
         <span className={`rounded-md border border-line2 px-2.5 py-1 text-[13.5px] ${MKT[m?.market] || "text-slate-300"}`} data-testid="solo-market">Market now: <b>{m?.market || "—"}</b>, BTC {pct(m?.chg30)} in 30 days</span>
         <Link to="/lot-calculator?s=solo" className="rounded-sm border border-line2 px-2.5 py-1 text-[13.5px] text-amber-300 hover:text-amber-200">Lot Calculator</Link></>} />
       {!st.enabled && <Note tone="amber">Practice trading is paused: no check is traded until you start it again under Rule.</Note>}
@@ -389,12 +390,13 @@ export default function SoloPlan() {
       {tab === "today" && <>
         <OneSizeBar s="solo" vs={vs} forms={[["Day Put: Up", 1, "day_up"], ["Day Put: Range", 1, "day_range"], ["Night Strangle or Down Strangle", 2, "night"]]} />
         <Ticket tk={tk} size={size} />
+        {d.decision?.shields && <Card testid="solo-shield-card"><Shields rows={d.decision.shields} testid="solo-shields-today" /></Card>}
         <Zones d={d} now={m} />
         <SignalCheck s="solo" />
         <TradeNow s="solo" />
       </>}
       {tab === "rule" && <>
-        <PlanRule trades={d.trades} size={size} next={next} openKind={openKind} />
+        <PlanRule trades={d.trades} size={size} next={next} openKind={openKind} shields={d.decision?.shields || d.shields} />
         <SoloDecision s={d.decision} />
         <RulesTab d={d} onSaved={setD} />
       </>}

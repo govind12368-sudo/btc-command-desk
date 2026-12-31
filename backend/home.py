@@ -114,8 +114,8 @@ def _one_trade_backtest(cfg):
     rows = (bt or {}).get("trades") or []
     if not rows:
         return None
-    cap, lev = cfg["capital"], {k: cfg[v["lev"]] for k, v in solo.KINDS.items()}
-    net = sum(r["net_btc"] * (math.floor(cap * lev[r["kind"]] / (r.get("nlegs") or 1) / r["spot"] / 0.001 + 1e-6) * 0.001) for r in rows)
+    cap = cfg["capital"]
+    net = sum(r["net_btc"] * solo.row_qty(cfg, r) for r in rows)
     wins = sum(1 for r in rows if r["net_btc"] > 0)
     return {"trades": len(rows), "win_rate": wins / len(rows), "net": round(net, 2), "since": rows[0].get("day") or bt.get("from"),
             "size": f"${cap:,.0f} × {solo.levs_text(cfg)} · fixed"}

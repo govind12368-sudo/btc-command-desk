@@ -51,7 +51,8 @@ def test_the_newest_rule_change_is_the_rule_that_runs(sa):
     now = sa.rule_now()
     last = {k: next(x for d, s, x in sa.RULES if s == k) for k in ("solo", "optpicks", "fly")}
     assert "17:03" in last["optpicks"] and "three price checks" in last["optpicks"] and "17:03" in now["optpicks"] and "three price checks" in now["optpicks"] and "no stop" in now["optpicks"]
-    assert "Safer 2" in last["solo"] and "1% below BTC" in last["solo"] and "16:55" in now["solo"] and any("8x Day Put: Up, 10x Day Put: Range, 5x both strangles" in x for d, s, x in sa.RULES if (d, s) == ("2026-12-30", "solo"))
+    four = [x for d, s, x in sa.RULES if (d, s) == ("2026-12-31", "solo")]
+    assert len(four) == 4 and all(x.startswith(f"Four Shield, rule {i + 1}:") for i, x in enumerate(four)) and "70 or more" in now["solo"] and "0.10%" in now["solo"] and "3-day high" in now["solo"] and "16:55" in now["solo"] and any("8x Day Put: Up, 10x Day Put: Range, 5x both strangles" in x for d, s, x in sa.RULES if (d, s) == ("2026-12-30", "solo"))
     assert "Safer 2" in last["fly"] and "17:30 settlement" in last["fly"] and "13x" in last["fly"] and "volatile week" in now["fly"] and "17:30" in now["fly"] and "17:04" not in now["fly"]
     assert [d for d, _, _ in sa.RULES] == sorted((d for d, _, _ in sa.RULES), reverse=True)
 
@@ -109,7 +110,7 @@ def test_the_whole_report_reads_only(sa):
     assert {s["key"] for s in r["strategies"]} == set(sa.KEYS) and r["money"]["real"] == [] and r["two_factor"] is False
     assert r["summary"]["total"] >= r["summary"]["ok"] > 0
     bt = {s["key"]: s["backtest"] for s in r["strategies"]}
-    assert bt["optpicks"]["trades"] == 494 and round(bt["optpicks"]["net"]) == 12007 and round(bt["fly"]["net"]) == 10922 and bt["fly"]["size"] == "$4,000 at 13x" and round(bt["solo"]["net"]) == 8014 and bt["solo"]["size"] == "$4,000 at 8x / 10x / 5x"
+    assert bt["optpicks"]["trades"] == 494 and round(bt["optpicks"]["net"]) == 12007 and round(bt["fly"]["net"]) == 10922 and bt["fly"]["size"] == "$4,000 at 13x" and round(bt["solo"]["net"]) == 7275 and bt["solo"]["size"] == "$4,000 at 8x / 10x / 5x"
     e = r["afternoon"]["events"]
     assert [x["ts"] for x in e] == sorted(x["ts"] for x in e) and r["afternoon"]["from"] < e[0]["ts"] < e[-1]["ts"] < r["afternoon"]["to"]
     txt = repr(r).lower()

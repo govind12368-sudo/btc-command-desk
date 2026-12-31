@@ -22,6 +22,10 @@ KEYS = ("solo", "optpicks", "fly", "flush")
 NAMES = {"solo": "One Trade Plan", "optpicks": "Option Picks", "fly": "Saturday Fly", "flush": "Flush Short v3"}
 LINKS = {"solo": "/solo-plan", "optpicks": "/option-picks", "fly": "/saturday-sl2x?tab=paper", "flush": "/flush-short"}
 RULES = [                                         # newest first: (day, strategy, what changed)
+    ("2026-12-31", "solo", "Four Shield, rule 1: no Day Put: Up and no strangle when the volatility index is 70 or more"),
+    ("2026-12-31", "solo", "Four Shield, rule 2: the protection of the Day Put: Range is 3% lower instead of 2%"),
+    ("2026-12-31", "solo", "Four Shield, rule 3: both Day Puts sell half the lots when BTC is within 1% of its 3-day high"),
+    ("2026-12-31", "solo", "Four Shield, rule 4: no strangle when the put and the call together pay less than 0.10% of BTC's price"),
     ("2026-12-30", "solo", "Safer 2: Day Put: Range is sold 1% below BTC (0.5% before) with its protection 2% lower (3% before)"),
     ("2026-12-30", "solo", "Safer 2: sizes 8x Day Put: Up, 10x Day Put: Range, 5x both strangles, instead of 10x on all four. The page keeps one leverage; the trades follow it"),
     ("2026-12-30", "fly", "Safer 2: held to the 17:30 settlement instead of closed at 17:04, at 13x instead of 10x"),
@@ -96,6 +100,9 @@ def rule_checks(day=None):
     last = [x["exit_ist"][-5:] for x in S if x["kind"] == "down" and x["exit_ist"][:10] == x["day"]]      # a stop or target can end it earlier, never later
     if not last or max(last) != _hm(t["solo"]):
         bad.append("One Trade Plan")
+    cheap = lambda x: x["kind"] in ("night", "down") and x["credit"] / x["spot"] < solo.CHEAP
+    if any(solo.part_of(x["kind"], x["off_high"]) != x["part"] or cheap(x) or (x["kind"] != "day_range" and x["dvol"] >= solo.WILD) for x in S):      # the four shields, on every row
+        bad.append("One Trade Plan's safety rules")
     if not P or any(x["entry_ist"][-5:] != _hm(t["fill"]) for x in P) or any(op.skip_rule(x) != x.get("skip") for x in P):
         bad.append("Option Picks")
     out.append(_c("Backtests follow today's rules", "OK" if not bad else "FAIL", f"{len(P) + len(S) + len(F):,} rows of the three files use the times and the checks above" if not bad else f"built with other rules: {', '.join(bad)}"))
@@ -148,7 +155,7 @@ def rule_now():
     import satpaper as sp
     import solo
     d = date(2026, 12, 25)
-    return {"solo": f"23:30, 09:30 or 12:30 · target: Night Strangle {solo.KINDS['night']['take']:.0%}, Down Strangle {solo.KINDS['down']['take']:.0%}, Day Put none · no stop · closed by {_hm(solo.late_ts(d))}", "optpicks": f"17:03 every day when three price checks pass · protection {op.WING:.1%} away · no target, no stop, settles at 17:30",
+    return {"solo": f"{solo.VERSION}: 23:30, 09:30 or 12:30 · volatility index {solo.WILD:.0f} or more: only the Range put · half the lots of a Day Put near the 3-day high · no strangle that pays under {solo.CHEAP:.2%} · target: Night Strangle {solo.KINDS['night']['take']:.0%}, Down Strangle {solo.KINDS['down']['take']:.0%}, Day Put none · no stop · closed by {_hm(solo.late_ts(d))}", "optpicks": f"17:03 every day when three price checks pass · protection {op.WING:.1%} away · no target, no stop, settles at 17:30",
             "fly": f"Friday 21:30 to Saturday {_hm(sp.times(d)[1] - sp.LATE)} · not in a volatile week · no target, no stop, the wings limit the loss", "flush": "SHORT breakdowns, only in a Down market · target 1.25R, stop 1R"}
 
 

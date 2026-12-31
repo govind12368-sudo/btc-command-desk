@@ -200,7 +200,7 @@ def pick(kind, spot, strikes):
     if kind in ("night", "down"):
         return [("SELL", "P", near("P", spot * 0.96)), ("SELL", "C", near("C", spot * 1.04))]
     if kind in ("day_up", "day_range"):
-        k = near("P", spot * 0.995)
+        k = near("P", spot * (0.995 if kind == "day_up" else 0.99))      # Range: 1% below since 30 Dec 2026
         low = {"P": [x for x in strikes.get("P") or [] if k is not None and x < k - 0.004 * spot]}
         w = min(low["P"], key=lambda x: (abs(x - (k - 0.03 * spot)), x)) if low["P"] else None
         return [("SELL", "P", k), ("BUY", "P", w)]
@@ -717,6 +717,20 @@ def verify(t, paper=None, others=()):
         mt = "Up" if chg > 0.05 else "Down" if chg < -0.05 else "Range"
         want = solo.TABLE[p["check"]].get(mt)
         add("Right trade for the market", want == t["kind"], f"BTC {chg:+.1%} over 30 days = {mt}: the table says {solo.KINDS[want]['name'] if want else 'no trade'}")
+        if p.get("version") == solo.VERSION and not t.get("drill"):     # the four safety rules, worked out again here (owner, 31 Dec 2026)
+            k, bad = t["kind"], []
+            if k != "day_range" and not (p.get("dvol") is not None and p["dvol"] < 70):
+                bad.append("the volatility index is not under 70")
+            if k in ("night", "down") and p.get("pay") is not None and p["pay"] < 0.001:
+                bad.append("the strangle pays under 0.10%")
+            if k.startswith("day_"):
+                half = p.get("off_high") is None or p["off_high"] > -0.01
+                if (p.get("part") == 0.5) != half:
+                    bad.append("the lots should be " + ("half" if half else "full"))
+                b, s_ = next((x["k"] for x in t["legs"] if x["side"] == "BUY"), None), next((x["k"] for x in t["legs"] if x["side"] == "SELL"), None)
+                if b and s_ and s_ - b < 0.004 * t["spot"]:
+                    bad.append("the protection is too close")
+            add("Safety rules kept", not bad, "; ".join(bad) if bad else "volatility, premium and lots are inside the four rules")
     elif t["strat"] == "fly" and not t.get("drill"):
         e = datetime.fromtimestamp(t["entry_ts"], IST)
         add("Right day and time", e.weekday() == 4 and (e.hour, e.minute) == (21, 30), e.strftime("%A %H:%M IST"))

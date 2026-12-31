@@ -125,6 +125,22 @@ DO = {
 }
 
 
+def shield_rows(x):
+    """What the plan's safety rules read for this check, in the shape of Option Picks' price checks: {key, label, now, need, ok}. Only the rules this trade has. Pure."""
+    import solo
+    kind = solo.TABLE.get(x.get("check"), {}).get(x.get("market"))
+    out = []
+    if kind and kind != "day_range":
+        v = x.get("dvol")
+        out.append({"key": "wild", "label": "Market is not wild", "now": "cannot be read" if v is None else f"{v:.1f}", "need": f"under {solo.WILD:.0f}", "ok": v is not None and v < solo.WILD})
+    if kind in ("night", "down") and x.get("pay") is not None:
+        out.append({"key": "cheap", "label": "The put and the call pay enough", "now": f"{x['pay']:.3%}", "need": f"{solo.CHEAP:.2%} of BTC's price", "ok": x["pay"] >= solo.CHEAP})
+    if kind in solo.WINGS:
+        half = solo.part_of(kind, x.get("off_high")) == solo.HALF
+        out.append({"key": "high", "label": "Lots", "now": "HALF" if half else "full", "need": "half within 1% of the 3-day high", "ok": True})
+    return out
+
+
 def from_row(key, x, now_ts, seat_open=False):
     """A board row as a call. seat_open: another trade of the plan is open right now. Pure."""
     legs = _legs((x.get("figures") or {}).get("lines"))
@@ -133,7 +149,9 @@ def from_row(key, x, now_ts, seat_open=False):
     if run and seat_open and st != "wait":
         run, why = False, "Another trade of the plan is still open. One trade at a time"
     out = {"key": key, "name": x["name"], "to": x["to"], "ts": x["ts"], "stage": st, "clock": _hm(x["ts"]), "trade": x.get("trade") or x["title"], "action": None if x["state"] == "unknown" else "TRADE" if run else "SKIP",
-           "why": why, "legs": legs, "lots": next((l["lots"] for l in legs if l["side"] == "SELL"), 0), "final": st != "wait", "do": [], "day": x.get("day"), "market": x.get("market"), "pick": x.get("pick")}
+           "why": why, "legs": legs, "lots": next((l["lots"] for l in legs if l["side"] == "SELL"), 0), "final": st != "wait", "do": [], "day": x.get("day"), "market": x.get("market"), "pick": x.get("pick"), "part": x.get("part") or 1.0}
+    if key == "solo":                                  # the four safety rules, each with its value now (owner, 31 Dec 2026)
+        out["rows"] = shield_rows(x)
     if out["action"] == "TRADE":
         t = _hm(x["ts"])
         out["do"] = ([{"t": t, "x": f"Buy {_word(legs, 'BUY')}"}] if any(l["side"] == "BUY" for l in legs) else []) + ([{"t": t, "x": f"Sell {_word(legs, 'SELL')}"}] if legs else [{"t": t, "x": x["title"]}])

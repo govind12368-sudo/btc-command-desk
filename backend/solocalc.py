@@ -6,7 +6,7 @@ The same arithmetic and the same answer shape as lotcalc.py, so the page's resul
            money over its two sold legs. The paper bot and the backtest size a trade as capital x leverage / sold legs / BTC price: a few lots
            more, because they do not set the wing and the fees aside. Both figures are shown.
   fee      per leg per side, per 1 BTC: min(rate x BTC price, cap x premium), + 18% GST.
-  wing     Day Put: always the lower put (about 3% lower for Up, 2% for Range), on all the lots (the trade is never sized without it). Strangles: the Plan's insurance wing
+  wing     Day Put: always the lower put (about 3% lower), on all the lots (the trade is never sized without it). Strangles: the Plan's insurance wing
            (its share of the lots comes with the live prices), or none when no wing price is typed.
   result   by where BTC ends, from what the options are worth at expiry. A Day Put and a Night Strangle are bought back at 16:45, 45 minutes
            before expiry, so near the sold strike the real result is a little worse than the chart."""
@@ -35,11 +35,12 @@ def calc(inp, day=None):
     capital = max(lc._num(inp.get("capital")) or 0.0, 0.0)
     keep = min(max(lc._num(inp.get("keep_free")) or 0.0, 0.0), capital)
     lev = lc._num(inp.get("leverage")) or default_leverage(trade)
+    part = solo.HALF if spec["wing"] and lc._num(inp.get("part")) == solo.HALF else 1.0            # Four Shield (owner, 31 Dec 2026): half the lots of a Day Put near the 3-day high
     price = lc._num(inp.get("price")) or 0.0
     rate, cap = lc.fee_rates(day)
     fee1 = lambda px: min(rate * price, cap * max(px, 0.0)) * (1 + lc.GST)          # one side, per 1 BTC
     warn, missing = [], []
-    out = {"strategy": "solo", "trade": trade, "name": K["name"], "when": K["when"], "capital": capital, "keep_free": keep, "leverage": lev, "price": price, "fee_rate": rate, "fee_cap": cap, "gst": lc.GST,
+    out = {"strategy": "solo", "trade": trade, "name": K["name"], "when": K["when"], "capital": capital, "keep_free": keep, "leverage": lev, "part": part, "price": price, "fee_rate": rate, "fee_cap": cap, "gst": lc.GST,
            "take": K["take"], "hold": K["hold"], "ok": False, "warnings": warn, "missing": missing, "legs": [], "scenarios": [], "curve": [], "rule": {k: K[k] for k in ("sell", "wing", "exit", "stop")}}
     if capital <= 0:
         missing.append("the capital")
@@ -68,9 +69,9 @@ def calc(inp, day=None):
     usable = (capital - keep) * (1 - lc.BUFFER)
     margin = price / lev
     need = sum(margin + 2 * fee1(px) + ((w + 2 * fee1(w)) * sh if hedged else 0.0) for _, _, _, px, _, w, sh in legs_in)
-    lots = lc._lots(usable, need)
+    lots = lc._lots(usable * part, need)
     q = lots * LOT
-    paper_lots = int(math.floor(capital * lev / nshort / price / LOT + 1e-6))
+    paper_lots = int(math.floor(capital * part * lev / nshort / price / LOT + 1e-6))
     out.update(strike=legs_in[0][2], call_strike=legs_in[1][2] if nshort == 2 else None, margin_per_btc=round(margin, 2), usable=round(usable, 2), lots=lots, btc=round(q, 3), paper_lots=paper_lots,
                hedged=hedged, wing_full=full, wing_strikes=[kw for *_, kw, _, _ in legs_in], wing_shares=[round(sh, 3) for *_, sh in legs_in])
     if lots <= 0:
@@ -150,6 +151,11 @@ def calc(inp, day=None):
         s_["pct"] = s_["pnl"] / capital
     for p in out["curve"] + [out["now"]]:
         p["pct"] = round(p["pnl"] / capital, 5)
+    if nshort == 2:                                                                            # Four Shield: a strangle that pays too little is not sold
+        pay = solo.pay_of([px for _, _, _, px, *_ in legs_in], price)
+        out["pay"] = pay
+        if pay is not None and pay < solo.CHEAP:
+            warn.append({"level": "red", "text": f"The rule skips this trade: the put and the call together pay {pay:.3%} of BTC's price, less than {solo.CHEAP:.2%}."})
     if not hedged:
         warn.append({"level": "amber", "text": f"No wing price typed: a 10% move by {end} would cost {lc.signedpct(min(pnl_at(price * 0.9), pnl_at(price * 1.1)) / capital)} of the capital. The rule always buys the insurance wing."})
     if hedged and not full:

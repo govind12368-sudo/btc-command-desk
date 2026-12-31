@@ -33,8 +33,8 @@ const Box = ({ label, pre, post, value, onChange, testid, w }) => (
 );
 
 /** What Delta blocks and what is paid for each option, at the typed size. legs: [{side, type, k, price, lots}] from the call; nSold: options sold. */
-function plan(size, btc, legs, nSold) {
-  const lots = Math.round(qtyFor(size.cap, size.lev, nSold, btc) * 1000), type = typeLeverage(size.lev), full = legs.find((l) => l.side === "SELL")?.lots || 0;
+function plan(size, btc, legs, nSold, part = 1) {
+  const lots = Math.round(qtyFor(size.cap * part, size.lev, nSold, btc) * 1000), type = typeLeverage(size.lev), full = legs.find((l) => l.side === "SELL")?.lots || 0;
   const fee = (px) => 1.18 * Math.min(0.0001 * btc, 0.035 * Math.max(px || 0, 0));
   const rows = legs.map((l) => { const x = l.side === "SELL" || !full ? lots : Math.floor(lots * Math.min(1, l.lots / full) + 1e-6), q = x / 1000;
     return { ...l, lots: x, block: l.side === "SELL" ? (q * btc) / type : 0, cash: l.price == null ? null : (l.side === "SELL" ? 1 : -1) * l.price * q, fee: fee(l.price) * q }; });
@@ -50,18 +50,19 @@ export function OneSizeBar({ s, vs, forms }) {
   if (!vs.ready) return null;
   const c = data?.calls?.[0], btc = c?.btc, legs = c?.legs || [], sold = legs.filter((l) => l.side === "SELL").length;
   const solo = s === "solo", kind = solo ? c?.pick : null, lev = kind ? soloLev(kind, vs.size.lev) : vs.size.lev;      // One Trade Plan: the coming trade's own part of the page's leverage
-  const p = btc && sold ? plan({ ...vs.size, lev }, btc, legs, sold) : null, type = typeLeverage(lev), x = (v) => n(v, v % 1 ? 1 : 0);
+  const part = solo ? c?.part || 1 : 1;                 // Four Shield: half the lots of a Day Put near the 3-day high
+  const p = btc && sold ? plan({ ...vs.size, lev }, btc, legs, sold, part) : null, type = typeLeverage(lev), x = (v) => n(v, v % 1 ? 1 : 0);
   const word = (l) => `${l.side === "SELL" ? "Sell" : "Buy"} ${n(l.k, 0)} ${l.type}`;
   return (
     <section className="rounded-lg border-2 border-amber-400/60 bg-amber-500/[0.05]" data-testid="one-size">
       <div className="grid grid-cols-2 items-end gap-x-5 gap-y-3 px-4 py-4 sm:flex sm:flex-wrap sm:gap-x-7 sm:gap-y-4">
         <Box label="Capital" pre="$" value={vs.v.cap} onChange={(x) => vs.set("cap", x)} testid="size-capital" w="w-full max-w-40" />
-        <Box label={solo ? "Leverage (10x = Safer 2)" : "Leverage"} post="x" value={vs.v.lev} onChange={(x) => vs.set("lev", x)} testid="size-leverage" w="w-24" />
-        <div className="sm:min-w-[190px]"><p className="text-[13.5px] text-slate-300">Options you sell, in total</p><p className="mt-1 font-mono text-[22px] font-bold leading-[46px] text-slate-50">${n(vs.size.cap * lev, 0)}</p></div>
+        <Box label={solo ? "Leverage (10x = Four Shield)" : "Leverage"} post="x" value={vs.v.lev} onChange={(x) => vs.set("lev", x)} testid="size-leverage" w="w-24" />
+        <div className="sm:min-w-[190px]"><p className="text-[13.5px] text-slate-300">Options you sell, in total</p><p className="mt-1 font-mono text-[22px] font-bold leading-[46px] text-slate-50">${n(vs.size.cap * lev * part, 0)}</p></div>
         <div><p className="text-[13.5px] text-slate-300">Type this leverage on Delta</p><p className="mt-1 font-mono text-[22px] font-bold leading-[46px] text-slate-50" data-testid="size-type">{type}x</p></div>
         <p className={`col-span-2 text-[13.5px] sm:min-w-[200px] sm:flex-1 sm:pb-3 ${vs.msg?.bad ? "font-semibold text-red-300" : vs.msg?.ok ? "text-teal-300" : "text-slate-400"}`} role="status" data-testid="size-msg">{vs.msg?.text || "Every figure on this page follows these two numbers"}</p>
       </div>
-      {solo && <p className="border-t border-line px-4 py-2.5 text-[14px] text-slate-200" data-testid="size-solo">Each trade takes its own part: Day Put: Up <b className="font-mono text-slate-50">{x(soloLev("day_up", vs.size.lev))}x</b>, Day Put: Range <b className="font-mono text-slate-50">{x(soloLev("day_range", vs.size.lev))}x</b>, strangles <b className="font-mono text-slate-50">{x(soloLev("night", vs.size.lev))}x</b>.{kind ? " The figures here are for the next trade." : ""}</p>}
+      {solo && <p className="border-t border-line px-4 py-2.5 text-[14px] text-slate-200" data-testid="size-solo">Each trade takes its own part: Day Put: Up <b className="font-mono text-slate-50">{x(soloLev("day_up", vs.size.lev))}x</b>, Day Put: Range <b className="font-mono text-slate-50">{x(soloLev("day_range", vs.size.lev))}x</b>, strangles <b className="font-mono text-slate-50">{x(soloLev("night", vs.size.lev))}x</b>.{kind ? " The figures here are for the next trade." : ""}{part < 1 ? <b className="text-amber-300"> Half the lots now: BTC is within 1% of its 3-day high.</b> : null}</p>}
       <div className="border-t border-line px-4 py-3" data-testid="size-legs">
         {p ? <>
           <div className="overflow-x-auto scroll-thin"><table className="desk-table"><thead><tr><th>Option</th><th className="num">Lots</th><th className="num">BTC</th><th className="num">Money blocked</th><th className="num">You get / pay</th></tr></thead>

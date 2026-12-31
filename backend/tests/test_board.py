@@ -15,7 +15,7 @@ WED = at(2026, 12, 23, 18, 0)                                                   
 def plan_rows(btc=101000.0, p0=100000.0, now=WED):
     """The One Trade Plan's checks of the next two days, as the board merges them in beside its own rows."""
     p0s = {mp.entry_ts(at(2026, 12, d, 0, 0).date(), solo.CHECKS[c]["slot"]): p0 for d in range(19, 31) for c in solo.ORDER}
-    return solo.coming(now, p0s, btc)
+    return solo.coming(now, p0s, btc, dvol=50.0, high=btc * 1.05)
 
 
 def merged(btc=101000.0, now=WED):

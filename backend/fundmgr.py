@@ -392,11 +392,10 @@ def _worse(gross, turnover, costs):
 def solo_history(cfg=None, stress=False):
     """The One Trade Plan's backtest at its page size, with the page's own size rule."""
     import solo
-    from mtplan import size
     c = cfg or solo.DEFAULTS
     out = []
     for t in (solo.backtest_data() or {}).get("trades") or []:
-        q = size(c["capital"], c[solo.KINDS[t["kind"]]["lev"]], t["spot"], t["nlegs"])
+        q = solo.row_qty(c, t)
         net = t["net_btc"]
         if stress:
             net = _worse(t["gross_btc"], t["credit"] + sum(t["exits"]) + (t["wing_cost"] or 0.0) + (t["wing_value"] or 0.0), t["costs_btc"])

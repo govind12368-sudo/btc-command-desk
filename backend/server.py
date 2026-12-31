@@ -1303,7 +1303,8 @@ async def solo_calc_live(trade: str = "day_up", u=Depends(admin_user)):
         out = {"ok": False, "strategy": "solo", "trade": trade, "note": "Delta did not answer just now. Type the prices in, or try again."}
     try:                                                 # which trade the next checks are expected to take, so the calculator opens on it
         dec = await solo.decision()
-        out = {**out, "decision": {"market": dec["market"], "seat": dec["seat"], "checks": [{k: x.get(k) for k in ("check", "time", "day", "pick", "trade", "state", "why", "market")} for x in dec["checks"]]}}
+        out = {**out, "part": solo.part_of(trade, dec["off_high"]) if trade in solo.KINDS else 1.0, "wild": trade in ("night", "down", "day_up") and (dec["dvol"] or 0) >= solo.WILD, "dvol": dec["dvol"],
+               "decision": {"market": dec["market"], "seat": dec["seat"], "checks": [{k: x.get(k) for k in ("check", "time", "day", "pick", "trade", "state", "why", "market")} for x in dec["checks"]]}}
     except Exception as e:
         logging.getLogger("solocalc").warning("solo decision for the calculator: %s", e)
     return out
