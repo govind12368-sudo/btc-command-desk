@@ -506,6 +506,33 @@ async def set_status(uid: str, body: StatusIn, a=Depends(admin_user)):
     return public_user(await db.users.find_one({"_id": _id}))
 
 
+class SignalsIn(BaseModel):
+    keys: list[str] = Field(default_factory=list, max_length=10)
+    capital: float = 4000.0
+
+
+@router.put("/admin/users/{uid}/signals")
+async def set_signals(uid: str, body: SignalsIn, a=Depends(admin_user)):
+    """Which strategies' signals an account sees, and the capital its lots are worked out on (owner, 31 Dec 2026). None ticked = no Signals page."""
+    import signals
+    if any(k not in signals.KEYS for k in body.keys):
+        raise HTTPException(422, "Unknown strategy")
+    if not signals.CAP[0] <= body.capital <= signals.CAP[1]:
+        raise HTTPException(422, "Capital: between $100 and $1,000,000")
+    try:
+        t = await db.users.find_one({"_id": ObjectId(uid)})
+    except Exception:
+        t = None
+    if not t:
+        raise HTTPException(404, "User not found")
+    if t.get("role") == "admin":
+        raise HTTPException(400, "The administrator sees every signal")
+    v = {"keys": signals.clean(body.keys), "capital": round(body.capital, 2)}
+    await db.users.update_one({"_id": t["_id"]}, {"$set": {"signals": v}})
+    await SEC.log_event("user_signals", None, a["email"], detail=f"target={t['email']} {','.join(v['keys']) or 'none'} ${v['capital']:g}")
+    return public_user(await db.users.find_one({"_id": t["_id"]}))
+
+
 @router.post("/admin/users/{uid}/signout")
 async def sign_out_user(uid: str, a=Depends(admin_user)):
     """End every session of a user. The account stays active: the person can sign in again with the password."""

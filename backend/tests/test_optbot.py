@@ -9,6 +9,7 @@ import pytest
 pytest.importorskip("mongomock_motor")
 from mongomock_motor import AsyncMongoMockClient  # noqa: E402
 
+import closing as cb  # noqa: E402
 import mtplan as mp  # noqa: E402
 import optbot as ob  # noqa: E402
 import satpaper as sp  # noqa: E402
@@ -73,7 +74,7 @@ class Fake:
 @pytest.fixture()
 def env(monkeypatch):
     base = AsyncMongoMockClient()["ci"]
-    for m in (ob, solo, sp):
+    for m in (ob, solo, sp, cb):
         monkeypatch.setattr(m, "db", base)
 
     async def nowait(*a):
@@ -483,7 +484,7 @@ def test_each_strategy_has_its_own_demo_switch(env, monkeypatch):
     run(base[sp.COLL].insert_one(dict(FLY))); run(ob.step(sp.times(date(2026, 12, 26))[0] + 330))
     assert [(t["strat"], t["mode"], t["status"]) for t in run(base[ob.COLL].find({}).to_list(9))] == [("fly", "TESTNET", "OPEN")]
     run(ob.close_all("me"))
-    assert run(ob.settings())["demo"] == {"solo": False, "fly": False}
+    assert run(ob.settings())["demo"] == {"solo": False, "picks": False, "fly": False}
 
 
 def test_a_strike_the_demo_does_not_have_gets_a_marked_stand_in(env, monkeypatch):
@@ -534,3 +535,110 @@ def test_a_trade_the_demo_exchange_cannot_offer_neither_adds_to_the_count_nor_re
     assert run(ob.practice_run("solo")) == 1                                           # kept, and not 2
     run(base[ob.COLL].insert_one({**good, "_id": "f1", "entry_ts": TE + 86400, "status": "FAILED"}))
     assert run(ob.practice_run("solo")) == 0                                           # a real fault still starts it again
+
+
+# ---------------------------------------------------------------- Option Picks (owner, 31 Dec 2026)
+PDAY = "2026-12-24"
+PT = cb.times(date(2026, 12, 24))
+
+
+def picks_doc(stage="sold", **kw):
+    """Closing Bell's record: the call of 17:01, the protection of 17:02, and with stage "sold" or "kept" the second look of 17:03."""
+    o = lambda s, k, bid, ask, mark: {"sym": s, "k": k, "bid": bid, "ask": ask, "mark": mark}
+    d = {"_id": PDAY, "day": PDAY, "status": "signal", "signal": {"action": "TRADE", "lots": 400, "price": 47010.0, "capital": 8000.0, "leverage": 25.0, "delta_leverage": 30, "put": o("SP", 47000.0, 109.0, 111.0, 110.0), "call": o("SC", 47000.0, 97.0, 99.0, 98.0)},
+         "wings": {"put": o("BP", 46400.0, 11.0, 13.0, 12.0), "call": o("BC", 47800.0, 8.0, 10.0, 9.0), "price": 47010.0}}
+    if stage == "sold":
+        d.update(status="open", rule={"action": "TRADE"}, sold={"price": 47020.0, "put": o("SP", 47000.0, 109.0, 111.0, 110.0), "call": o("SC", 47000.0, 97.0, 99.0, 98.0)})
+    if stage == "kept":
+        d.update(status="kept", why2="The put is too cheap", rule={"action": "SKIP"})
+    return {**d, **kw}
+
+
+@pytest.fixture()
+def picks(env, monkeypatch):
+    base, ex = env
+    Fake.books = {"SP": 110.0, "SC": 98.0, "BP": 12.0, "BC": 9.0, "SP2": 90.0, "SC2": 120.0}
+
+    async def strikes(expiry):
+        return {"P": [46200.0, 46400.0, 46800.0, 47000.0, 47200.0], "C": [46800.0, 47000.0, 47200.0, 47800.0, 48000.0]}
+    monkeypatch.setattr(ob, "listed", strikes)
+    return base, ex, f"picks:{PDAY}:CHECK"
+
+
+def test_option_picks_buys_first_and_sells_only_after_the_second_look(picks):
+    base, ex, tid = picks
+    run(base[cb.COLL].insert_one(picks_doc()))
+    run(ob.step(PT["buy"] + 1))
+    t = only(base, tid)
+    assert t["status"] == "OPEN" and [(s, y, n) for s, y, n, *_ in ex.orders] == [("buy", "BP", 400), ("buy", "BC", 400), ("sell", "SP", 400), ("sell", "SC", 400)]
+    assert t["lev"] == 30 and t["hold"] and t["sell_ts"] - t["entry_ts"] == 60 and t["paper_capital"] == 8000.0
+    ch = {c["name"]: c["ok"] for c in ob.verify(t, run(ob.paper_of(t)))}
+    assert ch["TRADE was right at 17:01"] and ch["Second look at 17:03 passed"] and ch["Strikes are the rule's"] and ch["Every leg filled"] and ch["Insurance bought before selling"] and ch["One trade at a time"]
+    n = len(ex.orders)
+    run(ob.step(PT["sell"] + 40)); assert len(ex.orders) == n and only(base, tid)["status"] == "OPEN"
+    ex.settle_px = 47100.0
+    run(base[cb.COLL].update_one({"_id": PDAY}, {"$set": {"settle": 47100.0, "status": "closed", "net": 60.0}}))
+    run(ob.step(PT["settle"] + 60))
+    t = only(base, tid)
+    assert t["status"] == "CLOSED" and t["exit"] == "Settled 17:30" and abs(t["gross"] - ((109 + 97 - 13 - 10 - 100) * .4)) < 0.01 and len(ex.orders) == n                                    # nothing is bought back
+    assert {c["name"]: c["ok"] for c in ob.verify(t, run(ob.paper_of(t)))}["Closed for the rule's reason"]
+
+
+def test_option_picks_sells_nothing_when_the_second_look_fails_or_never_comes(picks, monkeypatch):
+    base, ex, tid = picks
+    import delta_broker
+    monkeypatch.setattr(delta_broker, "keys", lambda m: ("k", "s"))
+    ex.menu = {"SP": ("P", 47000.0), "SC": ("C", 47000.0), "BP": ("P", 46400.0), "BC": ("C", 47800.0)}
+    run(ob.demo_strat("picks", True, "me")); run(ob.save_settings({"check": False}, "me"))
+    tid = f"picks:{PDAY}:TESTNET"
+    for doc in (picks_doc("kept"), picks_doc("signal")):                                          # "signal": Closing Bell went silent after 17:02
+        run(base[cb.COLL].delete_many({})); run(base[ob.COLL].delete_many({})); ex.orders.clear(); ex.pos.clear(); ob._BROKERS.pop("x", None)
+        monkeypatch.setattr(ob, "broker_for", lambda t: ex)
+        run(base[cb.COLL].insert_one(doc)); run(ob.step(PT["buy"] + 1))
+        t = only(base, tid)
+        assert [o[0] for o in ex.orders] == ["buy", "buy"] and t["status"] == "OPEN" and t["kept"] and len(t["legs"]) == 2 and "Nothing sold" in t["why"]
+        ex.settle_px = 47100.0
+        run(base[cb.COLL].update_one({"_id": PDAY}, {"$set": {"settle": 47100.0}})); run(ob.step(PT["settle"] + 60)); ex.settle_px = None
+        t = only(base, tid)
+        assert t["status"] == "CLOSED" and t["net"] < 0 and {c["name"]: c["ok"] for c in ob.verify(t, run(ob.paper_of(t)))}["Nothing sold after the second look"]
+        assert run(ob.practice_run("picks")) == 0                                                  # done right, but no sale was proved
+
+
+def test_option_picks_follows_the_strike_of_the_second_look(picks):
+    base, ex, tid = picks
+    d = picks_doc()
+    d["sold"] = {"price": 47130.0, "put": {"sym": "SP2", "k": 47200.0, "bid": 89.0, "mark": 90.0}, "call": {"sym": "SC2", "k": 47200.0, "bid": 119.0, "mark": 120.0}}
+    d["signal"]["price"] = d["wings"]["price"] = 47010.0
+    run(base[cb.COLL].insert_one(d)); run(ob.step(PT["buy"] + 1))
+    t = only(base, tid)
+    assert [(o[0], o[1]) for o in ex.orders] == [("buy", "BP"), ("buy", "BC"), ("sell", "SP2"), ("sell", "SC2")] and t["spot"] == 47130.0 and t["spot_buy"] == 47010.0
+    assert {c["name"]: c["ok"] for c in ob.verify(t, run(ob.paper_of(t)))}["Strikes are the rule's"]
+
+
+@pytest.mark.parametrize("sym", ["SC", "BC"])
+def test_option_picks_is_never_left_half_open(picks, sym):
+    base, ex, tid = picks
+    ex.fail[sym] = "none"
+    run(base[cb.COLL].insert_one(picks_doc())); run(ob.step(PT["buy"] + 1)); ex.fail.clear()
+    for k in range(3):
+        run(ob.step(PT["buy"] + 5 + k))
+    t = only(base, tid)
+    assert t["status"] == "FAILED" and not any(ex.pos.values())
+    if sym == "BC":
+        assert not [o for o in ex.orders if o[0] == "sell" and not o[4]]
+
+
+def test_option_picks_skip_days_and_late_starts_send_nothing(picks):
+    base, ex, tid = picks
+    skip = {"_id": PDAY, "day": PDAY, "status": "skipped", "signal": {"action": "SKIP", "lots": 0}, "rule": {"action": "SKIP"}}
+    run(base[cb.COLL].insert_one(skip)); run(ob.step(PT["buy"] + 1))
+    assert ex.orders == [] and run(base[ob.COLL].count_documents({})) == 0 and ob.plan_of("picks", skip) is None
+    run(base[cb.COLL].replace_one({"_id": PDAY}, picks_doc())); run(ob.step(PT["sell"] + 60))
+    assert ex.orders == [] and only(base, tid)["status"] == "MISSED"
+
+
+def test_option_picks_needs_ten_and_is_locked_for_real_money(env):
+    assert ob.PRACTICE["picks"] == 10 and ob.STRATS["picks"] == "Option Picks" and not run(ob.live_state())["strats"]["picks"]
+    with pytest.raises(ValueError, match="0 of 10"):
+        run(ob.live_strat("picks", True, "me"))
+    assert ob.pace(PT["buy"] + 1) == 0.5 and ob.pace(PT["buy"] - 600) == ob.PACE

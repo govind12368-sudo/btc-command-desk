@@ -5,7 +5,7 @@ import { NavLink, Outlet, useLocation, Link, Navigate } from "react-router-dom";
 import { Workflow, BadgeCheck,
   LayoutDashboard, Activity, Zap, TrendingUp, Columns3, Repeat, Telescope, Newspaper, BookOpen, ShieldCheck, Settings, Stethoscope, Lightbulb, Menu, X,
   RefreshCw, LogOut, WifiOff, UserCircle, Users, ChevronDown, FlaskConical, Bot, TrendingDown, Layers, Gem, Server, Target, HeartPulse,
-  PanelLeftClose, PanelLeftOpen, Timer, SlidersHorizontal, Eye, EyeOff, Lock, Globe, PieChart, Microscope, CalendarDays, ClipboardList, Calculator, Compass, MoonStar, Armchair, BellRing } from "lucide-react";
+  PanelLeftClose, PanelLeftOpen, Timer, SlidersHorizontal, Eye, EyeOff, Lock, Globe, PieChart, Microscope, CalendarDays, ClipboardList, Calculator, Compass, MoonStar, Armchair, BellRing, Siren } from "lucide-react";
 import { SiteFooter } from "@/components/brand/Branding";
 import Logo from "@/components/brand/Logo";
 import { APP_NAME, APP_SHORT } from "@/config/brand";
@@ -27,13 +27,15 @@ function Brand() {
   return <>{APP_NAME.slice(0, i)}<span className="text-amber-400">BTC</span>{APP_NAME.slice(i + 3)}</>;
 }
 
+/** Signals (owner, 31 Dec 2026): a user has the page only when the admin ticked a strategy for him. The server refuses it to the others. */
+const noSignals = (to, user, isAdmin) => to === "/signals" && !isAdmin && !user?.signals?.keys?.length;
 // Names that say how a strategy works are for the admin; users see a plain name (owner: users do not see strategy rules).
 const USER_LABEL = { "/saturday-sl2x": "Saturday Pick" };
 const navLabel = (to, label, isAdmin) => (isAdmin ? label : USER_LABEL[to] || label);
 
 // By task (owner's review, 29 Dec 2026): what is happening, the strategies I trade, the tools, the money, the market, and the system pages folded away.
 const NAV_GROUPS_ALL = [
-  ["Today", [["/", "BTC Dashboard", LayoutDashboard], ["/strategy-board", "Strategy Board", Timer]]],
+  ["Today", [["/", "BTC Dashboard", LayoutDashboard], ["/signals", "Signals", Siren], ["/strategy-board", "Strategy Board", Timer]]],
   ["Strategies", [["/solo-plan", ONE, Armchair], ["/option-picks", "Option Picks", Target], ["/closing-bell", "Closing Bell", BellRing], ["/saturday-sl2x", "Saturday Fly", CalendarDays], ["/flush-short", "Flush Short", TrendingDown],
     ["/plan-a", "Plan A – Live", FlaskConical], ["/candle-runs", "Candle Runs", Layers], ["/elite-4-edge", "Elite 4 Edge", Gem], ["/market-plan", "Market Plan", Compass], ["/night-range", "Night Strangle", MoonStar], ["/combined", "3 Strategies Together", Layers]]],
   ["Tools", [["/lot-calculator", "Lot Calculator", Calculator], ["/strategy-results", "Backtest Results", ClipboardList], ["/research", "Research & Edge", Microscope], ["/real-account", "Real Account Tested", BadgeCheck], ["/observer", "Strategy Observer", Telescope]]],
@@ -54,12 +56,12 @@ const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v === 
 const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* storage blocked: keep in memory only */ } };
 
 function useMenu() {
-  const { isAdmin, ui } = useDesk();
+  const { isAdmin, ui, user } = useDesk();
   return useMemo(() => {
     const g = new Set(ui?.hidden_global || []), mine = new Set(ui?.hidden_user || []);
-    return NAV_GROUPS.map(([name, items]) => [name, items.filter(([to]) => (isAdmin || !ADMIN_ONLY.has(to)) && !mine.has(to) && (isAdmin || !g.has(to)))])
+    return NAV_GROUPS.map(([name, items]) => [name, items.filter(([to]) => (isAdmin || !ADMIN_ONLY.has(to)) && !noSignals(to, user, isAdmin) && !mine.has(to) && (isAdmin || !g.has(to)))])
       .filter(([, items]) => items.length);
-  }, [isAdmin, ui]);
+  }, [isAdmin, ui, user]);
 }
 
 function NavList({ onNav, rail }) {
@@ -106,7 +108,7 @@ function BotTabs({ path }) {
 
 /** Menu editor: each page can be shown/hidden in my menu; an admin can also hide it for every user. */
 function MenuEditor({ onClose }) {
-  const { ui, isAdmin, setHiddenUser, setHiddenGlobal } = useDesk();
+  const { ui, isAdmin, user, setHiddenUser, setHiddenGlobal } = useDesk();
   const [busy, setBusy] = useState(false);
   const mine = new Set(ui?.hidden_user || []), glob = new Set(ui?.hidden_global || []), locked = new Set(ui?.locked || ["/"]);
   const toggle = async (set, fn, to) => {
@@ -129,7 +131,7 @@ function MenuEditor({ onClose }) {
         </div>
         <div className="flex-1 overflow-y-auto scroll-thin px-2 py-1">
           {NAV_GROUPS.map(([name, items]) => {
-            const list = items.filter(([to]) => isAdmin || (!ADMIN_ONLY.has(to) && !glob.has(to)));
+            const list = items.filter(([to]) => isAdmin || (!ADMIN_ONLY.has(to) && !glob.has(to) && !noSignals(to, user, isAdmin)));
             if (!list.length) return null;
             return (
               <div key={name} className="mb-1">

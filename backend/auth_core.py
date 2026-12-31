@@ -87,7 +87,7 @@ def public_user(u):
     return {"id": str(u["_id"]), "email": u["email"], "username": u.get("username"), "name": u.get("name"),
             "role": "admin" if u.get("role") == "admin" else "user", "status": u.get("status", "active"),
             "email_verified": bool(u.get("email_verified")), "created_at": u.get("created_at"), "last_login": u.get("last_login"),
-            "totp_enabled": bool(u.get("totp_enabled"))}
+            "totp_enabled": bool(u.get("totp_enabled")), "signals": u.get("signals") or {"keys": [], "capital": 4000.0}}      # which signals the admin shows this account (signals.py)
 
 
 async def load_valid_user(p):

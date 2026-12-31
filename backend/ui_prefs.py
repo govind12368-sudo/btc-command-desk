@@ -10,7 +10,7 @@ from bson import ObjectId
 
 from core import db, iso, now_utc
 
-PAGES = ["/", "/strategy-board", "/market", "/scalping", "/swing", "/pillars", "/intel", "/news", "/plan-a", "/flush-short", "/candle-runs",
+PAGES = ["/", "/signals", "/strategy-board", "/market", "/scalping", "/swing", "/pillars", "/intel", "/news", "/plan-a", "/flush-short", "/candle-runs",
          "/elite-4-edge", "/option-picks", "/saturday-sl2x", "/market-plan", "/night-range", "/solo-plan", "/closing-bell", "/option-bot", "/combined", "/combined-10k", "/strategy-results", "/lot-calculator", "/research", "/real-account", "/straddle-bot", "/observer", "/fund-manager", "/auto-trade", "/journal", "/regime", "/validation", "/data-health", "/server", "/settings", "/audit",
          "/upgrades", "/account", "/users"]
 LOCKED = {"/"}

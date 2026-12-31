@@ -35,6 +35,7 @@ const Research = lazy(loadPage(() => import("@/pages/Research")));
 const SaturdaySL2x = lazy(loadPage(() => import("@/pages/SaturdaySL2x")));
 const MarketPlan = lazy(loadPage(() => import("@/pages/MarketPlan")));
 const NightRange = lazy(loadPage(() => import("@/pages/NightRange")));
+const Signals = lazy(loadPage(() => import("@/pages/Signals")));
 const SoloPlan = lazy(loadPage(() => import("@/pages/SoloPlan")));
 const ClosingBell = lazy(loadPage(() => import("@/pages/ClosingBell")));
 const Combined10k = lazy(loadPage(() => import("@/pages/Combined10k")));
@@ -82,6 +83,7 @@ function Gate() {
       <Route path="/reset-password" element={<Reset />} />
       <Route element={<Layout />}>
         <Route path="/" element={<Dashboard />} />
+        <Route path="/signals" element={isAdmin || user?.signals?.keys?.length ? <Signals /> : <Navigate to="/" replace />} />
         <Route path="/strategy-board" element={isAdmin ? <StrategyBoardPage /> : <Navigate to="/" replace />} />
         <Route path="/market" element={<Market />} />
         <Route path="/scalping" element={<StrategyPage strat="scalp" key="scalp" />} />

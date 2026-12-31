@@ -7,7 +7,7 @@ import { api } from "@/lib/api";
 
 // Which strategies the Option Bot trades, on the demo account and on the real account (owner, 23 Dec 2026: "names, and next to them on / off").
 // Shown on the Auto-Trade page and on the Option Bot page. The server (backend/optbot.py) checks every switch again.
-const LINKS = { solo: "/solo-plan", fly: "/saturday-sl2x" };
+const LINKS = { solo: "/solo-plan", picks: "/option-picks", fly: "/saturday-sl2x" };
 
 export function Toggle({ on, disabled, label, onClick, danger }) {
   return (

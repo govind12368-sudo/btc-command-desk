@@ -13,7 +13,7 @@ import { api } from "@/lib/api";
 import { ist, n, signedUsd } from "@/lib/fmt";
 import { ONE } from "@/lib/names";
 
-// Option Bot (owner, 23 Dec 2026; admin only). Server: backend/optbot.py. It copies the One Trade Plan's and the Saturday Fly's paper trades as orders:
+// Option Bot (owner, 23 Dec 2026; admin only). Server: backend/optbot.py. It copies the paper trades of the One Trade Plan, Option Picks (31 Dec 2026) and the Saturday Fly as orders:
 // always against Delta's real order book (nothing is sent), once started on the practice exchange, and, for the strategies switched on, with real money
 // behind a switch that is off and locked until every condition of the server is met (optbot.live_gates).
 const tone = (v) => (v > 0 ? "text-teal-300" : v < 0 ? "text-red-300" : "text-slate-200");
@@ -151,7 +151,7 @@ export default function OptionBot() {
   const cfg = d.settings, stale = !d.alive?.computed_at || Date.now() - new Date(d.alive.computed_at).getTime() > 90000;
   return (
     <div className="space-y-4" data-testid="optbot">
-      <PageHead title="Option Bot" sub={`Carries out the ${ONE} and the Saturday Fly as orders, and checks every step.`} />
+      <PageHead title="Option Bot" sub={`Carries out the ${ONE}, Option Picks and the Saturday Fly as orders, and checks every step.`} />
       {stale && <Note>The bot has not reported for over a minute. After a site update it needs about a minute to start{d.alive?.error ? `. Last error: ${d.alive.error}` : ""}.</Note>}
       <Progress d={d} />
       <div className="grid gap-3 lg:grid-cols-3">
@@ -161,15 +161,15 @@ export default function OptionBot() {
         </Card>
         <Mode d={d} k="CHECK" title="1. Real order book check" text="Fills every order against Delta's real buyers and sellers at that second, at the full practice size. Nothing is sent. It shows what the trade would really have paid.">
           <button type="button" disabled={!!busy} onClick={() => act("check", { action: cfg.check ? "check_off" : "check_on" }, cfg.check ? "Check stopped" : "Check started")} className={`${btn} ${cfg.check ? "border-teal-500/50 text-teal-200" : "border-line text-slate-300"}`}>{cfg.check ? "Running. Stop" : "Start"}</button>
-          <Rehearse {...{ d, busy, act }} mode="CHECK" strat="solo" label={`Rehearse ${ONE}`} /><Rehearse {...{ d, busy, act }} mode="CHECK" strat="fly" label="Rehearse Saturday Fly" />
+          <Rehearse {...{ d, busy, act }} mode="CHECK" strat="solo" label={`Rehearse ${ONE}`} /><Rehearse {...{ d, busy, act }} mode="CHECK" strat="picks" label="Rehearse Option Picks" /><Rehearse {...{ d, busy, act }} mode="CHECK" strat="fly" label="Rehearse Saturday Fly" />
         </Mode>
         <Mode d={d} k="TESTNET" title="2. Demo account" text={d.testnet_key ? "Real orders on Delta's demo exchange with practice money. Switch each strategy on in the table. Rehearsals use 1 lot." : "Needs a key from Delta's demo exchange (demo.delta.exchange), a separate free account, with trading on and withdrawal off."}>
           {!d.testnet_key && <Link to="/auto-trade" className={`${btn} border-amber-500/50 text-amber-200`}>Add the demo key</Link>}
           <label className="flex items-center gap-2 text-[13px] text-slate-300">Capital $<input type="number" min="100" max="10000" defaultValue={cfg.practice_capital} key={cfg.practice_capital} disabled={!!busy} aria-label="Practice capital in dollars"
             onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} onBlur={(e) => { const x = Math.round(Number(e.target.value)); if (x && x !== cfg.practice_capital) act("pcap", { action: "practice_capital", value: x }, `Practice capital: $${x}`); }}
             className="h-8 w-[84px] rounded-sm border border-line bg-base/60 px-2 font-mono text-[13.5px] text-slate-100" /></label>
-          <Rehearse {...{ d, busy, act }} mode="TESTNET" strat="solo" label="Rehearse plan" /><Rehearse {...{ d, busy, act }} mode="TESTNET" strat="fly" label="Rehearse Fly" />
-          {(cfg.demo.solo || cfg.demo.fly) && <button type="button" disabled={!!busy} onClick={() => (sure ? act("stop", { action: "stop_all" }, "Demo trading off, and open demo trades closed") : setSure(true))} className={`${btn} border-red-500/50 text-red-300`}>{busy === "stop" ? "Closing…" : sure ? "Press again to close everything" : "Stop and close all"}</button>}
+          <Rehearse {...{ d, busy, act }} mode="TESTNET" strat="solo" label="Rehearse plan" /><Rehearse {...{ d, busy, act }} mode="TESTNET" strat="picks" label="Rehearse Picks" /><Rehearse {...{ d, busy, act }} mode="TESTNET" strat="fly" label="Rehearse Fly" />
+          {Object.values(cfg.demo).some(Boolean) && <button type="button" disabled={!!busy} onClick={() => (sure ? act("stop", { action: "stop_all" }, "Demo trading off, and open demo trades closed") : setSure(true))} className={`${btn} border-red-500/50 text-red-300`}>{busy === "stop" ? "Closing…" : sure ? "Press again to close everything" : "Stop and close all"}</button>}
         </Mode>
       </div>
       <BotStrategies d={d} reload={reload} onPage />

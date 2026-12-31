@@ -1246,6 +1246,15 @@ async def trade_call(s: str | None = None, u=Depends(admin_user)):
     return await tradecall.calls(only=None if s in (None, "", "all") else s)
 
 
+@api.get("/option-signals")
+async def option_signals_get(u=Depends(current_user)):
+    """What to buy and sell now, signal only (backend/signals.py). A user gets the strategies the admin ticked for him, at his own capital, and no rules; without any it is refused."""
+    import signals
+    if not viewer.is_admin(u) and not signals.mine(u)[0]:
+        raise HTTPException(403, "This page is not available on your account")
+    return await signals.view(u)
+
+
 @api.get("/skip-days")
 async def skip_days(u=Depends(admin_user)):
     """Why Option Picks skips a day, with the real prices, and what the skipped days would have made (backend/skipdays.py). Admin only: it shows the checks."""
@@ -1352,7 +1361,7 @@ async def home_get(u=Depends(current_user)):
 class OptBotIn(BaseModel):
     action: Literal["check_on", "check_off", "demo_strat", "stop_all", "rehearse", "max_lots", "practice_capital", "live_on", "live_off", "live_stop", "live_test", "live_limits", "live_strat"]
     mode: Literal["CHECK", "TESTNET"] = "CHECK"
-    strat: Literal["solo", "fly"] = "solo"
+    strat: Literal["solo", "picks", "fly"] = "solo"
     value: Optional[int] = None
     confirm: Optional[str] = Field(None, max_length=10)
     code: Optional[str] = Field(None, max_length=10)

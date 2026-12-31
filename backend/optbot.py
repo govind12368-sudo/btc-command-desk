@@ -1,6 +1,6 @@
-"""Option Bot (owner, 23 Dec 2026): carries out the One Trade Plan and the Saturday Fly as orders, and proves that it did it right.
+"""Option Bot (owner, 23 Dec 2026; Option Picks added 31 Dec 2026): carries out the One Trade Plan, Option Picks and the Saturday Fly as orders, and proves that it did it right.
 
-It decides NOTHING. The two paper bots (solo.py, satpaper.py) stay the only place where the rules live; this module waits for their trade and copies it:
+It decides NOTHING. The paper bots (solo.py, closing.py, satpaper.py) stay the only place where the rules live; this module waits for their trade and copies it:
 the same contracts, sides and lots, the insurance first and the sold options after it, and the same exit. So the rules cannot drift apart.
 
 Three modes, the same code for all:
@@ -24,6 +24,7 @@ import math
 import time
 from datetime import date, datetime, timedelta
 
+import closing as cb
 import mtplan as mp
 import satpaper as sp
 import solo
@@ -36,7 +37,7 @@ NAME, LINK = "Option Bot", "/option-bot"
 CHECK, TESTNET, LIVE = "CHECK", "TESTNET", "LIVE"
 MODES = (CHECK, TESTNET, LIVE)
 MODE_NAME = {CHECK: "Real order book check", TESTNET: "Practice exchange", LIVE: "Real money"}
-STRATS = {"solo": solo.SOLO, "fly": "Saturday Fly"}
+STRATS = {"solo": solo.SOLO, "picks": "Option Picks", "fly": "Saturday Fly"}
 COLL, EVENTS, STATE = "optbot_trades", "optbot_events", "optbot_state"
 ACTIVE = ("ENTERING", "OPEN", "CLOSING", "SETTLING")
 DEFAULTS = {"check": True, "max_lots": 2000, "slip_pct": 5.0, "practice_capital": 130.0}      # practice_capital: owner, 23 Dec 2026
@@ -44,11 +45,12 @@ DEFAULTS = {"check": True, "max_lots": 2000, "slip_pct": 5.0, "practice_capital"
 # loss_pct: of the capital, open loss included: the trade is closed and the mode turns itself off. The worst trade of the backtest lost 19.3% at 10x.
 LIVE_DEFAULTS = {"capital": 500.0, "max_lots": 100, "keep_free": 8300.0, "loss_pct": 20.0}
 LIVE_BOUNDS = {"capital": (100, 10000), "max_lots": (1, 1000), "keep_free": (0, 1000000), "loss_pct": (5, 50)}
-PRACTICE = {"solo": 10, "fly": 3}               # perfect practice trades in a row before a strategy may use real money (the Fly trades once a week)
+PRACTICE = {"solo": 10, "picks": 10, "fly": 3}               # perfect practice trades in a row before a strategy may use real money (the Fly trades once a week)
 TEST_HOURS = 24
-WINDOW = {"solo": 600, "fly": 1200}            # seconds after the rule's entry time in which the bot may still enter (the Fly's 5-minute price is known at 21:35)
+WINDOW = {"solo": 600, "picks": 75, "fly": 1200}            # seconds after the rule's entry time in which the bot may still enter (the Fly's 5-minute price is known at 21:35)
 ENTRY_SEC, EXIT_SLIP = 45.0, 10.0              # how long one group of legs may take to fill; worst price accepted on the way out (%), then market orders
 WING_SLIP = 15.0                               # % above the best offer the bot may pay for insurance: these options cost a few dollars and their book is thin
+LOOK_SEC = 45                                  # Option Picks: how long after 17:03 the bot waits for the second look. None by then: nothing is sold
 CV = 0.001                                     # BTC in one lot
 PACE, RECON = 2.0, 30.0
 WING_WORTHLESS = 0.5                           # the rule leaves a wing worth less than this to expire
@@ -167,6 +169,15 @@ def broker_for(t):
 def plan_of(strat, d):
     """The paper bot's open trade as a list of orders: insurance first. Pure. None while the paper trade has no size yet."""
     r = d.get("rule") or {}
+    if strat == "picks":                                                # closing.py's record of the day: the call of 17:01, the protection of 17:02, the second look of 17:03
+        s, w, z = d.get("signal") or {}, d.get("wings"), d.get("sold") or {}
+        if s.get("action") != "TRADE" or not w or not s.get("lots"):
+            return None
+        T = cb.times(date.fromisoformat(d["day"]))
+        leg = lambda side, ty, o, px: {"sym": o["sym"], "side": side, "type": ty, "k": o["k"], "lots": int(s["lots"]), "rule": o.get(px), "taker": None, "cap": None}
+        legs = [leg("BUY", "P", w["put"], "ask"), leg("BUY", "C", w["call"], "ask"), leg("SELL", "P", z.get("put") or s["put"], "bid"), leg("SELL", "C", z.get("call") or s["call"], "bid")]
+        return {"strat": strat, "paper_id": d["_id"], "name": STRATS["picks"], "kind": "picks", "expiry": d["day"], "entry_ts": T["buy"], "sell_ts": T["sell"], "lev": float(s.get("delta_leverage") or sp.type_leverage(s.get("leverage") or 25)),
+                "hold": True, "close_ts": None, "spot": z.get("price") or w.get("price") or s["price"], "spot_buy": w.get("price") or s["price"], "legs": legs, "paper_capital": s.get("capital")}
     if strat == "solo":
         q = int(round((d.get("qty") or 0) / CV))
         f, wm = r.get("fills") or [], r.get("wing_marks") or []
@@ -204,6 +215,8 @@ def pick(kind, spot, strikes):
         low = {"P": [x for x in strikes.get("P") or [] if k is not None and x < k - 0.004 * spot]}
         w = min(low["P"], key=lambda x: (abs(x - (k - 0.03 * spot)), x)) if low["P"] else None
         return [("SELL", "P", k), ("BUY", "P", w)]
+    if kind == "picks":
+        return [("SELL", "P", near("P", spot)), ("SELL", "C", near("C", spot)), ("BUY", "P", near("P", spot * 0.985)), ("BUY", "C", near("C", spot * 1.015))]
     return [("SELL", "P", near("P", spot)), ("SELL", "C", near("C", spot)), ("BUY", "P", near("P", spot * 0.95)), ("BUY", "C", near("C", spot * 1.05))]
 
 
@@ -291,6 +304,8 @@ async def practice_run(strat):
         ch = verify(t, await paper_of(t), docs) if t["status"] == "CLOSED" else []
         if t["status"] != "CLOSED" or not ch or any(c["ok"] is False for c in ch):
             break
+        if t.get("kept"):                                               # Option Picks: the second look stopped the sale. Done right, but it proves no sale: it neither counts nor breaks the row
+            continue
         n += 1
         if n >= PRACTICE[strat]:
             break
@@ -534,6 +549,56 @@ async def stand_in(t, b):
             sold[x["type"]] = x["k"]
 
 
+async def second_look(t, b):
+    """Option Picks between 17:02 and 17:03: the protection is bought, now wait for the rule's second look. True: sell (the sold legs are the rule's of 17:03). False: sell nothing, keep the protection."""
+    while True:
+        d = await db[cb.COLL].find_one({"_id": t["paper_id"]}) or {}
+        z = d.get("sold")
+        if z or d.get("rule") or d.get("status") == "kept" or time.time() > t["sell_ts"] + LOOK_SEC:
+            break
+        await _WAIT(0.3)
+    why = None if z else d.get("why2") or "no second look at the prices came at 17:03"
+    if z:
+        for x in t["legs"]:
+            o = z["put" if x["type"] == "P" else "call"]
+            if x["side"] == "SELL" and x["sym"] != o["sym"] and x.get("instead_of") != o["k"]:       # BTC moved: another strike is the nearest now
+                x.pop("instead_of", None)
+                x.update(sym=o["sym"], k=o["k"], moved=True)
+            if x["side"] == "SELL":
+                x["rule"] = o.get("bid")
+        t["spot"] = z["price"]
+        wing = {x["type"]: x["k"] for x in t["legs"] if x["side"] == "BUY"}
+        new = [x for x in t["legs"] if x.pop("moved", None)]
+        if new and t["mode"] == TESTNET:
+            have = await b.listed(t["expiry"])
+            for x in new:
+                if x["sym"] not in have:
+                    ks = [(abs(k - x["k"]), k, s) for s, (ty, k) in have.items() if ty == x["type"] and (k > wing["P"] if ty == "P" else k < wing["C"]) and abs(k - x["k"]) <= 0.01 * t["spot"]]
+                    if not ks:
+                        why, t["no_strike"] = f"the demo exchange does not have {x['sym']} or anything near it", True
+                        break
+                    x["instead_of"], (_, x["k"], x["sym"]) = x["k"], min(ks)
+        if why:
+            pass
+        elif any(not (x["k"] > wing["P"] if x["type"] == "P" else x["k"] < wing["C"]) for x in t["legs"] if x["side"] == "SELL"):
+            why = "BTC moved past the protection before the sale"
+        elif new:
+            for x, ref in zip(new, await asyncio.gather(*(b.info(x["sym"]) for x in new))):
+                x["ref"] = ref
+            if any((await b.positions([x["ref"] for x in new])).values()):
+                why = "another position is already open on the option to sell"
+            await asyncio.gather(*(b.set_leverage(x["ref"], t["lev"]) for x in new))
+    await save(t)
+    if why is None:
+        return True
+    t["legs"] = [x for x in t["legs"] if x["side"] == "BUY"]
+    done = max(x.get("in_ts") or 0 for x in t["legs"])
+    t.update(status="OPEN", kept=True, why=f"Nothing sold: {why[0].lower()}{why[1:]}. The protection stays until 17:30", opened_ts=time.time(), delay_in=round(done - t["entry_ts"], 1), work_in=round(done - t["seen_ts"], 2))
+    await save(t)
+    await event(f"{t['name']} {t['expiry']}: {t['why'][0].lower()}{t['why'][1:]}", "info", True, t["mode"])
+    return False
+
+
 async def enter(t, b, cfg):
     """Insurance first, then the sold options together. All of it, or none of it. Everything that can be asked at the same moment is."""
     if t["mode"] == TESTNET:
@@ -579,6 +644,8 @@ async def enter(t, b, cfg):
         idx = [i for i, x in enumerate(t["legs"]) if x["side"] == side]
         if not idx:
             continue
+        if side == "SELL" and t.get("sell_ts") and not await second_look(t, b):
+            return
         ok = await asyncio.gather(*(_work(t, b, i, max(cfg["slip_pct"], WING_SLIP) if side == "BUY" else cfg["slip_pct"], time.monotonic() + ENTRY_SEC) for i in idx))
         if not all(ok):
             bad = "; ".join(f"{t['legs'][i]['side']} {t['legs'][i]['sym']}: {t['legs'][i].get('filled', 0)} of {t['legs'][i]['lots']} lots" + (f" ({t['legs'][i]['note']})" if t["legs"][i].get("note") else "")
@@ -587,7 +654,7 @@ async def enter(t, b, cfg):
             await leave(t, b, "Entry not filled", failed=f"Entry not filled whole: {bad}")
             return
     done = max(x.get("in_ts") or 0 for x in t["legs"])
-    t.update(status="OPEN", opened_ts=time.time(), delay_in=round(done - t["entry_ts"], 1), work_in=round(done - t["seen_ts"], 2))
+    t.update(status="OPEN", opened_ts=time.time(), delay_in=round(done - (t.get("sell_ts") or t["entry_ts"]), 1), work_in=round(done - t["seen_ts"], 2))
     await save(t)
     await event(f"{t['name']} {t['expiry']}: opened, {max(x['lots'] for x in t['legs']):,} lots, all {len(t['legs'])} legs filled {_dur(t['delay_in'])} after the rule's entry time. "
                 f"Premium ${credit(t, 'in'):,.2f} against ${credit(t, 'rule'):,.2f} by the rule", "info", True, t["mode"])
@@ -731,28 +798,42 @@ def verify(t, paper=None, others=()):
                 if b and s_ and s_ - b < 0.004 * t["spot"]:
                     bad.append("the protection is too close")
             add("Safety rules kept", not bad, "; ".join(bad) if bad else "volatility, premium and lots are inside the four rules")
+    elif t["strat"] == "picks" and not t.get("drill"):                  # the three price checks, worked out again here from the stored prices, at 17:01 and at 17:03 (owner, 31 Dec 2026)
+        def fails(v):
+            P, C = (v or {}).get("put") or {}, (v or {}).get("call") or {}
+            pb, cbid, m = P.get("bid") or 0.0, C.get("bid") or 0.0, (P.get("mark") or 0.0) + (C.get("mark") or 0.0)
+            return [w for w, ok in (("put under $10", pb >= 10), ("buyers under 85%", m > 0 and (pb + cbid) / m >= 0.85 - 1e-9), ("cheaper side under 15%", pb + cbid > 0 and min(pb, cbid) / (pb + cbid) >= 0.15 - 1e-9)) if not ok]
+        first = fails(p.get("signal"))
+        add("TRADE was right at 17:01", not first, ", ".join(first) or "the three price checks passed")
+        if t.get("kept"):
+            add("Nothing sold after the second look", not any(x["side"] == "SELL" for x in t["legs"]), t.get("why") or "")
+        elif t.get("opened_ts") or t["status"] in ("OPEN", "CLOSED"):
+            second = fails(p.get("sold"))
+            add("Second look at 17:03 passed", not second, ", ".join(second) or "the three price checks passed again")
     elif t["strat"] == "fly" and not t.get("drill"):
         e = datetime.fromtimestamp(t["entry_ts"], IST)
         add("Right day and time", e.weekday() == 4 and (e.hour, e.minute) == (21, 30), e.strftime("%A %H:%M IST"))
     if t.get("listed"):
         want = pick(t["kind"], t["spot"], t["listed"])
+        if t["kind"] == "picks":                                        # the protection was chosen a minute before the sale, at BTC's price of that moment
+            want = [x for x in want if x[0] == "SELL" and not t.get("kept")] + [x for x in pick("picks", t.get("spot_buy") or t["spot"], t["listed"]) if x[0] == "BUY"]
         got = {(x["side"], x["type"]): x.get("instead_of") or x["k"] for x in t["legs"]}         # what the bot was told to trade
         miss = [f"{s} {ty} {k:,.0f}, sent {got.get((s, ty)) or 0:,.0f}" for s, ty, k in want if k is not None and got.get((s, ty)) != k]
         add("Strikes are the rule's", not miss, "found again from Delta's strike list: same" if not miss else "the rule's nearest strike: " + "; ".join(miss))
     swapped = [f"{x['k']:,.0f} for {x['instead_of']:,.0f} {'put' if x['type'] == 'P' else 'call'}" for x in t["legs"] if x.get("instead_of")]
     if swapped:
         add("Stand-in strikes", None, "the demo exchange does not list every strike: " + ", ".join(swapped))
-    if t["strat"] == "solo" and not t.get("drill"):
-        both = [o for o in others if o["_id"] != t["_id"] and o["strat"] == "solo" and o["mode"] == t["mode"] and o.get("opened_ts") and o["opened_ts"] < (t.get("closed_ts") or 9e18) and (o.get("closed_ts") or 9e18) > (t.get("opened_ts") or 9e18)]
-        add("One trade at a time", not both, "no other trade of the plan was open" if not both else f"{both[0]['name']} was open at the same time")
+    if t["strat"] in ("solo", "picks") and not t.get("drill"):
+        both = [o for o in others if o["_id"] != t["_id"] and (o["strat"] == "solo" or t["strat"] == "picks") and o["mode"] == t["mode"] and o.get("opened_ts") and o["opened_ts"] < (t.get("closed_ts") or 9e18) and (o.get("closed_ts") or 9e18) > (t.get("opened_ts") or 9e18)]
+        add("One trade at a time", not both, ("no other trade of the plan was open" if t["strat"] == "solo" else "no other strategy was in a trade") if not both else f"{both[0]['name']} was open at the same time")
     buys, sells = [x for x in t["legs"] if x["side"] == "BUY"], [x for x in t["legs"] if x["side"] == "SELL"]
     full = all(x.get("filled", 0) == x["lots"] for x in t["legs"])
     if t["status"] not in ("MISSED", "SKIPPED"):
         add("Every leg filled", full, ", ".join(f"{x['side'].lower()} {x['k']:,.0f} {'put' if x['type'] == 'P' else 'call'} {x.get('filled', 0):,}/{x['lots']:,}" for x in t["legs"]))
-        if buys and all(x.get("in_ts") for x in buys) and all(x.get("sent_ts") for x in sells):
+        if buys and sells and all(x.get("in_ts") for x in buys) and all(x.get("sent_ts") for x in sells):
             add("Insurance bought before selling", max(x["in_ts"] for x in buys) <= min(x["sent_ts"] for x in sells), "the wings were filled before the first sell order was sent")
     if t.get("delay_in") is not None and not t.get("drill"):
-        lim = 420 if t["strat"] == "fly" else 180
+        lim = {"fly": 420, "picks": 60}.get(t["strat"], 180)
         add("Entered on time", t["delay_in"] <= lim, f"{_dur(t['delay_in'])} after the rule's time (limit {_dur(lim)}" + ("; the rule's own 5-minute price is known at 21:35)" if t["strat"] == "fly" else ")"))
     if full and all(x.get("rule") is not None for x in t["legs"]):
         a, z = credit(t, "in"), credit(t, "rule")
@@ -814,6 +895,10 @@ async def start_trade(plan, mode, cfg, now_ts, drill=False):
 
 
 async def paper_of(t):
+    if t["strat"] == "picks":                                           # Closing Bell's record, in the words of the two other paper bots: open until Delta has settled
+        d = await db[cb.COLL].find_one({"_id": t["paper_id"]})
+        over = d and d.get("settle") is not None
+        return d and {**d, "status": "closed" if over else "open", "rule": {"exit": "Settled 17:30" if over else None, "net": d.get("net")}}
     return await db[solo.COLL if t["strat"] == "solo" else sp.COLL].find_one({"_id": t["paper_id"]})
 
 
@@ -902,9 +987,10 @@ async def step(now_ts=None, wait=True):
     jobs = []
     async for t in db[COLL].find({"status": {"$in": ["NEW", *ACTIVE]}}, {"_id": 1}):
         jobs.append(_one(t["_id"], lambda i=t["_id"]: _follow(i, now_ts, cfg)))
-    for strat, coll in (("solo", solo.COLL), ("fly", sp.COLL)):
-        async for d in db[coll].find({"status": "open"}):
-            plan = plan_of(strat, d) if d.get("legs") and (d.get("rule") or {}).get("fills") else None
+    today = datetime.fromtimestamp(now_ts, IST).date().isoformat()
+    for strat, coll, q in (("solo", solo.COLL, {"status": "open"}), ("picks", cb.COLL, {"_id": today, "wings": {"$exists": True}, "settle": {"$exists": False}}), ("fly", sp.COLL, {"status": "open"})):
+        async for d in db[coll].find(q):
+            plan = plan_of(strat, d) if strat == "picks" or (d.get("legs") and (d.get("rule") or {}).get("fills")) else None
             if not plan:
                 continue
             for m in [m for m, on in ((CHECK, cfg["check"]), (TESTNET, cfg["demo"][strat]), (LIVE, live["on"] and live["strats"][strat])) if on]:
@@ -920,6 +1006,12 @@ async def step(now_ts=None, wait=True):
             k.add_done_callback(_TASKS.discard)
 
 
+def pace(now_ts):
+    """Seconds to the next look. Closing Bell never touches the order code (it cannot wake this bot), so from 17:02 to 17:03:20 the bot looks twice a second by itself."""
+    T = cb.times(datetime.fromtimestamp(now_ts, IST).date())
+    return 0.5 if T["buy"] - 3 <= now_ts <= T["sell"] + 20 else PACE
+
+
 async def loop():
     await asyncio.sleep(20)
     while True:
@@ -930,7 +1022,7 @@ async def loop():
             HEARTBEAT["error"] = str(e)[:160]
             log.exception("optbot step failed")
         try:
-            await asyncio.wait_for(WAKE.wait(), PACE)
+            await asyncio.wait_for(WAKE.wait(), pace(time.time()))
         except asyncio.TimeoutError:
             pass
         WAKE.clear()
@@ -957,6 +1049,10 @@ async def rehearse(mode, by, strat="solo", lots=None):
         lev = cfg[solo.KINDS[kind]["lev"]]
         cap = cfg["capital"]
         name = solo.KINDS[kind]["name"]
+    elif strat == "picks":
+        kind, day = "picks", now.date() + timedelta(days=1 if now.hour >= 16 else 0)
+        cfg = await cb.settings()
+        lev, cap, name = cfg["leverage"], cfg["capital"], STRATS["picks"]
     else:
         kind, day = "fly", now.date() + timedelta(days=1 if now.hour >= 16 else 0)      # tomorrow's options: next week's are not listed on both exchanges
         cfg = await sp.settings()
@@ -1033,7 +1129,9 @@ async def dashboard(user=None):
     except Exception as e:
         log.warning("optbot next: %s", e)
     et = sp.times(sp.week_of(now) + timedelta(days=7))[0]
-    nxt.append({"name": STRATS["fly"], "ts": et, "text": "every Friday, in any market"})
+    nxt.append({"name": STRATS["fly"], "ts": et, "text": "every Friday, not in a wild week"})
+    T = cb.times(now.date())
+    nxt.append({"name": STRATS["picks"], "ts": T["buy"] if now.timestamp() < T["buy"] else cb.times(now.date() + timedelta(days=1))["buy"], "text": "every day, if the three price checks pass"})
     summ = {}
     for m in MODES:
         done = [r for r in rows if r["mode"] == m and not r["drill"] and r["status"] == "CLOSED"]
