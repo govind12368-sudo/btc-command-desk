@@ -16,9 +16,9 @@ export function Checks({ rows, small }) {
   return (
     <ul className={`divide-y divide-line/70 rounded-md border border-line bg-ink/40 ${small ? "mt-2" : "mt-4"}`} data-testid="call-checks">{rows.map((r) => (
       <li key={r.key} className={`grid grid-cols-[22px_minmax(0,1fr)_auto] items-baseline gap-x-2.5 px-3 ${small ? "py-1.5 text-[13.5px]" : "py-2 text-[16px]"}`}>
-        <b className={r.ok ? "text-teal-300" : "text-red-400"} aria-label={r.ok ? "passed" : "failed"}>{r.ok ? "✓" : "✗"}</b>
+        <b className={r.ok ? "text-teal-300" : r.ok == null ? "text-slate-400" : "text-red-400"} aria-label={r.ok ? "passed" : r.ok == null ? "not known yet" : "failed"}>{r.ok ? "✓" : r.ok == null ? "…" : "✗"}</b>
         <span className="text-slate-100">{r.label}</span>
-        <span className="text-right"><b className={`font-mono ${r.ok ? "text-teal-300" : "text-red-300"}`}>{r.now}</b>{r.need !== "Yes" && <span className="ml-2 text-[13.5px] text-slate-400 max-sm:ml-0 max-sm:block">needs {r.need}</span>}</span>
+        <span className="text-right"><b className={`font-mono ${r.ok ? "text-teal-300" : r.ok == null ? "text-slate-300" : "text-red-300"}`}>{r.now}</b>{r.need !== "Yes" && <span className="ml-2 text-[13.5px] text-slate-400 max-sm:ml-0 max-sm:block">needs {r.need}</span>}</span>
       </li>))}</ul>
   );
 }
