@@ -3,6 +3,7 @@ import { useSoften } from "@/lib/present";
 import { useFetch } from "@/hooks/useFetch";
 import { Card, PageHead, Note, usePaged, RuleCard } from "@/components/desk/ui";
 import { n, signedUsd, ist } from "@/lib/fmt";
+import SkippedTrades from "@/components/desk/SkippedTrades";
 import { Fig, Ruler, TradeBars } from "@/components/desk/PageViz";
 
 const pnlTone = (v) => (v > 0 ? "text-teal-300" : v < 0 ? "text-red-300" : "text-slate-300");
@@ -49,6 +50,19 @@ function Detail({ r, viewer }) {
       {!viewer && <div className="pt-1 text-slate-300 sm:col-span-2 lg:col-span-3">{r.reason}</div>}
     </div>
   );
+}
+
+// The SHORT signals it skipped, followed in the background (owner, 2 Jan 2027) with its own stop, target and time limit. Admin only: users never get these rows.
+const NEED = { market: "market not down", rsi: "RSI not under 30", trend: "trends not all down", night: "night hours", stop: "stop too close" };
+function SkippedSignals({ rows }) {
+  const R = rows.filter((r) => r.shadow).map((r) => {
+    const s = r.shadow, done = s.status === "CLOSED";
+    return { key: r.signal_id, reason: s.missing.includes("market") ? "market" : "rule", usd: done ? s.net : null, now: done ? null : s.net,
+      cells: [<span className="whitespace-nowrap font-mono">{r.time_ist.slice(0, 16)}</span>, `${r.market} ${((r.chg30 || 0) * 100).toFixed(1)}%`, <span className="inline-block min-w-[13rem] text-[13.5px]">{s.missing.map((k) => NEED[k]).join(", ")}</span>, n(r.entry, 1), s.exit_price ? n(s.exit_price, 1) : "—", s.result] };
+  });
+  return <SkippedTrades testid="flush-skipped" what="SHORT signals" rows={R} groups={[["market", "Market not down"], ["rule", "Another rule said no"]]} sub="followed in the background at $10,000 a trade, after fees · not traded, in no total of this site"
+    heads={[["Signal (IST)"], ["BTC, 30 days"], ["Why skipped"], ["Entry", true], ["Exit", true], ["Result"]]} empty="No skipped SHORT signal has been filled yet."
+    note="Only SHORT signals whose entry price was reached: Flush Short never takes a LONG signal. Same stop, target and 6-hour limit as a real trade." />;
 }
 
 export default function FlushShort() {
@@ -136,6 +150,7 @@ export default function FlushShort() {
           {!rows.length && <div className="p-4 text-center text-xs text-slate-500">{viewer ? "No Flush Short trades yet." : "No Flush Short trades yet. It is rare by design: about 1–2 trades a month, and only while BTC is in a down market."}</div>}
         </div>
       </Card>
+      {!viewer && d.rows && <SkippedSignals rows={rows0} />}
       {d.daily?.length > 0 && (
         <Card title="Daily summary" sub="Days with a Flush Short trade">
           <div className="overflow-x-auto scroll-thin">

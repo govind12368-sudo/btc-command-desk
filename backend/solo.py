@@ -717,6 +717,22 @@ def pace(now_ts):
     return 3 if -65 <= now_ts % 86400 - (43200 - LATE) < 180 else 5 if 0 <= now_ts % 900 < 150 else TICK
 
 
+_SKIPPED = {"at": 0.0}
+
+
+async def _follow_skipped():
+    """Every five minutes: what the skipped checks would have made (backend/soloskip.py, owner, 2 Jan 2027). Only for information: an error here never stops the bot, and it waits while a check or a buy-back is due."""
+    import soloskip
+    now_ts = now_utc().timestamp()
+    if now_ts - _SKIPPED["at"] < soloskip.EVERY or pace(now_ts) != TICK:
+        return
+    _SKIPPED["at"] = now_ts
+    try:
+        await soloskip.follow()
+    except Exception:
+        log.exception("solo skipped checks")
+
+
 async def loop():
     await asyncio.sleep(70)
     while True:
@@ -724,6 +740,7 @@ async def loop():
             await step()
             _wake()
             HEARTBEAT.update(computed_at=iso(now_utc()), error=None)
+            await _follow_skipped()
         except Exception as e:
             HEARTBEAT["error"] = str(e)[:160]
             log.exception("solo step failed")
@@ -851,8 +868,11 @@ def backtest_data(path=None):
             sold, wings, cash = [(l[2], l[1]) for l in t["legs"]], [(w[2], w[1], w[3] or 0.0) for w in t.get("wings", [])], t.get("credit", 0) - (t.get("wing_cost") or 0) - t.get("fees_in", 0)
             rows[-1]["moves"] = [round(jump_loss(t["spot"], sold, wings, cash, m), 4) for m in MOVES]      # shield 5 and the crash test: the loss per 1 BTC if BTC jumps 3, 5, 8 or 10%
             rows[-1]["jump"] = round(jump_loss(t["spot"], sold, wings, cash), 4)
+        skipped = [{**{k: t.get(k) for k in ("day", "kind", "name", "reason", "entry_ist", "why", "spot", "part", "dvol", "net_btc", "exit", "exit_ist")}, "nlegs": len(t["legs"]), "strikes": [l[1] for l in t["legs"]], "types": [l[2] for l in t["legs"]],
+                    "wings": [w[1] for w in t["wings"]], "status": "closed", "live": False,
+                    "jump": round(jump_loss(t["spot"], [(l[2], l[1]) for l in t["legs"]], [(w[2], w[1], w[3] or 0.0) for w in t["wings"]], t["credit"] - t["wing_cost"] - t["fees_in"]), 4)} for t in h.get("skipped_trades", [])]
         _BT["v"] = {"about": h.get("about"), "from": h.get("from"), "to": h.get("to"), "trades": rows, "skipped_seat": h.get("skipped_seat", []), "skipped_fall": h.get("skipped_fall", []), "skipped_wild": h.get("skipped_wild", []), "skipped_cheap": h.get("skipped_cheap", []),
-                    "max_lots": MAX_LOTS, "summary": BACKTEST, "moves": list(MOVES), "limit": LIMIT, "jump": JUMP}
+                    "skipped_trades": skipped, "max_lots": MAX_LOTS, "summary": BACKTEST, "moves": list(MOVES), "limit": LIMIT, "jump": JUMP}
         _BT["at"] = mt
     return _BT["v"]
 

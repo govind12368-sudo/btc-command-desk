@@ -473,6 +473,50 @@ async def step(now=None):
     return doc
 
 
+# ---------------------------------------------------------------- the skipped weeks, followed in the background (owner, 2 Jan 2027: "keep back working for skipped trade also ... helpful for future decision")
+SHADOW_EVERY = 300
+_SHADOW = {"at": 0.0}
+
+
+async def shadow(now=None):
+    """What a skipped week would have made: the same strikes, prices, fees and settlement as a real week, kept on the skipped document as "shadow". It is never a trade: the week stays "skipped", so no
+    record, no fund and no bot counts it. Safe to call any number of times; a restart loses nothing."""
+    now = now or datetime.now(IST)
+    async for d in db[COLL].find({"status": "skipped", "legs_not_traded": {"$exists": True}, "shadow.status": {"$nin": ["closed", "skipped"]}}).sort("_id", -1).limit(4):
+        sat = date.fromisoformat(d["expiry"])
+        et, st = times(sat)
+        raw = d["legs_not_traded"]
+        legs, prods = [(l[0], l[1]) for l in raw], {l[1]: {"k": l[2], "type": l[3], "taker": l[4], "cap": l[5]} for l in raw}
+        series = {s: await _candles("MARK:" + s, et, min(st, now.timestamp())) for _, s in legs}
+        settle = None
+        if now.timestamp() >= st:
+            settle = next((x["settle"] for x in (await _products(sat, True)).values() if x.get("settle")), None)
+        lots = size(d.get("settings") or await settings(), d["spot"])[0]
+        r = run(sat, et, st, d["spot"], legs, prods, series, now.timestamp(), settle, lots)
+        if r["status"] == "waiting":
+            continue
+        new = {"shadow": r, "shadow_lots": lots}
+        if d.get("iv") is None:                                         # a volatile week was skipped before its premium was read: kept here only to learn from it
+            try:
+                iv, dv = entry_iv(r["marks"][0], r["marks"][1], d["spot"], raw[0][2], raw[1][2], (st - et - STEP) / 3600.0), d.get("dvol") or await _index_at(et + STEP)
+                new.update(iv=iv, dvol=dv, fair=fair_of(iv, dv))
+            except Exception as e:
+                log.warning("satpaper skipped week, premium: %s", e)
+        await db[COLL].update_one({"_id": d["_id"], "status": "skipped"}, {"$set": new})
+
+
+def skipped_view(d):
+    """One skipped week for the page, per 1 BTC per leg, or None when its strikes are not known. Pure."""
+    r, legs = d.get("shadow") or {}, d.get("legs_not_traded") or []
+    if not legs:
+        return None
+    done = r.get("gross_btc") is not None
+    now_btc = r["credit"] - r["value_now"] - (r.get("entry_fee_btc") or 0.0) if r.get("status") == "open" and r.get("value_now") is not None else None
+    return {"day": d["expiry"], "reason": d.get("reason") or ("wild" if d.get("rv30") is not None else "unread"), "spot": d.get("spot"), "body": legs[0][2], "wing_put": legs[2][2], "wing_call": legs[3][2], "credit": _r(r.get("credit")),
+            "settle": r.get("settle"), "rv30": d.get("rv30"), "iv": d.get("iv"), "dvol": d.get("dvol"), "status": r.get("status") or "waiting", "net_btc": _r(r["gross_btc"] - r["fees_btc"]) if done else None, "now_btc": _r(now_btc),
+            "checked_ist": datetime.fromtimestamp(r["t_now"] + STEP, IST).strftime("%a %H:%M") if now_btc is not None and r.get("t_now") else None, "live": True}
+
+
 def in_window(now):
     sat = week_of(now)
     et, st = times(sat)
@@ -507,6 +551,12 @@ async def loop():
             if in_window(now) and doc.get("status") not in ("closed", "skipped"):
                 await step(now)
             _wake()
+            if time.monotonic() - _SHADOW["at"] > SHADOW_EVERY:
+                _SHADOW["at"] = time.monotonic()
+                try:
+                    await shadow(now)
+                except Exception:
+                    log.exception("satpaper skipped week")              # only for information: it never stops the bot
             HEARTBEAT.update(computed_at=iso(now_utc()), error=None)      # outside its trading window the bot has nothing to do: the pass still counts as alive
         except Exception as e:
             HEARTBEAT["error"] = str(e)[:160]
@@ -573,6 +623,15 @@ def _view(doc):
     return out
 
 
+def skipped_weeks(docs):
+    """Every skipped week since April 2024, newest first: the backtest's, and the practice bot's own in their place once it ran."""
+    import satfly
+    own = {v["day"]: v for v in (skipped_view(d) for d in docs if d.get("status") == "skipped") if v}
+    traded = {d["expiry"] for d in docs if d.get("status") != "skipped"}                       # weeks the bot traded under an earlier rule are in its journal
+    old = {x["day"]: {**{k: x.get(k) for k in ("day", "reason", "spot", "body", "wing_put", "wing_call", "credit", "settle", "rv30", "iv", "dvol", "net_btc")}, "status": "closed", "live": False} for x in satfly.history().get("skipped") or [] if x.get("net_btc") is not None and x["day"] not in traded}
+    return [v for _, v in sorted({**old, **own}.items(), reverse=True)]
+
+
 def _r(x):
     return round(x, 2) if isinstance(x, (int, float)) else x
 
@@ -601,7 +660,7 @@ async def dashboard():
             "vol": await vol_now(), "next_entry": entry_next.strftime("%a %-d %b %Y, 21:30 IST"), "hours_to_next": round((entry_next - now).total_seconds() / 3600, 2),
             "summary": {"trades": len(nets), "wins": sum(1 for x in nets if x > 0), "losses": sum(1 for x in nets if x <= 0), "net": round(sum(nets), 2), "best": max(nets) if nets else None,
                         "worst": min(nets) if nets else None, "market_net": round(cum_m, 2), "market_weeks": sum(1 for j in journal if j["market_net"] is not None)},
-            "journal": list(reversed(journal)), "events": events,
+            "journal": list(reversed(journal)), "events": events, "skipped_weeks": skipped_weeks(docs),
             "rules": ["Target: none. Stop: none. The trade is held to Saturday 17:30 IST: Delta settles the four options by itself, there is nothing to buy back. The wings limit the loss.", "Every Friday 21:30 IST (prices of the 5-minute candle, known at 21:35): sell the put and the call at the strike nearest Delta's BTC index; buy the put nearest 5% below and the call nearest 5% above. Only strikes listed at 21:30.",
                       "Paper fills: sold legs at the mark less 1% (at least $0.10), bought legs at the mark plus 1%, as in the backtest.",
                       "HELD TO 17:30 (owner, 30 Dec 2026, Safer 2): no stop and no target; Delta settles at its own price on Saturday 17:30 IST. Option Picks (17:03) is skipped that Saturday. The wings cap the loss at about (5% of BTC - the credit) per BTC. Delta's fees with 18% GST on entry and settlement.",

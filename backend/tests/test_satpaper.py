@@ -376,3 +376,79 @@ def test_the_page_says_the_same_version():
     from pathlib import Path
     js = Path(__file__).resolve().parents[2] / "frontend" / "src" / "lib" / "names.js"
     assert not js.exists() or f'FLY_V = "{sp.VERSION}"' in js.read_text()
+
+
+# ---------------------------------------------------------------- the skipped weeks in the background (owner, 2 Jan 2027)
+def test_a_skipped_week_is_followed_but_never_traded(monkeypatch):
+    import asyncio
+    import pytest
+    pytest.importorskip("mongomock_motor")
+    from mongomock_motor import AsyncMongoMockClient
+    db = AsyncMongoMockClient()["shadow"]
+    monkeypatch.setattr(sp, "db", db)
+    S = series(P_50000=[500.0], C_50000=[520.0], P_47600=[40.0], C_52400=[30.0])
+
+    async def candles(sym, s, e):
+        return {ET: 50010.0} if sym == ".DEXBTUSD" else {k: v for k, v in S[sym.replace("MARK:", "")].items() if s <= k <= e}
+
+    async def products(sat, settled):
+        return {k: {**v, "taker": None, "cap": None, "settle": 50300.0 if settled else None} for k, v in PRODS.items()}
+
+    async def v30(t):
+        return 0.78
+
+    async def index(t):
+        return 60.0
+
+    async def nofair(now=None):
+        return {}
+    for n, f in (("_candles", candles), ("_products", products), ("vol30", v30), ("_index_at", index), ("fair_now", nofair)):
+        monkeypatch.setattr(sp, n, f)
+    at = lambda s: datetime.fromtimestamp(s, sp.IST)
+
+    async def go():
+        d = await sp.step(at(ET + 400))
+        assert d["status"] == "skipped" and "shadow" not in d
+        await sp.shadow(at(ET + 700))
+        d = await db[sp.COLL].find_one({"_id": D.isoformat()})
+        assert d["status"] == "skipped" and d["lots"] == 0 and "rule" not in d and "legs" not in d                  # it stays a skipped week
+        assert d["shadow"]["status"] == "open" and d["shadow_lots"] == int(4000 * 25 / 2 / 50010 * 1000) and d["iv"] == pytest.approx(0.64, abs=0.005) and d["fair"] > 1       # its premium was fair: only BTC was too wild
+        v = sp.skipped_view(d)
+        assert v["status"] == "open" and v["reason"] == "wild" and v["net_btc"] is None and v["now_btc"] == pytest.approx((594 + 613.8 - 60.6 - 50.5) - (500 + 520 - 40 - 30) - d["shadow"]["entry_fee_btc"], abs=0.01)
+        await sp.shadow(at(ST + 60))
+        d = await db[sp.COLL].find_one({"_id": D.isoformat()})
+        want = sp.run(D, ET, ST, 50010.0, LEGS, {k: {**x, "taker": None, "cap": None} for k, x in PRODS.items()}, S, ST + 60, 50300.0, d["shadow_lots"])
+        assert d["status"] == "skipped" and d["shadow"]["status"] == "closed" and d["shadow"]["net"] == want["net"]              # the same answer as the rule's own code
+        real = await sp.dashboard()
+        assert real["summary"]["trades"] == 0 and real["summary"]["net"] == 0 and real["journal"] == []                            # in no total
+        top = next(x for x in real["skipped_weeks"] if x["day"] == D.isoformat())
+        assert top["live"] and top["net_btc"] == pytest.approx(want["gross_btc"] - want["fees_btc"], abs=0.01)
+
+        async def boom(*a):
+            raise AssertionError("a finished week is not read again")
+        monkeypatch.setattr(sp, "_candles", boom)
+        await sp.shadow(at(ST + 9000))
+    asyncio.run(go())
+
+
+def test_the_skipped_weeks_of_the_backtest():
+    import json
+    import os
+    import satfly
+    w = sp.skipped_weeks([])
+    assert len(w) == 71 and w[0]["day"] > w[-1]["day"] and all(x["status"] == "closed" and not x["live"] for x in w)
+    q = lambda x: satfly.size(4000, 25, x["spot"])
+    by = {k: [x["net_btc"] * q(x) for x in w if x["reason"] == k] for k in ("wild", "thin")}
+    assert [(len(v), sum(a > 0 for a in v), round(sum(v)), round(min(v))) for v in by.values()] == [(31, 18, -2790, -1475), (40, 25, 948, -1134)]
+    with open(os.path.join(os.path.dirname(satfly.HISTORY_FILE), "satfly_history_safer2.json")) as f:                               # the thin weeks are the trades of the version before, unchanged
+        old = {t["day"]: round(t["gross_btc"] - t["fees_btc"], 4) for t in json.load(f)["trades"]}
+    assert all(x["net_btc"] == old[x["day"]] for x in w if x["reason"] == "thin")
+    assert not any(x["day"] == w[0]["day"] for x in sp.skipped_weeks([{"expiry": w[0]["day"], "status": "closed"}]))               # a week the bot traded under an earlier rule is not listed twice
+
+
+def test_no_other_part_counts_a_skipped_week():
+    """The Fund Manager, the Option Bot, the signals and the audit read open and closed weeks only."""
+    from pathlib import Path
+    root = Path(sp.__file__).parent
+    for name in ("fundmgr", "optbot", "signals", "sysaudit", "homeviz", "myalerts", "board"):
+        assert "shadow" not in (root / f"{name}.py").read_text(), name

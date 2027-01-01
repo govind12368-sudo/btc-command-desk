@@ -11,6 +11,7 @@ import TradeNow from "@/components/desk/TradeNow";
 import TradeCall from "@/components/desk/TradeCall";
 import PageTabs, { usePageTab } from "@/components/desk/PageTabs";
 import { OneSizeBar, useOneSize } from "@/components/desk/OneSize";
+import SkippedTrades from "@/components/desk/SkippedTrades";
 import SignalCheck from "@/components/desk/SignalCheck";
 import { sizeRows, soloQty } from "@/lib/sizing";
 import { SoloDecision } from "@/components/desk/SoloDecision";
@@ -207,6 +208,22 @@ function PaperTab({ d, P, openRows, openPnl, size, sameSize }) {
   );
 }
 
+// The skipped checks, followed in the background (owner, 2 Jan 2027): what each would have made, sized like every other trade of the page (backend/soloskip.py).
+const SKIP_WHY = { cheap: "Thin premium", wild: "Wild market", fall: "After a fall", seat: "Seat taken", unread: "Price not readable" };
+function SkippedChecks({ size }) {
+  const { data: d } = useFetch("/solo/skipped", 60000, { topic: null });
+  if (!d?.rows) return null;
+  const max = (d.max_lots || 5000) / 1000;
+  const R = d.rows.map((r) => {
+    const q = Math.min(soloQty(size.cap, size.lev, r), max);
+    return { key: `${r.day}-${r.kind}-${r.entry_ist}`, reason: r.reason, usd: r.net_btc == null ? null : r.net_btc * q, now: r.now_btc == null ? null : r.now_btc * q,
+      cells: [<span className="whitespace-nowrap font-mono">{r.entry_ist}</span>, <span className="whitespace-nowrap">{r.name}</span>, <span className="whitespace-nowrap" title={r.why}>{SKIP_WHY[r.reason] || r.reason}</span>, r.strikes.length ? r.strikes.map((k, i) => `${n(k, 0)} ${r.types[i]}`).join(" / ") : r.note || "—", n(Math.round(q * 1000), 0), r.exit || "—"] };
+  });
+  return <SkippedTrades testid="solo-skipped" what="checks" rows={R} groups={Object.entries(SKIP_WHY)} sub={`followed in the background at $${n(size.cap, 0)}, up to ${n(size.lev, 0)}x, with the loss limit, after fees · not traded, in no total of this site`}
+    heads={[["Check (IST)"], ["Trade not taken"], ["Why skipped"], ["Sold strikes", true], ["Lots", true], ["Exit"]]}
+    note="Each one on its own: had it been traded, it would have held the seat, so a later trade could have been missed. Checks up to 28 December 2026 are from the backtest, later ones from the live prices." />;
+}
+
 /** Tab B: the backtest at the viewer's size. */
 function BacktestTab({ bt, size }) {
   const [year, setYear] = useState("all");
@@ -230,7 +247,7 @@ function BacktestTab({ bt, size }) {
         <Tile label="A year, on the capital" value={`${n((R.net / Math.max(size.cap, 1) / months) * 12 * 100, 1)}%`} sub={`${signedUsd(R.net / months, 0)} a month on average`} cls={tone(R.net)} testid="solo-bt-year" />
         <Tile label="Months in profit" value={`${moWin} of ${moVals.length}`} sub={`worst month ${signedUsd(moWorst, 0)}`} />
         <Tile label="At Delta's real traded prices" value={signedUsd(realNet, 0)} sub={`${n(realShare * 100, 0)}% of the entries had a real trade; the rest at the backtest price`} cls={tone(realNet)} />
-        <Tile label="Checks that made no trade" value={n(skips.length, 0)} sub={`${n(bt.skipped_cheap?.length || 0, 0)} cheap strangles, ${n(bt.skipped_wild?.length || 0, 0)} wild days`} />
+        <Tile label="Checks that made no trade" value={n(skips.length, 0)} sub={`${n(bt.skipped_cheap?.length || 0, 0)} cheap strangles, ${n(bt.skipped_wild?.length || 0, 0)} wild days · what they would have made: Records`} />
       </div>
       <Note tone="slate">Delta Exchange India at real traded prices, 1 Apr 2024 to 28 Dec 2026 (first trade {bt.from}, last {bt.to}). Delta's fees, 18% GST and 2% worse prices are included.</Note>
       {bt.summary?.note && <Note tone="amber">{bt.summary.note}</Note>}
@@ -271,13 +288,6 @@ function BacktestTab({ bt, size }) {
               <td className="num">{usd(r.balance, 0)}</td><ExitCell exit={r.exit} at={r.exit_ist} /></tr>))}</tbody>
         </table></div>
         {rows.length > shown.length && <div className="px-3 py-2 text-center"><Btn tone="ghost" onClick={() => setShowAll(true)}>Show all {rows.length} trades</Btn></div>}
-      </Card>
-      <Card title="Checks that made no trade" sub={`${bt.skipped_cheap?.length || 0} strangles that paid too little · ${bt.skipped_wild?.length || 0} in a wild market · ${bt.skipped_fall.length} Up mornings after a fall of more than 2% in 24 hours · ${bt.skipped_seat.length} because the seat was taken`} pad={false} testid="solo-skipped">
-        <div className="max-h-[320px] overflow-auto scroll-thin"><table className="desk-table">
-          <thead><tr><th>Expiry</th><th>Check (IST)</th><th>Trade not taken</th><th>Why</th></tr></thead>
-          <tbody>{[...skips].sort((a, b) => (a.entry_ist < b.entry_ist ? 1 : -1)).map((s) => (
-            <tr key={`${s.day}-${s.kind}-${s.why.length}`}><td className="whitespace-nowrap font-mono">{s.day}</td><td className="whitespace-nowrap font-mono">{whenIst(s.entry_ist)}</td><td className="whitespace-nowrap">{s.name}</td><td className="text-[13px] text-slate-400">{s.why}</td></tr>))}</tbody>
-        </table></div>
       </Card>
     </div>
   );
@@ -404,7 +414,7 @@ export default function SoloPlan() {
           <Growth title="Balance" sub="same backtest, same size every trade" points={curve} start={size.cap} drop color="#f3e0b5" height={150} testid="solo-growth" /></div>}
         <BacktestTab bt={bt} size={size} />
       </>}
-      {tab === "records" && <PaperTab d={d} P={P} openRows={openRows} openPnl={openPnl} size={size} sameSize={sameSize} />}
+      {tab === "records" && <><PaperTab d={d} P={P} openRows={openRows} openPnl={openPnl} size={size} sameSize={sameSize} /><SkippedChecks size={size} /></>}
     </div>
   );
 }

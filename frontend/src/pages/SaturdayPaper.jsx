@@ -1,3 +1,4 @@
+import SkippedTrades from "@/components/desk/SkippedTrades";
 import React, { useEffect, useState } from "react";
 import { useFetch } from "@/hooks/useFetch";
 import { api, errText } from "@/lib/api";
@@ -85,9 +86,22 @@ function Current({ c, size }) {
             <p className="mt-2 text-[13px] text-slate-400" data-testid="sp-market">At the live best bid / ask the credit would have been <span className="font-mono text-slate-200">{usd(c.market_credit)}</span>
               {c.market_vs_rule ? <> ({Math.round(c.market_vs_rule * 100)}% of the rule's)</> : null}{c.market_net != null ? <>; result at market prices <span className={`font-mono ${tone(c.market_net)}`}>{signedUsd(c.market_net)}</span></> : null}.</p>)}
         </>
-      ) : <Empty>The trade opens at the first 5-minute candle after Friday 21:30 IST.</Empty>}
+      ) : <Empty>{c.status === "skipped" ? "No trade was opened this week. What it would have made is in \"Skipped weeks\" below." : "The trade opens at the first 5-minute candle after Friday 21:30 IST."}</Empty>}
     </Card>
   );
+}
+
+// The skipped weeks, followed in the background (owner, 2 Jan 2027): what each would have made at the size of the page.
+const WHY = { wild: "Volatile week", thin: "Thin premium", unread: "Price not readable" };
+function SkippedWeeks({ rows, size }) {
+  const R = (rows || []).map((r) => {
+    const q = lotsAt(size.cap, size.lev, { spot: r.spot }) / 1000;
+    return { key: r.day, reason: r.reason, usd: r.net_btc == null ? null : r.net_btc * q, now: r.now_btc == null ? null : r.now_btc * q,
+      cells: [<span className="whitespace-nowrap font-mono">{r.day}</span>, <span className="whitespace-nowrap">{WHY[r.reason] || r.reason}</span>, p1(r.rv30), r.iv && r.dvol ? `${Math.round((r.iv * 1e4) / r.dvol)}%` : "—", `${n(r.wing_put, 0)} · ${n(r.body, 0)} · ${n(r.wing_call, 0)}`, r.settle ? n(r.settle, 0) : "—"] };
+  });
+  return <SkippedTrades testid="sp-skipped" what="weeks" rows={R} groups={Object.entries(WHY)} sub={`followed in the background at $${n(size.cap, 0)} × ${n(size.lev, 0)}x, after fees · not traded, in no total of this site`}
+    heads={[["Saturday"], ["Why skipped"], ["Volatility", true, "BTC's 30-day volatility at the entry; above 55.2% there is no trade"], ["IV / index", true, "Entry IV as a share of the volatility index; under 70% there is no trade"], ["Put wing · sold · call wing", true], ["BTC at 17:30", true]]}
+    note="Every skipped Saturday since April 2024, at the same strikes, prices and fees as a real trade. Weeks up to December 2026 are from the backtest, later weeks from the live prices." />;
 }
 
 function Switch({ s, onSaved }) {
@@ -160,6 +174,7 @@ export default function SaturdayPaper({ embedded = false, size = null }) {
                     <td className={`num ${tone(j.my_market)}`}>{j.market_net == null ? <span className="text-slate-500">{j.seen_live ? "—" : "not seen live"}</span> : signedUsd(j.my_market ?? j.market_net)}</td></tr>))}</tbody>
               </table></div>) : <div className="px-4 py-6 text-center text-[13px] text-slate-500">The first practice trade settles on Saturday at 17:30 IST.</div>}
           </Card>
+          <SkippedWeeks rows={d.skipped_weeks} size={vs.size} />
         </div>
         <div className="space-y-3">
           <Switch s={d.settings} onSaved={setD} />

@@ -1180,7 +1180,14 @@ async def solo_backtest(u=Depends(admin_user)):
     bt = solo.backtest_data()
     if not bt:
         raise HTTPException(404, "The backtest is not on this server yet")
-    return bt
+    return {k: v for k, v in bt.items() if k != "skipped_trades"}
+
+
+@api.get("/solo/skipped")
+async def solo_skipped(u=Depends(admin_user)):
+    """What the skipped checks of the One Trade Plan would have made, per 1 BTC (backend/soloskip.py). Not trades: in no total of this site."""
+    import soloskip
+    return await soloskip.report()
 
 
 @api.post("/solo/settings")

@@ -89,6 +89,18 @@ def decide(side, cap_t, f, chg30=None):
                   f"Down market (BTC {chg30:+.1%} over 30 days): breakdown")
 
 
+NEEDS = ("market", "rsi", "trend", "night", "stop")
+
+
+def missing(cap_t, f, chg30):
+    """Which rules a SHORT signal did not meet, as short words (decide() gives the sentences). None when its market data is not there. Pure."""
+    if not f or f.get("rsi") is None or f.get("stop_atr") is None or f.get("t4h") is None or chg30 is None:
+        return None
+    no = {"market": market_type(chg30) != "Down", "rsi": f["rsi"] >= RSI_MAX, "trend": (f.get("t15"), f.get("t1h"), f.get("t4h")) != ("Down", "Down", "Down"),
+          "night": int(regime._ist(cap_t, "%H")) < 6, "stop": f["stop_atr"] < ATR_MIN}
+    return [k for k in NEEDS if no[k]]
+
+
 def fee(price, q, kind):
     return price * q * FEES[kind] * (1 + FEES["gst"])
 
@@ -194,6 +206,11 @@ async def compute():
                     x.update(simulate(e, d, r["fill_t"], b1, live))
                 else:
                     x.update(status="WAITING", result="Waiting for fill", sl=e + d, tp=e - RR * d)
+        elif r["model_dir"] == "SHORT" and r.get("fill_status") == "FILLED":
+            no = missing(r["cap_t"], f, chg30)                # owner, 2 Jan 2027: a skipped SHORT is still followed, with the same stop, target and time. It is no trade: it has no status and is in no total
+            if no:
+                s = simulate(e, d, r["fill_t"], b1, live)
+                x["shadow"] = {"missing": no, **{k: s.get(k) for k in ("status", "result", "net", "exit_ist", "exit_price")}}
         out.append(x)
     regime.running(out)
     trades = [x for x in out if x.get("status") in ("OPEN", "CLOSED")]
