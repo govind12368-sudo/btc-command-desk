@@ -5,7 +5,7 @@ import { NavLink, Outlet, useLocation, Link, Navigate } from "react-router-dom";
 import { Workflow, BadgeCheck,
   LayoutDashboard, Activity, Zap, TrendingUp, Columns3, Repeat, Telescope, Newspaper, BookOpen, ShieldCheck, Settings, Stethoscope, Lightbulb, Menu, X,
   RefreshCw, LogOut, WifiOff, UserCircle, Users, ChevronDown, FlaskConical, Bot, TrendingDown, Layers, Gem, Server, Target, HeartPulse,
-  PanelLeftClose, PanelLeftOpen, Timer, SlidersHorizontal, Eye, EyeOff, Lock, Globe, PieChart, Microscope, CalendarDays, ClipboardList, Calculator, Compass, MoonStar, Armchair, BellRing, Siren } from "lucide-react";
+  PanelLeftClose, PanelLeftOpen, Timer, SlidersHorizontal, Eye, EyeOff, Lock, Globe, PieChart, Microscope, CalendarDays, ClipboardList, Calculator, Compass, MoonStar, Armchair, BellRing, Siren, Scale } from "lucide-react";
 import { SiteFooter } from "@/components/brand/Branding";
 import Logo from "@/components/brand/Logo";
 import { APP_NAME, APP_SHORT } from "@/config/brand";
@@ -17,7 +17,7 @@ import { Chip } from "./ui";
 import { ago } from "@/lib/fmt";
 import { toast } from "sonner";
 
-export const ADMIN_ONLY = new Set(["/strategy-board", "/real-account", "/straddle-bot", "/option-bot", "/market-plan", "/night-range", "/solo-plan", "/closing-bell", "/combined", "/combined-10k", "/strategy-results", "/lot-calculator", "/auto-trade", "/settings", "/audit", "/upgrades", "/account", "/users", "/server", "/data-health"]);
+export const ADMIN_ONLY = new Set(["/strategy-board", "/real-account", "/straddle-bot", "/option-bot", "/market-plan", "/night-range", "/solo-plan", "/closing-bell", "/combined", "/combined-10k", "/strategy-results", "/lot-calculator", "/capital-plan", "/auto-trade", "/settings", "/audit", "/upgrades", "/account", "/users", "/server", "/data-health"]);
 
 // Menu, grouped the way a trading desk works: look at the market, read signals, run strategies, trade, run the system.
 // Site name with "BTC" in the brand gold (the plain name if it has no "BTC" in it).
@@ -39,7 +39,7 @@ const NAV_GROUPS_ALL = [
   ["Strategies", [["/solo-plan", ONE, Armchair], ["/option-picks", "Option Picks", Target], ["/closing-bell", "Closing Bell", BellRing], ["/saturday-sl2x", "Saturday Fly", CalendarDays], ["/flush-short", "Flush Short", TrendingDown],
     ["/plan-a", "Plan A – Live", FlaskConical], ["/candle-runs", "Candle Runs", Layers], ["/elite-4-edge", "Elite 4 Edge", Gem], ["/market-plan", "Market Plan", Compass], ["/night-range", "Night Strangle", MoonStar], ["/combined", "3 Strategies Together", Layers]]],
   ["Tools", [["/lot-calculator", "Lot Calculator", Calculator], ["/strategy-results", "Backtest Results", ClipboardList], ["/research", "Research & Edge", Microscope], ["/real-account", "Real Account Tested", BadgeCheck], ["/observer", "Strategy Observer", Telescope]]],
-  ["Money and bots", [["/fund-manager", "Fund Manager", PieChart], ["/auto-trade", "Auto-Trade", Bot], ["/straddle-bot", "Straddle Bot", Repeat], ["/option-bot", "Option Bot", Workflow], ["/journal", "Trade Journal", BookOpen], ["/regime", "Regime Journal", BookOpen]]],
+  ["Money and bots", [["/capital-plan", "Capital Plan", Scale], ["/fund-manager", "Fund Manager", PieChart], ["/auto-trade", "Auto-Trade", Bot], ["/straddle-bot", "Straddle Bot", Repeat], ["/option-bot", "Option Bot", Workflow], ["/journal", "Trade Journal", BookOpen], ["/regime", "Regime Journal", BookOpen]]],
   ["Market", [["/market", "Live Market", Activity], ["/news", "News & Events", Newspaper], ["/intel", "Market Intelligence", Telescope], ["/scalping", "Scalping Signal", Zap], ["/swing", "Swing Signal", TrendingUp], ["/pillars", "Five Pillars", Columns3], ["/validation", "Trade Validation", ShieldCheck]]],
   ["System", [["/audit", "System Audit", Stethoscope], ["/data-health", "Data Health", HeartPulse], ["/server", "Server", Server], ["/settings", "Settings", Settings],
     ["/upgrades", "Upgrade Requests", Lightbulb], ["/account", "Account Settings", UserCircle], ["/users", "User Management", Users]]],

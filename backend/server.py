@@ -1319,6 +1319,13 @@ async def solo_calc_live(trade: str = "day_up", u=Depends(admin_user)):
     return out
 
 
+@api.get("/capital-plan")
+async def capital_plan(strategy: Literal["solo", "picks", "fly"] = "solo", capital: float = Query(4000, ge=100, le=10_000_000), limit: float = Query(20, ge=1, le=50), u=Depends(admin_user)):
+    """Capital Plan (admin only): leverage, lots and orders for a capital and the most to lose in one trade. It only calculates; nothing here places an order."""
+    import capplan
+    return await capplan.view(strategy, capital, limit)
+
+
 @api.get("/lot-calculator/open-trade")
 async def lot_calculator_open_trade(u=Depends(admin_user)):
     """The open Saturday Fly trade on the calculator's chart, every week from Friday 21:30 IST to Saturday 17:30 IST. The legs come from the

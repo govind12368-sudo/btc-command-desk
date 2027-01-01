@@ -42,6 +42,7 @@ const Combined10k = lazy(loadPage(() => import("@/pages/Combined10k")));
 const CombinedPlan = lazy(loadPage(() => import("@/pages/CombinedPlan")));
 const StrategyResults = lazy(loadPage(() => import("@/pages/StrategyResults")));
 const LotCalculator = lazy(loadPage(() => import("@/pages/LotCalculator")));
+const CapitalPlan = lazy(loadPage(() => import("@/pages/CapitalPlan")));
 const FundManager = lazy(loadPage(() => import("@/pages/FundManager")));
 const RealAccount = lazy(loadPage(() => import("@/pages/RealAccount")));
 const OptionBot = lazy(loadPage(() => import("@/pages/OptionBot")));
@@ -108,6 +109,7 @@ function Gate() {
         <Route path="/combined-10k" element={isAdmin ? <Combined10k /> : <Navigate to="/" replace />} />
         <Route path="/strategy-results" element={isAdmin ? <StrategyResults /> : <Navigate to="/" replace />} />
         <Route path="/lot-calculator" element={isAdmin ? <LotCalculator /> : <Navigate to="/" replace />} />
+        <Route path="/capital-plan" element={isAdmin ? <CapitalPlan /> : <Navigate to="/" replace />} />
         <Route path="/research" element={<Research />} />
         <Route path="/fund-manager" element={<FundManager />} />
         <Route path="/observer" element={<StrategyObserver />} />
