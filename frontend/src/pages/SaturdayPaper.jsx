@@ -4,6 +4,7 @@ import { api, errText } from "@/lib/api";
 import { Card, PageHead, Empty, Note, RuleCard } from "@/components/desk/ui";
 import { Btn } from "@/components/desk/forms";
 import { n, signedUsd } from "@/lib/fmt";
+import { FLY_V } from "@/lib/names";
 import { FlyRule } from "@/components/desk/RuleEasy";
 import { qtyFor } from "@/lib/sizing";
 
@@ -67,7 +68,7 @@ function Current({ c, size }) {
               <Tile label="Cost to close now" value={c.cost_now_per_btc == null ? "—" : usd(c.cost_now_per_btc, 0)} sub={ratio == null ? "" : `${ratio.toFixed(2)}× the credit · 1× is breakeven at marks`} cls={ratio >= 2 ? "text-red-300" : ratio >= 1 ? "text-amber-300" : "text-slate-50"} testid="sp-cost-now" />
             </>}
           </div>
-          <p className="mt-2 text-[12px] text-slate-500">Practice bot as traded: {n(c.lots, 0)} lots per leg ({c.btc?.toFixed(3)} BTC) at ${n(c.capital, 0)} × {c.leverage}x. {c.rv30 != null ? `BTC's 30-day volatility was ${p1(c.rv30)} at the entry. ` : ""}Rule: {c.rule_label}.{legacy && c.stop_btc ? ` SL price: the stop fires when the four legs cost ${c.rule_stop}× the credit on a 5-minute mark; by expiry that is about BTC ${n(c.stop_btc[0], 0)} or ${n(c.stop_btc[1], 0)}, earlier it fires nearer the strike.` : ""}{!legacy ? " Overnight the four legs can show 2–4× the credit as an unrealised loss and still settle inside the breakeven: the backtest held every one (3 of 154 nights, to 12 Dec 2026, went past 3×, all three lost either way)." : ""}</p>
+          <p className="mt-2 text-[12px] text-slate-500">Practice bot as traded: {n(c.lots, 0)} lots per leg ({c.btc?.toFixed(3)} BTC) at ${n(c.capital, 0)} × {c.leverage}x. {c.rv30 != null ? `BTC's 30-day volatility was ${p1(c.rv30)} at the entry${c.fair != null ? `, the entry IV ${p1(c.iv)}, ${Math.round(c.fair * 100)}% of the volatility index` : ""}. ` : ""}Rule: {c.rule_label}.{legacy && c.stop_btc ? ` SL price: the stop fires when the four legs cost ${c.rule_stop}× the credit on a 5-minute mark; by expiry that is about BTC ${n(c.stop_btc[0], 0)} or ${n(c.stop_btc[1], 0)}, earlier it fires nearer the strike.` : ""}{!legacy ? " Overnight the four legs can show 2–4× the credit as an unrealised loss and still settle inside the breakeven: the backtest held every one (3 of 154 nights, to 12 Dec 2026, went past 3×, all three lost either way)." : ""}</p>
           {open && used != null && (
             <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-panel2" title={legacy ? "Cost to close against the stop level" : "Cost to close against the wing width (the largest possible cost)"}>
               <div className={`h-full ${legacy ? (used >= 0.8 ? "bg-red-400" : used >= 0.5 ? "bg-amber-400" : "bg-teal-400") : (ratio >= 2 ? "bg-red-400" : ratio >= 1 ? "bg-amber-400" : "bg-teal-400")}`} style={{ width: `${used * 100}%` }} />
@@ -121,18 +122,18 @@ export default function SaturdayPaper({ embedded = false, size = null }) {
   const livePnl = live ? (liveLots && live.pnl_now_btc != null ? live.pnl_now_btc * liveQ : live.pnl_now) : null;
   return (
     <div className="space-y-3" data-testid="saturday-paper">
-      {!embedded && <FlyRule lev={vs.size.lev} rv={d.vol?.rv30} />}
+      {!embedded && <FlyRule lev={vs.size.lev} vol={d.vol} />}
       {embedded ? (
         <div className="flex flex-wrap items-center justify-between gap-2 text-[13px] text-slate-400" data-testid="sp-next">
           <span>Next entry <span className="text-slate-200">{d.next_entry}</span> (in {Math.floor(h / 24) ? `${Math.floor(h / 24)} d ` : ""}{Math.floor(h % 24)} h) · the backtest's own rule on Delta's live prices</span>
           <Btn tone="ghost" onClick={reload}>Refresh</Btn>
         </div>
       ) : (
-        <PageHead title="Saturday Fly · Practice trading" sub={`Held to Saturday 17:30, no target, no stop, wings 5%, no trade in volatile weeks · live on Delta's prices with the backtest's own rule · practice only, no orders are placed · next entry ${d.next_entry} (in ${Math.floor(h / 24) ? `${Math.floor(h / 24)} d ` : ""}${Math.floor(h % 24)} h)`}
+        <PageHead title={`Saturday Fly: ${FLY_V} · Practice trading`} sub={`Held to Saturday 17:30, no target, no stop, wings 5%, only calm weeks with a fair premium · live on Delta's prices with the backtest's own rule · practice only, no orders are placed · next entry ${d.next_entry} (in ${Math.floor(h / 24) ? `${Math.floor(h / 24)} d ` : ""}${Math.floor(h % 24)} h)`}
           right={<Btn tone="ghost" onClick={reload}>Refresh</Btn>} />
       )}
       {d.vol?.rv30 != null && (
-        <Note tone={d.vol.share < 1 ? "amber" : "slate"} data-testid="sp-vol">Next Friday if nothing changes: <b>{d.vol.share < 1 ? "SKIP" : "TRADE"}</b>. BTC's 30-day volatility is {p1(d.vol.rv30)}; above {p1(d.vol.line)} there is no trade.</Note>)}
+        <Note tone={d.vol.share < 1 ? "amber" : "slate"} data-testid="sp-vol">Next Friday if nothing changes: <b>{d.vol.share < 1 ? "SKIP" : "TRADE"}</b>. BTC's 30-day volatility is {p1(d.vol.rv30)}; above {p1(d.vol.line)} there is no trade. {d.vol.fair != null ? <>The IV of next Saturday's options is {p1(d.vol.iv)}, {Math.round(d.vol.fair * 100)}% of the volatility index; under {Math.round(d.vol.fair_line * 100)}% there is no trade.</> : "The premium is checked when Delta lists the options."}</Note>)}
       {!d.settings.enabled && <Note tone="amber">Practice trading is paused: no new trade opens on Friday until you switch it on.</Note>}
       <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_340px]">
         <div className="min-w-0 space-y-3">

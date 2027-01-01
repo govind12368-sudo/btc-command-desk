@@ -12,9 +12,10 @@ import TradeCall from "@/components/desk/TradeCall";
 import PageTabs, { usePageTab } from "@/components/desk/PageTabs";
 import { OneSizeBar, useOneSize } from "@/components/desk/OneSize";
 import { qtyFor, satflyAtSize } from "@/lib/sizing";
+import { FLY_V } from "@/lib/names";
 
 // Since 29 Dec 2026 (owner): no trade in a volatile week, and one capital and one leverage for the whole page (the practice trades use the same).
-// Saturday Fly, held to the Saturday 17:30 settlement at 13x since 30 Dec 2026 (Safer 2; owner, 30 Nov 2026 as "Saturday SL 2x"; the 2x stop was removed on 18 Dec 2026): the backtest journal at $4,000, fixed size, every entry listed. Read-only: nothing on
+// Saturday Fly: Fair Premium (owner, 1 Jan 2027): 25x, and no trade when the entry IV is under 70% of the volatility index. Held to the Saturday 17:30 settlement since 30 Dec 2026 (owner, 30 Nov 2026 as "Saturday SL 2x"; the 2x stop was removed on 18 Dec 2026): the backtest journal at $4,000, fixed size, every entry listed. Read-only: nothing on
 // this page places an order. Users get dates, P&L and capital only (server: viewer.satfly_view); the rule is shown to the admin.
 // Worst trade and max drawdown are not on this page (owner, 30 Nov 2026): they are on Backtest Results (admin only).
 const tone = (v) => (v > 0 ? "text-teal-300" : v < 0 ? "text-red-300" : "text-slate-300");
@@ -33,16 +34,16 @@ function Stat({ label, value, sub, cls = "text-slate-50", testid }) {
   );
 }
 
-function Totals({ s, viewer }) {
+function Totals({ s, viewer, skipped }) {
   return (
     <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5" data-testid="sat-totals">
       <Stat testid="sat-net" label="Net profit, after fees" value={signedUsd(s.net)} cls={tone(s.net)} sub={`${signedUsd(s.net / Math.max(s.trades, 1))} a trade`} />
       <Stat testid="sat-capital" label="Capital at the end" value={usd2(s.final_equity)} sub={`from ${usd0(s.capital)} · ${s.return >= 0 ? "+" : ""}${pct(s.return, 0)}`} />
       <Stat label="Win ratio" value={pct(s.win_rate)} sub={`${s.wins} won · ${s.losses} lost`} />
-      <Stat label="Trades" value={s.trades} sub={viewer || !s.stops ? viewer ? "one a week" : `one a week, ${s.skipped ?? 31} volatile weeks skipped` : `one a week · ${s.stops} closed by the stop`} />
+      <Stat label="Trades" value={s.trades} sub={viewer || !s.stops ? viewer ? "one a week" : skipped ? `${skipped.wild} volatile weeks and ${skipped.thin} with a thin premium skipped` : "at most one a week" : `one a week · ${s.stops} closed by the stop`} />
       <Stat label="Gross profit" value={signedUsd(s.gross)} cls={tone(s.gross)} sub={`before fees · fees + GST ${signedUsd(-s.fees)}`} />
       {!viewer && s.net_c != null && <>
-        <Stat label="Net, compounded" value={signedUsd(s.net_c)} cls={tone(s.net_c)} sub={`size from the balance after each trade · end ${usd0(s.final_equity_c)}`} />
+        <Stat label="Net, compounded" value={signedUsd(s.net_c)} cls={tone(s.net_c)} sub={`size from the balance, at most 5,000 lots an option · end ${usd0(s.final_equity_c)}`} />
         <Stat label="Worst trade" value={signedUsd(s.worst)} cls="text-red-300" sub={`${pct(s.worst / Math.max(s.capital, 1), 1)} of the capital · best ${signedUsd(s.best)}`} />
         <Stat label="Max drawdown, fixed" value={usd0(s.max_dd)} cls="text-red-300" sub={`${pct(s.max_dd_pct, 1)} of the peak · lowest balance ${usd0(s.lowest_balance)}`} />
         <Stat label="Max drawdown, compounded" value={usd0(s.max_dd_c)} cls="text-red-300" sub={`${pct(s.max_dd_pct_c, 1)} of the peak balance`} />
@@ -93,7 +94,7 @@ function Monthly({ rows }) {
 }
 
 const CSV_COLS = [["n", "#"], ["entry_ist", "Entry (IST)"], ["day", "Expiry day"], ["spot", "BTC index at entry"], ["body", "Body strike (sold put + call)"], ["wing_put", "Put wing (bought)"],
-  ["wing_call", "Call wing (bought)"], ["qty", "Size (BTC per leg)"], ["rv30", "BTC 30-day volatility at entry"], ["share", "Share of the full size"], ["credit_usd", "Credit received ($)"], ["exit", "Exit"], ["exit_ist", "Exit time (IST)"], ["settle", "Settlement price"],
+  ["wing_call", "Call wing (bought)"], ["qty", "Size (BTC per leg)"], ["rv30", "BTC 30-day volatility at entry"], ["iv", "Entry IV"], ["dvol", "Volatility index at entry"], ["share", "Share of the full size"], ["credit_usd", "Credit received ($)"], ["exit", "Exit"], ["exit_ist", "Exit time (IST)"], ["settle", "Settlement price"],
   ["capital_before", "Capital before trade ($)"], ["gross", "Gross P&L ($)"], ["fees", "Fees + GST ($)"], ["net", "Net P&L ($)"], ["result", "Result"], ["cumulative", "Cumulative net profit ($)"],
   ["equity", "Capital after trade ($)"]];
 
@@ -126,7 +127,7 @@ function Journal({ trades, viewer, capital }) {
       <div className="overflow-x-auto scroll-thin">
         <table className="desk-table">
           <thead><tr><th className="num">#</th>{!viewer && <th title="Friday, 21:30 IST">Entry</th>}<th title="Saturday, 17:30 IST">Expiry</th>
-            {!viewer && <><th className="num" title="BTC index at entry">BTC</th><th className="num" title="Strike of the put and call sold">Sold</th><th className="num" title="Strikes of the put and call bought">Wings put / call</th><th className="num" title="BTC per leg">Size</th><th className="num" title="BTC's 30-day volatility at the entry; above 55.2% there is no trade">Vol</th><th className="num">Credit</th><th>Exit</th></>}
+            {!viewer && <><th className="num" title="BTC index at entry">BTC</th><th className="num" title="Strike of the put and call sold">Sold</th><th className="num" title="Strikes of the put and call bought">Wings put / call</th><th className="num" title="BTC per leg">Size</th><th className="num" title="BTC's 30-day volatility at the entry; above 55.2% there is no trade">Vol</th><th className="num" title="The entry IV as a share of the volatility index; under 70% there is no trade">IV / index</th><th className="num">Credit</th><th>Exit</th></>}
             <th className="num">Gross</th><th className="num">Fees</th><th className="num">Net</th>{viewer && <th>Result</th>}<th className="num" title="Cumulative net profit">Cumulative</th><th className="num" title="Capital after the trade">Capital</th></tr></thead>
           <tbody>{shown.map((r) => (
             <tr key={r.n} className={r.net <= 0 ? "bg-red-500/[0.06]" : ""}>
@@ -135,7 +136,7 @@ function Journal({ trades, viewer, capital }) {
               <td className="whitespace-nowrap font-mono">{viewer ? dmy(r.day) : r.day.slice(2)}</td>
               {!viewer && <>
                 <td className="num">{n(r.spot, 0)}</td><td className="num">{n(r.body, 0)}</td><td className="num whitespace-nowrap">{n(r.wing_put, 0)} / {n(r.wing_call, 0)}</td>
-                <td className="num whitespace-nowrap">{r.qty.toFixed(3)}</td><td className="num" title="Above 55.2% there is no trade">{r.rv30 == null ? "—" : pct(r.rv30, 0)}</td><td className="num">{usd2(r.credit_usd)}</td>
+                <td className="num whitespace-nowrap">{r.qty.toFixed(3)}</td><td className="num" title="Above 55.2% there is no trade">{r.rv30 == null ? "—" : pct(r.rv30, 0)}</td><td className="num" title="Under 70% there is no trade">{r.iv && r.dvol ? pct((r.iv * 100) / r.dvol, 0) : "—"}</td><td className="num">{usd2(r.credit_usd)}</td>
                 <td className="whitespace-nowrap text-[13px]">{r.exit === "Stop" ? <span className="text-amber-300">Stop {r.exit_ist.slice(5)}</span> : <span className="text-slate-400">{r.exit === "Settle" ? `Settled ${n(r.settle, 0)}` : `Closed 17:04, cost ${n(r.cost_close, 0)}`}</span>}</td>
               </>}
               <td className={`num ${tone(r.gross)}`}>{signedUsd(r.gross)}</td><td className="num">{signedUsd(-r.fees)}</td>
@@ -162,16 +163,16 @@ export default function SaturdaySL2x() {
   const s = sized ? sized.stats : d.stats;
   const yearly = sized ? sized.yearly : d.yearly, monthly = sized ? sized.monthly : d.monthly, trades = sized ? sized.rows : d.trades, curve = sized ? sized.curve : d.curve;
   const capital = sized ? vs.size.cap : d.capital;
-  const sizeLabel = sized ? `$${n(vs.size.cap, 0)} × ${n(vs.size.lev, 1)}x, same size every week, volatile weeks skipped` : d.size_label;
+  const sizeLabel = sized ? `$${n(vs.size.cap, 0)} × ${n(vs.size.lev, 1)}x, same size every trade, only calm weeks with a fair premium` : d.size_label;
   // The admin's page has the four tabs of every strategy page (29 Dec 2026). Users see the backtest page only, as before.
   if (!viewer && (tab !== "results" || !s?.trades)) {
     return (
       <div className="space-y-4" data-testid="saturday-sl2x">
-        <PageHead title={d.name} sub="One trade a week, Friday night to Saturday. Practice only, no orders are placed" />
+        <PageHead title={`${d.name}: ${FLY_V}`} sub="At most one trade a week, Friday night to Saturday. Practice only, no orders are placed" />
         <TradeCall s="fly" />
         <PageTabs value={tab} onChange={setTab} />
         {tab === "today" && <><OneSizeBar s="fly" vs={vs} forms={[["Saturday Fly, each of the four options", 2]]} /><SignalCheck s="fly" /><TradeNow s="fly" /></>}
-        {tab === "rule" && <><FlyRule lev={vs.size.lev} rv={d.vol?.rv30} /><RuleCard title="The rules, in full" items={d.rules} testid="sat-rule" /></>}
+        {tab === "rule" && <><FlyRule lev={vs.size.lev} vol={d.vol} /><RuleCard title="The rules, in full" items={d.rules} testid="sat-rule" /></>}
         {tab === "records" && <SaturdayPaper embedded size={vs.size} />}
         {tab === "results" && <Empty>No trades to show yet.</Empty>}
       </div>
@@ -180,14 +181,14 @@ export default function SaturdaySL2x() {
   if (!s?.trades) return <Empty>No trades to show yet.</Empty>;
   return (
     <div className="space-y-4" data-testid="saturday-sl2x">
-      <PageHead title={d.name} sub={`${sizeLabel} · backtest ${dmy(d.first_day)} → ${dmy(d.last_day)}`} />
+      <PageHead title={viewer ? d.name : `${d.name}: ${FLY_V}`} sub={`${sizeLabel} · backtest ${dmy(d.first_day)} → ${dmy(d.last_day)}`} />
       {!viewer && <TradeCall s="fly" />}
       {!viewer && <PageTabs value={tab} onChange={setTab} />}
       <div>
         <div className={`min-w-0 ${viewer ? "space-y-4" : "grid items-start gap-4 xl:grid-cols-2"}`}><TradeWall title="Every traded Saturday since April 2024" sub="backtest, one square a trade" testid="sat-wall" items={trades.map((t) => ({ day: t.day, net: t.net, text: viewer ? "" : `BTC ${n(t.spot, 0)} to ${n(t.settle, 0)}, profit zone ${n(t.wing_put, 0)} to ${n(t.wing_call, 0)} around ${n(t.body, 0)}` }))} />
           {curve?.length > 1 && <Growth title="Capital after each trade" sub={viewer ? `From ${usd0(capital)}, fixed capital` : `From ${usd0(capital)}, same size every week`} points={curve.map((c) => [c.t, c.v])} start={capital} drop={!viewer} color="#8b5cf6" testid="sat-curve" />}</div>
       </div>
-      <Totals s={s} viewer={viewer} />
+      <Totals s={s} viewer={viewer} skipped={d.skipped} />
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
         <Yearly rows={yearly} capital={capital} />
         <Monthly rows={monthly} />

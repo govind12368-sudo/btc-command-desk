@@ -62,9 +62,10 @@ FUNNEL = [
 ]
 
 # Shown to admins only (the pages named were admin-only): what left the site.
-CHANGES = ["1 Jan 2027: the One Trade Plan runs in its Five Shield version: a loss limit on every trade on top of the four safety rules, and a nearer put in a Range market. Its row here is the new version, tested again from the first trade.",
+CHANGES = ["1 Jan 2027: the Saturday Fly runs in its Fair Premium version: it also skips the weeks in which buyers pay too little. Its row here is the new version, tested again from the first trade.",
+           "1 Jan 2027: the One Trade Plan runs in its Five Shield version: a loss limit on every trade on top of the four safety rules, and a nearer put in a Range market. Its row here is the new version, tested again from the first trade.",
            "31 Dec 2026: the One Trade Plan ran in its Four Shield version: four safety rules on top of the plan.",
-           "30 Dec 2026: the Saturday Fly runs in a safer version. Its row here is the new version, tested again from the first trade.",
+           "30 Dec 2026: the Saturday Fly ran in a safer version.",
            "23 Dec 2026: the Market Plan and Night Strangle left the site. The One Trade Plan trades their night trades itself, one trade at a time; "
            "their paper records and backtests are kept."]
 
@@ -205,7 +206,7 @@ async def kept():
         s = o["stats"]
         if s.get("trades"):
             out.append(_row(FLY, "Audit of the options workbook's top 10", o["first_day"], o["last_day"], s["trades"], s["wins"], s["net"], satfly.CAPITAL, "Paper trading",
-                            f"${satfly.CAPITAL:,.0f} at {satfly.LEVERAGE:g}x, fixed size. One trade a week: few trades for three years", "/saturday-sl2x",
+                            f"${satfly.CAPITAL:,.0f} at {satfly.LEVERAGE:g}x, fixed size. At most one trade a week: few trades for three years", "/saturday-sl2x",
                             yearly={y["year"]: y["net"] for y in o.get("yearly") or [] if str(y.get("year"))[:1].isdigit()}))
     except Exception as e:
         log.warning("research saturday fly: %s", e)

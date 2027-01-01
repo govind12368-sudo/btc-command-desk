@@ -830,6 +830,14 @@ def verify(t, paper=None, others=()):
     elif t["strat"] == "fly" and not t.get("drill"):
         e = datetime.fromtimestamp(t["entry_ts"], IST)
         add("Right day and time", e.weekday() == 4 and (e.hour, e.minute) == (21, 30), e.strftime("%A %H:%M IST"))
+        if p.get("version") == sp.VERSION:                              # the two checks, worked out again here in another way (owner, 1 Jan 2027)
+            z, bad = p.get("prem") or {}, []
+            if p.get("rv30") is None or p["rv30"] > 0.552:
+                bad.append("the week is volatile")
+            iv = (z["put"] + z["call"]) / (0.797885 * z["spot"] * math.sqrt(z["hours"] / 8760.0)) if z.get("put") and z.get("call") and z.get("spot") and z.get("hours") else None      # the short formula for options at BTC's price
+            if iv is None or not p.get("dvol") or iv * 100 / p["dvol"] < 0.695:
+                bad.append("the premium is thin")
+            add("Safety rules kept", not bad, "; ".join(bad) if bad else f"calm week, and the IV is {iv * 100 / p['dvol']:.0%} of the volatility index")
     if t.get("listed"):
         want = pick(t["kind"], t["spot"], t["listed"])
         if t["kind"] == "picks":                                        # the protection was chosen a minute before the sale, at BTC's price of that moment
@@ -1151,7 +1159,7 @@ async def dashboard(user=None):
     except Exception as e:
         log.warning("optbot next: %s", e)
     et = sp.times(sp.week_of(now) + timedelta(days=7))[0]
-    nxt.append({"name": STRATS["fly"], "ts": et, "text": "every Friday, not in a wild week"})
+    nxt.append({"name": STRATS["fly"], "ts": et, "text": "every Friday, only in a calm week with a fair premium"})
     T = cb.times(now.date())
     nxt.append({"name": STRATS["picks"], "ts": T["buy"] if now.timestamp() < T["buy"] else cb.times(now.date() + timedelta(days=1))["buy"], "text": "every day, if the three price checks pass"})
     summ = {}

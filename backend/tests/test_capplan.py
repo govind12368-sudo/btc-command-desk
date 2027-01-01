@@ -29,7 +29,7 @@ def test_the_shares_are_those_of_the_strategy_pages():
     m = cp.money("picks", 8000, 25)
     assert m["worst"] == pytest.approx(-p["worst"], rel=0.01) and m["fall"] == pytest.approx(p["max_dd"], rel=0.01) and m["month"] == pytest.approx(p["net"] / 33, rel=0.01) and cp.base("picks")["trades"] == p["trades"]
     f = satfly.overview()["stats"]
-    m = cp.money("fly", 4000, 13)
+    m = cp.money("fly", 4000, 25)
     assert m["worst"] == pytest.approx(-f["worst"], rel=0.01) and m["fall"] == pytest.approx(f["max_dd"], rel=0.01)
 
 

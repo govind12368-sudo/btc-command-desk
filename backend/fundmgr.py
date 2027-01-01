@@ -58,7 +58,7 @@ LIMITS = {"capital": (100.0, 10_000_000.0), "pool": (0.0, 10_000_000.0), "flush"
           "fund_dd_pct": (1.0, 100.0)}
 WHY_DEFAULT = ("One pool of $9,000 for the One Trade Plan, Option Picks and the Saturday Fly: only one of them is open at a time, because the One Trade Plan is closed by 16:55, and Option Picks is skipped on a Saturday when the Fly is open. "
                "Flush Short has $500 of its own and $500 always stays free. After losses the pool is the money that is left, never more than $9,000. "
-               "Strategy stops are about 1.5 x each strategy's worst backtest drawdown (One Trade Plan 14.2%, Saturday Fly 17.1% at their page sizes), so 22% leaves the Fly less room than the others. They were not tuned to make the history table look better.")
+               "Strategy stops are about 1.5 x each strategy's worst backtest drawdown (One Trade Plan 7.6%, Saturday Fly 15.2% at their page sizes). At 25x one bad Saturday can lose more than that stop, because the Fly has no stop of its own. They were not tuned to make the history table look better.")
 STATE = {"computed_at": None, "error": None, "data": None, "history": None, "history_at": 0.0, "integrity": None, "integrity_at": 0.0}
 
 
@@ -651,13 +651,13 @@ async def check_fly(now_t):
     skip = [x for x in due if (docs.get(x) or {}).get("status") == "skipped" and x not in calm]
     out = [_chk("Every Friday 21:30 entry", ("OK" if not norec and not skip else "FAIL" if norec else "WARN") if cfg["enabled"] else "WARN",
                 "its paper bot is switched off on its own page" if not cfg["enabled"] else
-                f"{len(due)} weeks since {sp.FIRST_EXPIRY.strftime('%d %b')}: {len(due) - len(norec) - len(skip) - len(calm)} traded" + (f", {len(calm)} volatile weeks without a trade" if calm else "") + (f", skipped {', '.join(skip[-3:])}" if skip else "") + (f", no record {', '.join(norec[-3:])}" if norec else ""))]
+                f"{len(due)} weeks since {sp.FIRST_EXPIRY.strftime('%d %b')}: {len(due) - len(norec) - len(skip) - len(calm)} traded" + (f", {len(calm)} volatile or thin weeks without a trade" if calm else "") + (f", skipped {', '.join(skip[-3:])}" if skip else "") + (f", no record {', '.join(norec[-3:])}" if norec else ""))]
     unset = [x for x in due if (docs.get(x) or {}).get("status") in ("open", "settling") and now_t > sp.times(date.fromisoformat(x))[1] + 6 * 3600]
     out.append(_chk("Settled at Delta's price", "OK" if not unset else "FAIL", "every finished week has its settlement" if not unset else f"no settlement yet for {', '.join(unset)}"))
     sized = [x for x in due if x >= "2027-01-01" and "share" in (docs.get(x) or {})]
-    wrong = [x for x in sized if docs[x]["share"] != sp.share_of(docs[x].get("rv30"))]
-    out.append(_chk("No trade in volatile weeks", "WAIT" if not sized else "OK" if not wrong else "FAIL",
-                    "no week has come under this rule yet (it began on 29 Dec 2026)" if not sized else f"{len(sized)} weeks read by the rule" + (f"; {len(wrong)} do not match" if wrong else "")))
+    wrong = [x for x in sized if docs[x]["share"] != (sp.gate(docs[x].get("rv30"), docs[x].get("iv"), docs[x].get("dvol"))[0] if docs[x].get("version") else sp.share_of(docs[x].get("rv30")))]
+    out.append(_chk("Only calm weeks with a fair premium", "WAIT" if not sized else "OK" if not wrong else "FAIL",
+                    "no week has come under this rule yet (calm weeks only since 29 Dec 2026, a fair premium since 1 Jan 2027)" if not sized else f"{len(sized)} weeks read by the rule" + (f"; {len(wrong)} do not match" if wrong else "")))
     out.append(_bot_alive(sp.HEARTBEAT, now_t))
     return out
 

@@ -51,7 +51,7 @@ async def _option_picks(admin):
 
 
 async def _saturday(admin, name):
-    card = {"key": "saturday", "name": name, "to": "/saturday-sl2x", "kind": "options", "when": "Friday 21:30 IST → Saturday 17:30" + (" · no trade in volatile weeks" if admin else "")}
+    card = {"key": "saturday", "name": name, "to": "/saturday-sl2x", "kind": "options", "when": "Friday 21:30 IST → Saturday 17:30" + (" · only calm weeks with a fair premium" if admin else "")}
     import satfly
     o = await asyncio.to_thread(satfly.overview)
     st = (o or {}).get("stats") or {}

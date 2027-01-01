@@ -144,6 +144,15 @@ def shield_rows(x):
     return out
 
 
+def fly_rows(g):
+    """The two checks of the Saturday Fly with their values now: a calm BTC and a fair premium. Pure."""
+    if not g or g.get("rv30") is None:
+        return []
+    f = g.get("fair")
+    return [{"key": "calm", "label": "BTC is calm", "now": f"{g['rv30']:.1%}", "need": f"at most {g['line']:.1%}", "ok": g["rv30"] <= g["line"]},
+            {"key": "fair", "label": "Fair premium", "now": "not listed yet" if f is None else f"{f:.0%}", "need": f"IV at least {g['fair_line']:.0%} of the index", "ok": None if f is None else f >= g["fair_line"]}]
+
+
 def from_row(key, x, now_ts, seat_open=False):
     """A board row as a call. seat_open: another trade of the plan is open right now. Pure."""
     legs = _legs((x.get("figures") or {}).get("lines"))
@@ -155,6 +164,8 @@ def from_row(key, x, now_ts, seat_open=False):
            "why": why, "legs": legs, "lots": next((l["lots"] for l in legs if l["side"] == "SELL"), 0), "final": st != "wait", "do": [], "day": x.get("day"), "market": x.get("market"), "pick": x.get("pick"), "part": x.get("part") or 1.0, "jump": (x.get("figures") or {}).get("jump"), "real_leverage": (x.get("figures") or {}).get("real_leverage")}
     if key == "solo":                                  # the five safety rules, each with its value now (owner, 31 Dec 2026 and 1 Jan 2027)
         out["rows"] = shield_rows(x)
+    elif key == "fly":
+        out["rows"] = fly_rows(x.get("gate"))
     if out["action"] == "TRADE":
         t = _hm(x["ts"])
         out["do"] = ([{"t": t, "x": f"Buy {_word(legs, 'BUY')}"}] if any(l["side"] == "BUY" for l in legs) else []) + ([{"t": t, "x": f"Sell {_word(legs, 'SELL')}"}] if legs else [{"t": t, "x": x["title"]}])

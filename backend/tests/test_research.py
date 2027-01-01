@@ -123,10 +123,10 @@ def test_saturday_fly_and_one_trade_plan_rows_are_their_pages_numbers():
     s = solo.backtest_data()["summary"]
     assert (one["trades"], one["wins"], one["net"], one["capital"], one["page"]) == (723, 631, 4001.53, 4000.0, "/solo-plan")
     assert abs(one["per_year"] - s["per_year"]) < 0.0006 and one["yearly"] == s["years"]          # the same yearly figure as its own page
-    assert one["status"] == fly["status"] == "Proven" and one["stage"] == fly["stage"] == "Paper trading"
+    assert one["status"] == "Proven" and fly["status"] == "Profitable" and one["stage"] == fly["stage"] == "Paper trading"
     assert "not a clean unseen year" in one["note"] and "few trades" in fly["note"]                # the limits are said on the row
     for r in (one, fly):                                                                             # no rule in the row either
-        for w in ("strangle", "put", "call", "23:30", "09:30", "wing", "5x"):
+        for w in ("strangle", "put", "call", "23:30", "09:30", "wing", " 5x"):
             assert w not in (r["note"] + r["source"]).lower(), w
 
 

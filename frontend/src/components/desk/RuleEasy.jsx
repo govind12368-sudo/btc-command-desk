@@ -91,13 +91,15 @@ export function PlanRule({ trades, size, next, openKind, shields }) {
 }
 
 // Saturday Fly, in the order you do it. Checked against satpaper.py and satfly.py by tests/test_sysaudit.py.
-const FLY = { open: "Friday 21:30", close: "Saturday 17:30", wing: "5%", vol: "55.2%" };
-export function FlyRule({ lev = 13, rv = null }) {
-  const skip = rv != null && rv > 0.552;
+const FLY = { open: "Friday 21:30", close: "Saturday 17:30", wing: "5%", vol: "55.2%", fair: "70%" };
+export function FlyRule({ lev = 25, vol = null }) {
+  const rv = vol?.rv30, skip = rv != null && rv > 0.552, thin = vol?.fair != null && vol.fair < 0.7;
+  const word = (bad) => <b className={bad ? "text-red-300" : "text-teal-300"}>{bad ? "SKIP" : "OK"}</b>;
   return (
-    <Frame title="The rule" sub="one trade a week · India time" testid="fly-easy">
+    <Frame title="The rule" sub="at most one trade a week · India time" testid="fly-easy">
       <dl className="grid gap-x-8 divide-y divide-line/60 md:grid-cols-2 md:divide-y-0">
-        <Row k="Look first" v={<>BTC's 30-day volatility. Above {FLY.vol}: <b className="text-red-300">SKIP</b> the week{rv != null ? <>. Now {n(rv * 100, 1)}%: <b className={skip ? "text-red-300" : "text-teal-300"}>{skip ? "SKIP" : "TRADE"}</b></> : null}</>} />
+        <Row k="Look first: calm" v={<>BTC's 30-day volatility. Above {FLY.vol}: <b className="text-red-300">SKIP</b> the week{rv != null ? <>. Now {n(rv * 100, 1)}%: {word(skip)}</> : null}</>} />
+        <Row k="Look first: fair premium" v={<>The entry IV against the volatility index. Under {FLY.fair}: <b className="text-red-300">SKIP</b> the week{vol?.fair != null ? <>. Now {n(vol.fair * 100, 0)}% (IV {n(vol.iv * 100, 0)}%, index {n(vol.dvol, 0)}): {word(thin)}</> : null}</>} />
         <Row k="Open" v={<b className="font-mono">{FLY.open}</b>} />
         <Row k="Close" v={<><b className="font-mono">{FLY.close}</b>. Do nothing: Delta settles all four options by itself</>} />
         <Row k="Sell" cls="text-amber-300" v="1 put and 1 call at BTC's price (the same strike), Saturday 17:30 expiry" />
@@ -106,7 +108,7 @@ export function FlyRule({ lev = 13, rv = null }) {
         <Row k="Stop" v="None. The two bought options limit the loss" />
         <Row k="Size" v={<><b className="font-mono">{n(lev, lev % 1 ? 1 : 0)}x</b> ({n(lev / 2, lev % 2 ? 1 : 0)}x on the put, {n(lev / 2, lev % 2 ? 1 : 0)}x on the call)</>} />
       </dl>
-      <Always items={["It wins when BTC stays near the price at which you opened. It loses when BTC moves far, up or down.", "Option Picks is skipped on a Saturday when the Fly is open: both need the same money at 17:02."]} />
+      <Always items={["It wins when BTC stays near the price at which you opened. It loses when BTC moves far, up or down.", "There is no stop. At 25x one trade can lose about half of the capital when BTC moves 5% or more.", "Option Picks is skipped on a Saturday when the Fly is open: both need the same money at 17:02."]} />
     </Frame>
   );
 }

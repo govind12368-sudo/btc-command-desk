@@ -190,7 +190,7 @@ async def _tell(x, c, o):
 
 
 async def fly_skip(now_ts):
-    """Friday 21:28 in a volatile week: say SKIP, once. A week without a trade has no price check, so nothing else would say it."""
+    """Friday 21:28 in a volatile week or with a thin premium: say SKIP, once. A week without a trade has no price check, so nothing else would say it."""
     n = datetime.fromtimestamp(now_ts, IST)
     if n.weekday() != 4 or not (n.hour, n.minute) in ((21, 28), (21, 29)):
         return None
@@ -200,7 +200,7 @@ async def fly_skip(now_ts):
         return None
     import myalerts
     if await myalerts.on("sigcheck"):
-        await myalerts.send(f"sigcheck-flyskip-{n:%Y-%m-%d}", "sigcheck", "Saturday Fly: SKIP this week", [("Why", f"BTC's 30-day volatility is {v['rv30']:.1%}, above {v['line']:.1%}"), ("Do now", "No trade tonight")], "/saturday-sl2x?tab=paper")
+        await myalerts.send(f"sigcheck-flyskip-{n:%Y-%m-%d}", "sigcheck", "Saturday Fly: SKIP this week", [("Why", v.get("why") or f"BTC's 30-day volatility is {v['rv30']:.1%}, above {v['line']:.1%}"), ("Do now", "No trade tonight")], "/saturday-sl2x?tab=paper")
     return v
 
 

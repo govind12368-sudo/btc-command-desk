@@ -315,7 +315,7 @@ def test_history_uses_the_pages_own_backtests_at_the_paper_bots_sizes(fm, monkey
     import solo
     s, f = fm.solo_history(), fm.fly_history()
     assert len(s) == 723 and abs(sum(x["net"] for x in s) - solo.BACKTEST["net_fixed"]) < 3 and min(x["net"] for x in s) == solo.BACKTEST["worst"]     # the One Trade Plan page's own figure
-    assert len(f) == 112 and abs(sum(x["net"] for x in f) - 10922.15) < 1                         # one size for the page, the practice bot and the fund: $4,000 at 13x, the put and the call together
+    assert len(f) == 72 and abs(sum(x["net"] for x in f) - 20072.6) < 1                         # one size for the page, the practice bot and the fund: $4,000 at 25x, the put and the call together
     worse = fm.solo_history(stress=True)                                                           # every row has its exit prices, so the "worse prices" test runs (it stopped on 29 Dec 2026)
     assert len(worse) == len(s) and sum(x["net"] for x in worse) < sum(x["net"] for x in s) and all(None not in t["exits"] for t in solo.backtest_data()["trades"])
     twice = fm.solo_history({**solo.DEFAULTS, "capital": 8000.0})
@@ -326,7 +326,7 @@ def test_history_uses_the_pages_own_backtests_at_the_paper_bots_sizes(fm, monkey
     monkeypatch.setitem(optpicks.STATE, "rows", {"SSTR": optpicks.price_seq("SSTR", optpicks.history()["trades"]["SSTR"], dict(optpicks.SIZING_DEFAULT))})
     monkeypatch.setitem(optpicks.STATE, "sizing", dict(optpicks.SIZING_DEFAULT))
     picks = [x for x in fm.history_trades() if x["strat"] == "optpicks"]
-    assert len(picks) == 494 - 25 and round(sum(x["net"] for x in picks)) == 11508                  # "All trades together" in the Excel, with the One Trade Plan closed by 16:55 (owner, 29 Dec 2026): only the 25 Saturdays of the Fly are skipped
+    assert len(picks) == 494 - 19 and round(sum(x["net"] for x in picks)) == 11628       # "All trades together" in the Excel, with the One Trade Plan closed by 16:55 (owner, 29 Dec 2026): only the 19 Saturdays on which both would trade are skipped (25 before Fair Premium)
     al = sorted(s + f + picks, key=lambda x: x["entry_t"])
     assert all(a["exit_t"] <= b["entry_t"] for a, b in zip(al, al[1:]))
     assert {datetime.fromtimestamp(x["exit_t"], IST).strftime("%H:%M") for x in f} == {"17:30"} and max(datetime.fromtimestamp(x["exit_t"], IST).strftime("%H:%M") for x in s if x["label"] != "Night Strangle" and datetime.fromtimestamp(x["exit_t"], IST).hour < 20) == "16:55"

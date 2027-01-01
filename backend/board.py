@@ -22,7 +22,7 @@ PICKS, FLY, SOLO = "Option Picks", "Saturday Fly", solo.SOLO
 LINK = {PICKS: "/option-picks", FLY: "/saturday-sl2x?tab=paper", SOLO: solo.LINK}
 PICKS_AT = (17, 3)                  # Option Picks' sale (owner, 29 Dec 2026; 17:06 before); its protection is bought a minute earlier
 PICKS_STEPS = ["17:01: TRADE only when all three price checks pass", "17:02: buy the put and the call about 1.5% away, same lots", "17:03: look again, then sell. No stop: it settles at 17:30"]
-FLY_STEPS = ["No trade when BTC's 30-day volatility is above 55.2%", "Buy the put 5% below and the call 5% above at the same moment, same lots", "No stop, no target: hold to Saturday 17:30, Delta settles all four options. Option Picks is skipped that day"]
+FLY_STEPS = ["No trade when BTC's 30-day volatility is above 55.2%", "No trade when the entry IV is under 70% of the volatility index", "Buy the put 5% below and the call 5% above at the same moment, same lots", "No stop, no target: hold to Saturday 17:30, Delta settles all four options. Option Picks is skipped that day"]
 
 
 def _at(day, h, m):
@@ -147,7 +147,8 @@ def advice(mn, vol, up, held, now, skipped=None):
     rv = vol.get("rv30")
     if rv is not None:
         skip = vol.get("share") == 0
-        out.append({"tone": "warn" if skip else "ok", "text": f"Saturday Fly: {'SKIP this week' if skip else 'it can trade on Friday'}. BTC's 30-day volatility is {rv:.0%}, {'above' if skip else 'under'} the {vol['line']:.1%} line."})
+        why = vol.get("why") or f"BTC's 30-day volatility is {rv:.0%}, {'above' if skip else 'under'} the {vol['line']:.1%} line"
+        out.append({"tone": "warn" if skip else "ok", "text": f"Saturday Fly: {'SKIP this week' if skip else 'it can trade on Friday'}. {why[:1].upper() + why[1:]}."})
     today = now.astimezone(IST).date()
     if today.weekday() == 5 and now.timestamp() < _at(today, 17, 30) and not skipped:
         out.append({"tone": "warn", "text": "Saturday: when the Saturday Fly is open, leave it: Delta settles it at 17:30. Skip Option Picks today: it needs the same money at 17:02."})
@@ -186,7 +187,8 @@ async def _build():
             x.update(state="paused", why="The paper bot is paused")
         elif x["name"] == FLY and vol.get("rv30") is not None:
             skip = vol.get("share") == 0
-            x.update(state="no" if skip else "run", why=f"BTC's 30-day volatility is {vol['rv30']:.0%}, " + (f"above {vol['line']:.1%}: no trade this week" if skip else f"not above {vol['line']:.1%}: it can trade"))
+            late = vol.get("pending") and x["ts"] - now_ts < 3 * 3600            # the premium must be readable by now: never a TRADE without it
+            x.update(state="no" if skip else "unknown" if late else "run", why=(vol.get("why") or "") + (". No trade this week" if skip else ""), gate={k: vol.get(k) for k in ("rv30", "line", "iv", "dvol", "fair", "fair_line", "pending")})
     # open and finished paper trades
     running, done = [], []
     since = (d0 - timedelta(days=1)).isoformat()

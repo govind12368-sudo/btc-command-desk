@@ -37,7 +37,7 @@ def test_every_part_of_the_site_uses_the_same_rule(sa):
 
 
 @pytest.mark.parametrize("mod,name,value,check", [("sigcheck", "PUT_MIN", 16.0, "Option Picks price checks"), ("closing", "BALANCE_MIN", 0.2, "Option Picks price checks"), ("optpicks", "WING", 0.02, "Option Picks price checks"),
-                                                  ("board", "PICKS_AT", (17, 10), "Option Picks entry time"), ("closing", "SELL", 1440, "Option Picks entry time"), ("satpaper", "VOL_SHARE", 0.5, "Volatile week of the Saturday Fly"),
+                                                  ("board", "PICKS_AT", (17, 10), "Option Picks entry time"), ("closing", "SELL", 1440, "Option Picks entry time"), ("satpaper", "VOL_SHARE", 0.5, "When the Saturday Fly trades"), ("satpaper", "FAIR_LINE", 0.6, "When the Saturday Fly trades"), ("satpaper", "VERSION", "x", "When the Saturday Fly trades"),
                                                   ("solo", "LATE", 1260, "Last close of the two other strategies"), ("satpaper", "LATE", 1260, "Last close of the two other strategies")])
 def test_a_rule_changed_in_one_place_only_is_found(sa, monkeypatch, mod, name, value, check):
     monkeypatch.setattr(__import__(mod), name, value)
@@ -55,7 +55,7 @@ def test_the_newest_rule_change_is_the_rule_that_runs(sa):
     assert len(four) == 4 and all(x.startswith(f"Four Shield, rule {i + 1}:") for i, x in enumerate(four)) and "70 or more" in now["solo"] and "0.10%" in now["solo"] and "3-day high" in now["solo"] and "16:55" in now["solo"] and any("8x Day Put: Up, 10x Day Put: Range, 5x both strangles" in x for d, s, x in sa.RULES if (d, s) == ("2026-12-30", "solo"))
     five = [x for d, s, x in sa.RULES if (d, s) == ("2027-01-01", "solo")]
     assert len(five) == 2 and all(x.startswith("Five Shield") for x in five) and any("0.6% below" in x for x in five) and any("10%" in x for x in five) and "10%" in now["solo"]
-    assert "Safer 2" in last["fly"] and "17:30 settlement" in last["fly"] and "13x" in last["fly"] and "volatile week" in now["fly"] and "17:30" in now["fly"] and "17:04" not in now["fly"]
+    assert "Fair Premium" in last["fly"] and "70% of the volatility index" in last["fly"] and "70% of the volatility index" in now["fly"] and any("25x instead of 13x" in x for d, s, x in sa.RULES if (d, s) == ("2027-01-01", "fly")) and "volatile week" in now["fly"] and "17:30" in now["fly"] and "17:04" not in now["fly"]
     assert [d for d, _, _ in sa.RULES] == sorted((d for d, _, _ in sa.RULES), reverse=True)
 
 
@@ -112,7 +112,7 @@ def test_the_whole_report_reads_only(sa):
     assert {s["key"] for s in r["strategies"]} == set(sa.KEYS) and r["money"]["real"] == [] and r["two_factor"] is False
     assert r["summary"]["total"] >= r["summary"]["ok"] > 0
     bt = {s["key"]: s["backtest"] for s in r["strategies"]}
-    assert bt["optpicks"]["trades"] == 494 and round(bt["optpicks"]["net"]) == 12007 and round(bt["fly"]["net"]) == 10922 and bt["fly"]["size"] == "$4,000 at 13x" and round(bt["solo"]["net"]) == 4002 and bt["solo"]["size"] == "$4,000, at most 10% lost in a 10% jump"
+    assert bt["optpicks"]["trades"] == 494 and round(bt["optpicks"]["net"]) == 12007 and round(bt["fly"]["net"]) == 20073 and bt["fly"]["size"] == "$4,000 at 25x" and round(bt["solo"]["net"]) == 4002 and bt["solo"]["size"] == "$4,000, at most 10% lost in a 10% jump"
     e = r["afternoon"]["events"]
     assert [x["ts"] for x in e] == sorted(x["ts"] for x in e) and r["afternoon"]["from"] < e[0]["ts"] < e[-1]["ts"] < r["afternoon"]["to"]
     txt = repr(r).lower()
@@ -152,4 +152,4 @@ def test_the_easy_rule_of_the_fly_matches_the_code():
     fly = dict(re.findall(r'(\w+): "([^"]*)"', re.search(r"const FLY = \{(.*?)\};", src.read_text()).group(1)))
     et, st = sp.times(date(2026, 12, 26))
     at = lambda ts: datetime.fromtimestamp(ts, IST).strftime("%A %H:%M")
-    assert fly == {"open": at(et), "close": at(st - sp.LATE), "wing": "5%", "vol": f"{sp.VOL_LINE:.1%}"} and satfly.LEVERAGE == sp.DEFAULTS["leverage"]
+    assert fly == {"open": at(et), "close": at(st - sp.LATE), "wing": "5%", "vol": f"{sp.VOL_LINE:.1%}", "fair": f"{sp.FAIR_LINE:.0%}"} and satfly.LEVERAGE == sp.DEFAULTS["leverage"]

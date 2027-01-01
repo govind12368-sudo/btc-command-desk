@@ -3,3 +3,5 @@
 export const ONE = "One Trade Plan";
 /** The version of its rules (owner, 1 Jan 2027): five safety rules, the fifth is the loss limit. backend/solo.py VERSION holds the same word (tests/test_solo.py). */
 export const ONE_V = "Five Shield";
+/** The version of the Saturday Fly (owner, 1 Jan 2027). backend/satpaper.py VERSION holds the same word (tests/test_satpaper.py). */
+export const FLY_V = "Fair Premium";

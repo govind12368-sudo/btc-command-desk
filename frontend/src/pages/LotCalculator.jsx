@@ -711,12 +711,12 @@ function PremiumLevels({ pr, skip, putMin, early, table, setTable, reset }) {
   );
 }
 
-/** Saturday Fly: no trade in a volatile week. The same reading as the practice bot. */
+/** Saturday Fly: a calm BTC and a fair premium, or no trade. The same reading as the practice bot. */
 function VolSize({ vol }) {
   const skip = vol?.share === 0;
   return (
-    <Card title="This week" sub="no trade in a volatile week" testid="calc-vol">
-      {vol?.rv30 != null ? <><p className={`font-mono text-[28px] font-bold leading-none ${skip ? "text-red-300" : "text-teal-300"}`}>{skip ? "SKIP" : "TRADE"}</p><p className="mt-2 text-[13px] leading-snug text-slate-300">BTC's 30-day volatility is <b>{pct(vol.rv30)}</b>, {skip ? "above" : "not above"} {pct(vol.line)}.{skip ? " The lots below are only for information." : ""}</p></>
+    <Card title="This week" sub="only a calm week with a fair premium" testid="calc-vol">
+      {vol?.rv30 != null ? <><p className={`font-mono text-[28px] font-bold leading-none ${skip ? "text-red-300" : "text-teal-300"}`}>{skip ? "SKIP" : "TRADE"}</p><p className="mt-2 text-[13px] leading-snug text-slate-300">BTC's 30-day volatility is <b>{pct(vol.rv30)}</b>, {vol.rv30 > vol.line ? "above" : "not above"} {pct(vol.line)}.{vol.fair != null ? ` The entry IV is ${pct(vol.fair)} of the volatility index, and it needs ${pct(vol.fair_line)}.` : " The premium is checked when Delta lists the options."}{skip ? " The lots below are only for information." : ""}</p></>
         : <p className="text-[13px] text-slate-300">Reading BTC's 30-day volatility.</p>}
     </Card>
   );

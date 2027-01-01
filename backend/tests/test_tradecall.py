@@ -121,3 +121,14 @@ def test_one_size_is_saved_for_admins_only(monkeypatch):
     for path in ("/strategy-size", "/trade-call"):
         i = src.index(f'("{path}")')
         assert "u=Depends(admin_user)" in src[i:i + 260], path
+
+
+def test_the_two_checks_of_the_saturday_fly():
+    """Owner, 1 Jan 2027, Fair Premium: a calm BTC and a fair premium, each with its value now."""
+    g = {"rv30": 0.41, "line": 0.552, "iv": 0.30, "dvol": 50.0, "fair": 0.60, "fair_line": 0.70, "pending": False}
+    a, b = tc.fly_rows(g)
+    assert (a["now"], a["need"], a["ok"]) == ("41.0%", "at most 55.2%", True) and (b["now"], b["need"], b["ok"]) == ("60%", "IV at least 70% of the index", False)
+    assert tc.fly_rows({**g, "fair": None})[1]["ok"] is None and tc.fly_rows({**g, "rv30": 0.78})[0]["ok"] is False and tc.fly_rows(None) == []
+    row = {"name": "Saturday Fly", "to": "/x", "ts": 1000.0, "state": "no", "why": "thin premium", "title": "t", "gate": g}
+    c = tc.from_row("fly", row, 950.0)
+    assert c["action"] == "SKIP" and len(c["rows"]) == 2 and tc.from_row("fly", {**row, "state": "unknown"}, 950.0)["action"] is None

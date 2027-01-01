@@ -101,7 +101,10 @@ def test_the_bot_holds_the_trade_to_the_settlement(monkeypatch):
 
     async def vol(t):
         return 0.4
-    for n, f in (("_candles", candles), ("_products", products), ("vol30", vol)):
+    async def index(t):
+        assert t == ET + 300                                                                                # the hour that closed at 21:30
+        return 45.0
+    for n, f in (("_candles", candles), ("_products", products), ("vol30", vol), ("_index_at", index)):
         monkeypatch.setattr(sp, n, f)
     monkeypatch.setattr(mtplan, "_candles", minute)
     at = lambda ts: datetime.fromtimestamp(ts, sp.IST)
@@ -109,7 +112,7 @@ def test_the_bot_holds_the_trade_to_the_settlement(monkeypatch):
     async def go():
         d = await sp.step(at(ET + 1500))
         assert d["status"] == "open" and d["close"] is None and d["share"] == 1.0 and sp.LATE == 0       # owner, 30 Dec 2026, Safer 2: held to 17:30
-        assert sp._view(d)["rule_label"] == "held to the 17:30 settlement, no stop" and d["settings"]["leverage"] == 13.0
+        assert sp._view(d)["rule_label"] == "held to the 17:30 settlement, no stop" and d["settings"]["leverage"] == 25.0
         assert (await sp.step(at(ST - 1560 + 60)))["status"] == "open" and (await sp.step(at(ST - 2)))["status"] == "open"      # nothing happens at 17:04 any more
         d = await sp.step(at(ST + 60))
         assert (d["status"], d["rule"]["exit"], d["rule"]["exit_ts"], d["rule"]["settle"]) == ("closed", "Settle", ST, 50300.0)
@@ -120,7 +123,7 @@ def test_the_bot_holds_the_trade_to_the_settlement(monkeypatch):
 
 
 def test_a_size_from_before_safer_2(monkeypatch):
-    """Owner, 30 Dec 2026: the capital saved on 29 Dec stays, its 10x becomes 13x; a size typed after that is used as it is."""
+    """Owner, 30 Dec 2026 and 1 Jan 2027: the capital saved since 29 Dec stays, its 10x or 13x becomes 25x; a size typed after that is used as it is."""
     import asyncio
     import pytest
     pytest.importorskip("mongomock_motor")
@@ -129,9 +132,11 @@ def test_a_size_from_before_safer_2(monkeypatch):
 
     async def go():
         await sp.db[sp.STATE].insert_one({"_id": "settings", "enabled": True, "capital": 5000.0, "leverage": 10.0, "size_v": 2})
-        assert {k: v for k, v in (await sp.settings()).items() if k in ("capital", "leverage")} == {"capital": 5000.0, "leverage": 13.0}
+        assert {k: v for k, v in (await sp.settings()).items() if k in ("capital", "leverage")} == {"capital": 5000.0, "leverage": 25.0}
+        await sp.db[sp.STATE].update_one({"_id": "settings"}, {"$set": {"leverage": 13.0, "size_v": 3, "capital": 4000.0}})
+        assert await sp.settings() == {"enabled": True, "capital": 4000.0, "leverage": 25.0, "keep_free_pct": 0.0}                # his own size of today
         await sp.save_settings({"leverage": 10}, "t")
-        assert {k: v for k, v in (await sp.settings()).items() if k in ("capital", "leverage")} == {"capital": 5000.0, "leverage": 10.0}
+        assert {k: v for k, v in (await sp.settings()).items() if k in ("capital", "leverage")} == {"capital": 4000.0, "leverage": 10.0}
     asyncio.run(go())
 
 
@@ -228,18 +233,23 @@ def test_a_volatile_week_opens_nothing(monkeypatch):
     async def v30(t):
         return vol["v"]
     monkeypatch.setattr(sp, "_candles", candles); monkeypatch.setattr(sp, "_products", products); monkeypatch.setattr(sp, "vol30", v30)
+    idx = {"v": 45.0}
+
+    async def index(t):
+        return idx["v"]
+    monkeypatch.setattr(sp, "_index_at", index)
     now = datetime.fromtimestamp(ET + 400, sp.IST)
 
     async def go():
         await db[sp.STATE].insert_one({"_id": "settings", "enabled": True, "capital": 1000.0, "leverage": 10.0, "keep_free_pct": 10.0})      # a size from before 29 Dec 2026 is not used any more
-        assert await sp.settings() == {"enabled": True, "capital": 4000.0, "leverage": 13.0, "keep_free_pct": 0.0}
+        assert await sp.settings() == {"enabled": True, "capital": 4000.0, "leverage": 25.0, "keep_free_pct": 0.0}
         d = await sp.step(now)
         assert d["status"] == "skipped" and d["share"] == 0 and d["lots"] == 0 and "78.0%, above 55.2%" in d["why"] and "legs" not in d and len(d["legs_not_traded"]) == 4
         v = sp._view(d)
         assert v["status"] == "skipped" and v["legs"] == []
         await db[sp.COLL].delete_many({}); vol["v"] = 0.40
         d = await sp.step(now)
-        assert d["status"] == "open" and d["share"] == 1.0 and d["lots"] == int(4000 * 13 / 2 / 50010 * 1000)            # capital x leverage / 2 sold options / BTC
+        assert d["status"] == "open" and d["share"] == 1.0 and d["lots"] == int(4000 * 25 / 2 / 50010 * 1000)            # capital x leverage / 2 sold options / BTC
         await sp.save_settings({"capital": 8000, "leverage": 5}, "t")
         assert await sp.settings() == {"enabled": True, "capital": 8000.0, "leverage": 5.0, "keep_free_pct": 0.0}
     asyncio.run(go())
@@ -248,3 +258,121 @@ def test_a_volatile_week_opens_nothing(monkeypatch):
 def test_the_leverage_to_type_leaves_room_for_the_protection():
     assert [sp.type_leverage(x) for x in (5, 10, 12.5, 20, 25, 27, 50)] == [10, 12, 15, 25, 30, 30, 75]
     assert all(x / sp.type_leverage(x) <= 0.9 for x in range(1, 100))
+
+
+# ---------------------------------------------------------------- Fair Premium (owner, 1 Jan 2027)
+def test_entry_iv_and_the_gate():
+    import math
+    import pytest
+    # a straddle at BTC's price is worth about 0.7979 x price x IV x root of the time: the exact answer must agree
+    for S, iv, h in ((50000.0, 0.30, 19.9167), (112000.0, 0.55, 19.9167), (48971.2, 0.43, 20.5)):
+        px = 0.797885 * S * iv * math.sqrt(h / 8760)
+        assert sp.entry_iv(px / 2, px / 2, S, S, S, h) == pytest.approx(iv, abs=0.0005)
+    assert sp.entry_iv(419.0, 395.0, 48971.2, 49000.0, 49000.0, 20.5) == pytest.approx(0.4305, abs=0.001)              # Delta's own prices of 1 Jan 2027, 20:59; its own IVs of the two bids were 43%
+    assert sp.entry_iv(None, 395.0, 48971.2, 49000.0, 49000.0, 20.5) is None and sp.entry_iv(5.0, 5.0, 50000.0, 51000.0, 51000.0, 20.0) is None and sp.entry_iv(1.0, 1.0, 50000.0, 50000.0, 50000.0, 0) is None
+    assert (sp.VERSION, sp.FULL, sp.FAIR_LINE, sp.DEFAULTS["leverage"]) == ("Fair Premium", "Saturday Fly: Fair Premium", 0.70, 25.0)
+    assert sp.gate(0.40, 0.35, 50.0)[:2] == (1.0, None) and sp.gate(0.40, 0.3499, 50.0)[:2] == (0.0, "thin") and sp.gate(0.5521, 0.60, 50.0)[:2] == (0.0, "wild")
+    assert sp.gate(None, 0.5, 50.0)[:2] == sp.gate(0.4, None, 50.0)[:2] == sp.gate(0.4, 0.5, None)[:2] == (0.0, "unread")                  # not readable: the careful side
+    assert "24.0%, 58% of the volatility index (41.4), and it needs 70%" in sp.gate(0.4, 0.24, 41.4)[2]
+
+
+def test_the_bot_and_the_fair_premium(monkeypatch):
+    """Thin: skipped with its reason. Fair: opened, with what was read kept on it. The live bids count first, Delta's marks when the bot came late, and a silent Deribit is asked again, for one hour."""
+    import asyncio
+    import pytest
+    pytest.importorskip("mongomock_motor")
+    from mongomock_motor import AsyncMongoMockClient
+    import optpicks as op
+    db = AsyncMongoMockClient()["fair"]
+    monkeypatch.setattr(sp, "db", db)
+    st = {"dv": 60.0, "bids": (600.0, 620.0)}
+
+    async def candles(sym, s, e):
+        return {ET: 50010.0} if sym == ".DEXBTUSD" else dict(series()[sym.replace("MARK:", "")])
+
+    async def products(sat, settled):
+        return PRODS
+
+    async def v30(t):
+        return 0.40
+
+    async def index(t):
+        return st["dv"]
+
+    async def chain(d):
+        p, c = st["bids"]
+        return {"P-50000": {"bid": p, "ask": 1e3, "spot": 50010.0, "k": 50000, "type": "P"}, "C-50000": {"bid": c, "ask": 1e3, "spot": 50010.0, "k": 50000, "type": "C"}, "P-47600": {"bid": 1, "ask": 61.0}, "C-52400": {"bid": 1, "ask": 51.0}}
+    for n, f in (("_candles", candles), ("_products", products), ("vol30", v30), ("_index_at", index)):
+        monkeypatch.setattr(sp, n, f)
+    monkeypatch.setattr(op, "chain", chain)
+    at = lambda s: datetime.fromtimestamp(ET + s, sp.IST)
+
+    async def go(secs):
+        await db[sp.COLL].delete_many({})
+        return await sp.step(at(secs))
+
+    async def main():
+        d = await go(310)                                                 # $1,220 of bids: an IV of 64%
+        assert d["status"] == "open" and d["prem"]["src"] == "bid" and d["version"] == "Fair Premium" and d["iv"] == pytest.approx(0.641, abs=0.003) and d["fair"] == pytest.approx(1.07, abs=0.01) and d["lots"] == 999
+        v = sp._view(d)
+        assert (v["iv"], v["dvol"], v["version"]) == (d["iv"], 60.0, "Fair Premium")
+        st["bids"] = (380.0, 400.0)                                       # $780: 41%, 68% of the index
+        d = await go(310)
+        assert d["status"] == "skipped" and d["reason"] == "thin" and d["share"] == 0 and d["lots"] == 0 and "legs" not in d and "it needs 70%" in d["why"]
+        assert (await go(1500))["prem"]["src"] == "mark" and (await go(1500))["status"] == "open"         # came late: Delta's 21:30 marks, $1,220 again
+        st["dv"] = None
+        assert "status" not in await go(400)                              # Deribit is silent: wait
+        d = await go(3700)
+        assert d["status"] == "skipped" and d["reason"] == "unread" and "could not be read" in d["why"]
+    asyncio.run(main())
+
+
+def test_an_open_trade_keeps_the_rule_and_the_size_it_opened_with(monkeypatch):
+    """Owner, 1 Jan 2027: "don't cancel open trade". A trade opened at 13x before the change is never looked at by the new check."""
+    import asyncio
+    import pytest
+    pytest.importorskip("mongomock_motor")
+    from mongomock_motor import AsyncMongoMockClient
+    db = AsyncMongoMockClient()["keep"]
+    monkeypatch.setattr(sp, "db", db)
+
+    async def candles(sym, s, e):
+        return dict(series()[sym.replace("MARK:", "")])
+
+    async def boom(*a):
+        raise AssertionError("an open trade must not be judged again")
+    for n in ("vol30", "_premium", "_index_at"):
+        monkeypatch.setattr(sp, n, boom)
+    monkeypatch.setattr(sp, "_candles", candles)
+    old = {"_id": D.isoformat(), "expiry": D.isoformat(), "status": "open", "spot": 50010.0, "entry_ts": ET, "stop": None, "close": None, "rv30": 0.5, "share": 1.0, "lots": 519, "seen_live": False, "settings": {"capital": 4000.0, "leverage": 13.0},
+           "legs": [[s, sym, PRODS[sym]["k"], PRODS[sym]["type"], None, None] for s, sym in LEGS]}
+
+    async def go():
+        await db[sp.COLL].insert_one(old)
+        d = await sp.step(datetime.fromtimestamp(ET + 7200, sp.IST))
+        assert d["status"] == "open" and d["lots"] == 519 and d["settings"]["leverage"] == 13.0 and "version" not in d
+    asyncio.run(go())
+
+
+def test_the_reading_for_the_pages(monkeypatch):
+    import asyncio
+    async def go(rv, f):
+        monkeypatch.setattr(sp, "_VOL", {"at": 1e18, "v": rv})
+        async def fair():
+            return f
+        monkeypatch.setattr(sp, "fair_now", fair)
+        return await sp.vol_now()
+    a = asyncio.run(go(0.40, {"iv": 0.44, "dvol": 50.0, "fair": 0.88}))
+    assert a["share"] == 1.0 and not a["pending"] and a["reason"] is None
+    b = asyncio.run(go(0.40, {"iv": 0.30, "dvol": 50.0, "fair": 0.60}))
+    assert b["share"] == 0 and b["reason"] == "thin" and "it needs 70%" in b["why"]
+    c = asyncio.run(go(0.40, {}))
+    assert c["share"] == 1.0 and c["pending"] and "when Delta lists" in c["why"]                                  # days ahead: calm so far
+    w = asyncio.run(go(0.78, {}))
+    assert w["share"] == 0 and w["reason"] == "wild" and not w["pending"]
+
+
+def test_the_page_says_the_same_version():
+    from pathlib import Path
+    js = Path(__file__).resolve().parents[2] / "frontend" / "src" / "lib" / "names.js"
+    assert not js.exists() or f'FLY_V = "{sp.VERSION}"' in js.read_text()

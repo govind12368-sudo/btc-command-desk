@@ -642,3 +642,17 @@ def test_option_picks_needs_ten_and_is_locked_for_real_money(env):
     with pytest.raises(ValueError, match="0 of 10"):
         run(ob.live_strat("picks", True, "me"))
     assert ob.pace(PT["buy"] + 1) == 0.5 and ob.pace(PT["buy"] - 600) == ob.PACE
+
+
+def test_the_second_look_at_the_saturday_fly():
+    """Owner, 1 Jan 2027: the bot works the two checks out again from what the practice bot stored, in another way (the short formula)."""
+    import optbot as ob
+    from datetime import datetime
+    et = datetime(2027, 1, 8, 21, 30, tzinfo=ob.sp.IST).timestamp()
+    legs = [{"side": s, "type": t, "k": k, "lots": 10, "filled": 10} for s, t, k in (("BUY", "P", 46600.0), ("BUY", "C", 51400.0), ("SELL", "P", 49000.0), ("SELL", "C", 49000.0))]
+    t = {"_id": "x", "strat": "fly", "kind": "fly", "mode": "CHECK", "status": "OPEN", "entry_ts": et, "spot": 49000.0, "expiry": "2027-01-09", "legs": legs}
+    p = {"version": ob.sp.VERSION, "rv30": 0.45, "dvol": 50.0, "prem": {"put": 420.0, "call": 400.0, "spot": 49000.0, "hours": 19.9}}
+    look = lambda q: next((c for c in ob.verify(t, q) if c["name"] == "Safety rules kept"), None)
+    assert look(p)["ok"] is True and "88%" in look(p)["detail"]
+    assert look({**p, "dvol": 70.0})["ok"] is False and look({**p, "rv30": 0.56})["ok"] is False and look({**p, "prem": None})["ok"] is False
+    assert look({**p, "version": None}) is None                                                       # a trade from before the change is not judged by it

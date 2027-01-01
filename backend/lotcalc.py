@@ -40,7 +40,7 @@ SL_MULT = 2.0             # Option Picks: each leg stops at 2x its premium (the 
 MT_TAKE = 0.8             # Market Plan: profit target on every slot (owner, 19 Dec 2026)
 SL_SLIP = 0.01            # the stop is filled 1% worse, as in the backtests
 STRIKE_STEP = 200.0       # used only when no live strike is given
-DEFAULT_LEVERAGE = {"saturday": 13, "picks": 25, "mtplan": 10}
+DEFAULT_LEVERAGE = {"saturday": 25, "picks": 25, "mtplan": 10}
 LEVERAGES = [1, 2, 3, 5, 10, 15, 20, 25]
 NAMES = {"saturday": "Saturday Fly", "picks": "Option Picks", "mtplan": "Market Plan"}
 PUT_MIN = 18.0            # Option Picks: no trade when the put's mark is below this (owner, 25 Dec 2026: $18 at the 17:06 entry)
@@ -514,7 +514,7 @@ async def _live(strategy):
     chain = await op.chain(d)
     vals = pick_live(strategy, chain, index, fut)
     base = {"strategy": strategy, "expiry": d.isoformat(), "expiry_label": d.strftime("%a %-d %b %Y"), "fetched_ist": now.strftime("%H:%M:%S"), "index": index, "futures": fut, "strikes_listed": len(chain)}
-    if strategy == "saturday":                                                                # the size rule: half in a volatile week (known before Delta lists the options)
+    if strategy == "saturday":                                                                # does the rule trade this week: a calm BTC and a fair premium
         import satpaper
         base["vol"] = await satpaper.vol_now()
     if not vals:
@@ -625,6 +625,14 @@ async def rule_trade(entry, expiry, base):
         if not v:
             return None
         legs = {"put_wing": [v["put_wing_strike"], v["put_wing"]], "put": [v["strike"], v["put"]], "call": [v["strike"], v["call"]], "call_wing": [v["call_wing_strike"], v["call_wing"]]}
+        try:                                                            # Fair Premium (owner, 1 Jan 2027): a thin premium makes no trade either
+            import solo
+            hours = (expiry - entry).total_seconds() / 3600 - 1 / 12
+            ok = satpaper.gate(rv, satpaper.entry_iv(v["put"], v["call"], spot, v["strike"], v["strike"], hours), await solo._dvol(et + 300))[0]
+        except Exception:
+            ok = 0
+        if not ok:
+            return None
         trade = {"source": "rule", "capital": base["capital"], "leverage": base["leverage"], "lots": max(1, _sized(base["lots"], share)), "share": share, "entry_index": spot, "legs": legs, "_settled": final}
         if not final:
             return trade                                                              # first five minutes: live marks, rebuilt on the next request

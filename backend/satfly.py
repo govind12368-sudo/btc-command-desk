@@ -1,4 +1,5 @@
-"""Saturday Fly journal: the iron fly held to the Saturday 17:30 settlement at 13x, and no trade in a volatile week (owner, 30 Dec 2026, "Safer 2"). Before that: closed at 17:04 at 10x
+"""Saturday Fly: Fair Premium journal (owner, 1 Jan 2027): the iron fly held to the Saturday 17:30 settlement at 25x; no trade in a volatile week, and no trade when the premium is thin (the entry IV under 70% of the
+volatility index). Before that: every calm week at 13x (30 Dec 2026, "Safer 2"; satfly_history_safer2.json), closed at 17:04 at 10x
 (25 Dec; satfly_history_1704.json), half size in a volatile week (22 Dec 2026), held every week (18 Dec; satfly_history_hold.json), a stop at 2x the credit (30 Nov, "Saturday SL 2x"; satfly_history_sl2x.json).
 
 A backtest journal only: nothing here trades. The trade facts (per 1 BTC per leg, at Delta Exchange India's REAL traded prices, the first real trade within 10 minutes and 2% worse) are in
@@ -8,14 +9,16 @@ Fixed size: every trade is sized from the starting capital, whatever the capital
     BTC per leg = floor(capital x leverage / 2 sold options / BTC index at entry / 0.001) x 0.001      (Delta's lot is 0.001 BTC)
 The leverage counts BOTH sold options, as Delta's margin does and as the other two strategies do (owner, 29 Dec 2026: "capital properly manage per leg ... practical with Delta Exchange"). Until that day the
 backtest put the whole leverage on each side, so its "10x" was 20x in total: Delta asks twice the capital for that.
-Safer 2: $10,922 at 13x and $4,000. The size grew from 10x while the One Trade Plan's strangles were halved, so the two together keep 97% of the old profit with a smaller drop.
-Volatile week: BTC's 30-day realised volatility above 55.2% at the entry. 112 trades 1 Apr 2024 - 28 Dec 2026, 31 weeks skipped.
-The reference is the workbook "Saturday Fly - Safer 2 report.xlsx": tests/test_satfly.py checks these totals against it.
+Fair Premium: $20,073 at 25x and $4,000. 72 trades 1 Apr 2024 - 28 Dec 2026; 31 volatile weeks (BTC's 30-day realised volatility above 55.2% at the entry) and 40 weeks with a thin premium skipped.
+The reference is the workbook "Saturday Fly - best version.xlsx": tests/test_satfly.py checks these totals against it.
 
 Limits of this backtest (kept here; the owner took the note off the page on 30 Nov 2026):
   - no paper or live trade of this strategy has been placed;
   - the Saturday rule was seen in the whole-period results before it was written down, so it is not tested on unseen data;
   - the real price gap can be wider in the last minutes than the 2% used;
+  - the 70% line was found on these same trades. Weeks close to it can fall on either side: with Delta's mark price instead of the real trades the same rule takes 73 weeks and makes $18,777, its worst
+    trade is -$1,134;
+  - on 11 Oct 2025 BTC fell 5.5% and the loss was small only because no put lower than 1.7% below BTC was listed. With a put 5% away it would have been about -$1,830 at 25x and $4,000;
   - there is no stop: the wings cap the loss at about (5% of BTC - the credit) per BTC, and the four legs can show 2-4x the credit as an
     unrealised loss overnight (3 of 154 nights did);
   - Delta's order-book depth at this size and the exact margin for the short legs were not checked.
@@ -31,19 +34,24 @@ log = logging.getLogger("satfly")
 HISTORY_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "satfly_history.json")
 NAME = "Saturday Fly"
 CAPITAL = 4000.0
-LEVERAGE = 13.0
+LEVERAGE = 25.0
+VERSION = "Fair Premium"                                # the same word as satpaper.VERSION
 LOT = 0.001
 _HIST = {}
 # The rule as the page shows it. Sent to the admin only (viewer.satfly_view keeps a fixed list of keys).
 RULES = [
-    {"label": "Look first", "text": "Friday 21:28 IST: BTC's 30-day volatility (hourly closes, per year). Above 55.2%: SKIP this week. At 55.2% or below: TRADE."},
+    {"label": "Look first", "text": "Friday 21:28 IST: BTC's 30-day volatility (hourly closes, per year). Above 55.2%: SKIP this week. "
+                                    "Then the premium: the IV of the put and the call you will sell, from what buyers pay. Under 70% of the volatility index (DVOL): SKIP this week. Example: index 50, so the IV must be 35% or more. "
+                                    "The practice bot looks again at 21:35, with the prices of its entry, and that look decides."},
     {"label": "Entry", "text": "Friday 21:30 IST, for the options that expire on Saturday 17:30: sell the put and the call at the same strike, nearest to the BTC index, "
                                "and buy a put about 5% below and a call about 5% above, with the same lots."},
     {"label": "Target and stop", "text": "No target and no stop. The two bought options limit the loss."},
     {"label": "Exit", "text": "Hold to Saturday 17:30 IST: Delta settles the four options by itself, nothing to buy back. Option Picks (17:03) is skipped that Saturday, because the Fly still uses the money."},
     {"label": "Lots", "text": "Capital × leverage ÷ 2 ÷ BTC price × 1,000 on each of the four options. The leverage counts the put and the call together, as Delta's margin does. It does not grow with the profit."},
     {"label": "How it was tested", "text": "Real traded prices on Delta Exchange India: the first real trade within 10 minutes of the entry, 2% worse, Delta's own settlement price at 17:30, Delta's option fee with its cap, plus 18% GST. "
-                                           "112 weeks traded and 31 volatile weeks skipped, 1 April 2024 to 28 December 2026. Every traded week is in the journal, winning or losing."},
+                                           "72 weeks traded, 31 volatile weeks and 40 weeks with a thin premium skipped, 1 April 2024 to 28 December 2026. Every traded week is in the journal, winning or losing. "
+                                           "The 70% line was found on these same trades, so the future can be weaker. One trade can lose about half of the capital at 25x when BTC moves 5% or more: on 11 October 2025 the loss was small only because "
+                                           "Delta had listed no put further away than 1.7%. With a put 5% away it would have been about $1,830 on $4,000."},
 ]
 
 
@@ -82,7 +90,7 @@ def journal(capital=CAPITAL, leverage=LEVERAGE):
                      "cumulative": round(eq - capital, 2), "equity": round(eq, 2), "drawdown": round(pk - eq, 2), "_net": net, "_gross": gross, "_fees": fees,
                      # per 1 BTC per leg (owner, 14 Dec 2026): the page re-sizes every figure to the viewer's capital and leverage
                      "gross_btc": round(t["gross_btc"], 4), "costs_btc": round(t["fees_btc"], 4), "net_btc": round(t["gross_btc"] - t["fees_btc"], 4),
-                     "share": share, "rv30": t.get("rv30")})
+                     "share": share, "rv30": t.get("rv30"), "iv": t.get("iv"), "dvol": t.get("dvol")})
     return rows
 
 
@@ -144,7 +152,8 @@ def overview():
     st = stats(rows)
     years, months = tables(rows)
     pub = [{k: v for k, v in r.items() if not k.startswith("_")} for r in rows]
-    return {"name": NAME, "size_label": f"${CAPITAL:,.0f} · Fixed capital", "capital": CAPITAL, "leverage": LEVERAGE,
+    sk = h.get("skipped") or []
+    return {"name": NAME, "version": VERSION, "skipped": {"wild": sum(x.get("reason") == "wild" for x in sk), "thin": sum(x.get("reason") == "thin" for x in sk)}, "size_label": f"${CAPITAL:,.0f} · Fixed capital", "capital": CAPITAL, "leverage": LEVERAGE,
             "from": h.get("from"), "to": h.get("to"), "first_day": rows[0]["day"] if rows else None, "last_day": rows[-1]["day"] if rows else None,
             "stats": st, "yearly": years, "monthly": months, "trades": pub,
             "curve": [{"t": r["day"], "v": r["equity"]} for r in rows],

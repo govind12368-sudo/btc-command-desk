@@ -22,6 +22,8 @@ KEYS = ("solo", "optpicks", "fly", "flush")
 NAMES = {"solo": "One Trade Plan", "optpicks": "Option Picks", "fly": "Saturday Fly", "flush": "Flush Short v3"}
 LINKS = {"solo": "/solo-plan", "optpicks": "/option-picks", "fly": "/saturday-sl2x?tab=paper", "flush": "/flush-short"}
 RULES = [                                         # newest first: (day, strategy, what changed)
+    ("2027-01-01", "fly", "Fair Premium: no trade when the entry IV is under 70% of the volatility index, on top of the volatile week. Strikes, protection and the 17:30 settlement are unchanged"),
+    ("2027-01-01", "fly", "Fair Premium: 25x instead of 13x"),
     ("2027-01-01", "solo", "Five Shield, rule 5: the lots are set so that a 10% jump of BTC costs at most 10% of the capital. The page's leverage is now the highest a trade may use (25x, before 10x)"),
     ("2027-01-01", "solo", "Five Shield: Day Put: Range is sold 0.6% below BTC instead of 1%, with at most 0.7 of the page's leverage instead of all of it"),
     ("2026-12-31", "solo", "Four Shield, rule 1: no Day Put: Up and no strangle when the volatility index is 70 or more"),
@@ -87,7 +89,7 @@ def rule_checks(day=None):
     lim = (closing.SHARE_MIN, closing.BALANCE_MIN) == (sigcheck.SHARE_MIN, sigcheck.BALANCE_MIN)
     out.append(_c("Option Picks price checks", "OK" if len(set(ps.values())) == 1 and lim else "FAIL", f"put ${op.PUT_MIN:g} or more, buyers {closing.SHARE_MIN:.0%}, cheaper option {closing.BALANCE_MIN:.0%}: the same in Option Picks, Closing Bell and the signal check"
                   if len(set(ps.values())) == 1 and lim else ", ".join(f"{k} ${v[0]:g}" for k, v in ps.items()) + f"; limits {'equal' if lim else 'differ'}"))
-    out.append(_c("Volatile week of the Saturday Fly", "OK" if sp.VOL_SHARE == 0 and not any(x["rv30"] > sp.VOL_LINE for x in satfly.history().get("trades") or []) else "FAIL", f"no trade above {sp.VOL_LINE:.1%}, in the practice bot and in the backtest"))
+    out.append(_c("When the Saturday Fly trades", "OK" if sp.VOL_SHARE == 0 and satfly.VERSION == sp.VERSION and not any(sp.gate(x["rv30"], x.get("iv"), x.get("dvol"))[0] != 1 for x in satfly.history().get("trades") or []) and not any(sp.gate(x["rv30"], x.get("iv"), x.get("dvol"))[0] for x in satfly.history().get("skipped") or []) else "FAIL", f"no trade above {sp.VOL_LINE:.1%} volatility or with an IV under {sp.FAIR_LINE:.0%} of the index, in the practice bot and in the backtest"))
     ends = [{_hm(t["solo"]), solo.LAST, solo.LATE_EXIT.split()[-1]}, {_hm(t["fly"]), _hm(t["settle"])}]
     good = all(len(x) == 1 for x in ends)
     out.append(_c("Last close of the two other strategies", "OK" if good else "FAIL", f"One Trade Plan by {_hm(t['solo'])}, Saturday Fly settles at {_hm(t['fly'])}" if good else f"different times are in use: {', '.join(sorted(set().union(*ends)))}"))
@@ -158,7 +160,7 @@ def rule_now():
     import solo
     d = date(2026, 12, 25)
     return {"solo": f"{solo.VERSION}: 23:30, 09:30 or 12:30 · volatility index {solo.WILD:.0f} or more: only the Range put · half the lots of a Day Put near the 3-day high · no strangle that pays under {solo.CHEAP:.2%} · at most {solo.LIMIT:.0%} of the capital lost if BTC jumps {solo.JUMP:.0%} · target: Night Strangle {solo.KINDS['night']['take']:.0%}, Down Strangle {solo.KINDS['down']['take']:.0%}, Day Put none · no stop · closed by {_hm(solo.late_ts(d))}", "optpicks": f"17:03 every day when three price checks pass · protection {op.WING:.1%} away · no target, no stop, settles at 17:30",
-            "fly": f"Friday 21:30 to Saturday {_hm(sp.times(d)[1] - sp.LATE)} · not in a volatile week · no target, no stop, the wings limit the loss", "flush": "SHORT breakdowns, only in a Down market · target 1.25R, stop 1R"}
+            "fly": f"{sp.VERSION}: Friday 21:30 to Saturday {_hm(sp.times(d)[1] - sp.LATE)} · not in a volatile week · entry IV at least {sp.FAIR_LINE:.0%} of the volatility index · no target, no stop, the wings limit the loss", "flush": "SHORT breakdowns, only in a Down market · target 1.25R, stop 1R"}
 
 
 def strategies(fund, integ):

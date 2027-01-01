@@ -67,6 +67,9 @@ const monthsBetween = (a, b) => {
   return (d1 - d0) / (30.4375 * 86400000);
 };
 
+/** Compounded only: never more lots on one option than this, as on the One Trade Plan page (Delta's book does not fill more at one price). */
+export const SATFLY_MAX = 5000;
+
 /** The Saturday Fly backtest at any size, the shapes backend/satfly.py builds (journal rows, stats, yearly and monthly tables), so the
  *  page re-renders unchanged. qtyOf(row) gives the BTC per leg of a trade. */
 export function satflyAtSize(trades, qtyOf, capital) {
@@ -101,7 +104,7 @@ export function satflyAtSize(trades, qtyOf, capital) {
   const monthly = group(7).map(([m, sub]) => { const l = line(sub); cum += l.net; return { month: m, ...l, cumulative: cum, equity: cap + cum }; });
   // compounded: the same rule on the balance after the previous trade
   let balC = cap, peakC = cap, ddC = 0, ddpC = 0;
-  trades.forEach((t) => { const q = qtyOf(t, Math.max(balC, 0)); balC += (t.gross_btc - t.costs_btc) * q; peakC = Math.max(peakC, balC); ddC = Math.max(ddC, peakC - balC); ddpC = peakC > 0 ? Math.max(ddpC, (peakC - balC) / peakC) : ddpC; });
+  trades.forEach((t) => { const q = Math.min(qtyOf(t, Math.max(balC, 0)), SATFLY_MAX / 1000); balC += (t.gross_btc - t.costs_btc) * q; peakC = Math.max(peakC, balC); ddC = Math.max(ddC, peakC - balC); ddpC = peakC > 0 ? Math.max(ddpC, (peakC - balC) / peakC) : ddpC; });
   stats.net_c = balC - cap; stats.final_equity_c = balC; stats.max_dd_c = ddC; stats.max_dd_pct_c = ddpC;
   return { rows, stats, yearly, monthly, curve: rows.map((r) => ({ t: r.day, v: r.equity })) };
 }
