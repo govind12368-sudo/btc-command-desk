@@ -816,6 +816,17 @@ def _view(d):
     return v
 
 
+def shown_jump(v):
+    """The loss per 1 BTC in a 10% jump of a finished trade, so the page sizes it with the loss limit like every other figure. Trades before 1 Jan 2027 did not
+    store it: worked out from their own strikes, protection, premium and entry fees. Only for showing; the stored trade and its real size stay as they were."""
+    if v.get("jump") is not None or not v.get("legs") or not v.get("spot"):
+        return v.get("jump")
+    day = date.fromisoformat(v["expiry"])
+    fees = sum(mp.fee1(l.get("fill") or 0.0, v["spot"], {}, day) for l in v["legs"])
+    wings = [(w["type"], w["strike"], 1.0 if w.get("share") is None else w["share"]) for w in v.get("wings") or []]
+    return round(jump_loss(v["spot"], [(l["type"], l["strike"]) for l in v["legs"]], wings, (v.get("credit_per_btc") or 0.0) - (v.get("wing_cost_btc") or 0.0) - fees), 4)
+
+
 _BT = {"at": 0, "v": None}
 
 
@@ -994,7 +1005,7 @@ async def dashboard(light=False):
         cum += v.get("net") or 0.0
         journal.append({k: v.get(k) for k in ("id", "expiry", "kind", "name", "check", "market", "chg30", "spot", "qty", "lev", "part", "credit", "exit", "exit_ist", "gross", "costs", "net", "seen_live", "entry_ist",
                                                "wings", "wing_cost", "wing_value", "nlegs", "credit_per_btc", "gross_btc", "costs_btc", "net_btc", "wing_cost_btc", "wing_value_btc")}
-                       | {"strikes": [l["strike"] for l in v["legs"]], "legs": [{k: l.get(k) for k in ("strike", "type", "fill", "exit")} for l in v["legs"]], "cumulative": round(cum, 2)})
+                       | {"strikes": [l["strike"] for l in v["legs"]], "legs": [{k: l.get(k) for k in ("strike", "type", "fill", "exit")} for l in v["legs"]], "cumulative": round(cum, 2), "jump": shown_jump(v)})
     nets = [j["net"] for j in journal if j["net"] is not None]
     by = {}
     for j in journal:

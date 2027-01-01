@@ -785,3 +785,35 @@ def test_five_shield_in_the_bot_check():
     assert ob.worst_jump(t, {"qty": 0.32}) == pytest.approx((1400 - 198 + 41) * 0.32) and ob.worst_jump(t, {"qty": None}) is None
     half = [{**legs[0], "lots": 160}, legs[1]]
     assert ob.worst_jump({"legs": half, "spot": 45000.0}, {"qty": 0.32}) == pytest.approx((4300 - 0.5 * 2900 - 198 + 20.5) * 0.32)
+
+
+def test_records_follow_the_loss_limit():
+    """Bug found on 1 Jan 2027: the Records tab got no jump figure, so it showed finished trades at the full 12.5x. Every finished trade now carries it, also the ones made before."""
+    row = lambda spot, credit, wing, legs, wings: {"expiry": "2026-12-31", "spot": spot, "jump": None, "credit_per_btc": credit, "wing_cost_btc": wing, "part": 1, "kind": "down", "nlegs": 2,
+                                                   "legs": [dict(type=t, strike=k, fill=f) for t, k, f in legs], "wings": [dict(type=t, strike=k, share=s) for t, k, s in wings]}
+    # the trade of 30 Dec 23:30: BTC 48,388 + 10% = 53,226.8; the 50,400 call costs 2,826.8, the 50,800 call on 11.7% of the lots gives 283.9 back; $47.53 in, $4.67 for the wings, $1.96 fees
+    a = row(48388.0, 47.53, 4.6655, [("P", 46400.0, 27.9), ("C", 50400.0, 19.63)], [("P", 46000.0, 0.136), ("C", 50800.0, 0.117)])
+    fee = 1.18 * 0.035 * (27.9 + 19.63)
+    want = 2826.8 - 0.117 * 2426.8 - 47.53 + 4.6655 + fee
+    assert solo.shown_jump(a) == pytest.approx(want, abs=0.01)
+    q = solo.row_qty({**solo.DEFAULTS, "capital": 8000.0}, {**a, "jump": solo.shown_jump(a)})
+    assert q * want <= 800 < (q + 0.001) * want and q == pytest.approx(0.320, abs=0.002) and -206 < -635.8792 * q < -200
+    assert solo.shown_jump({**a, "jump": 5.0}) == 5.0 and solo.shown_jump({"jump": None, "legs": []}) is None                 # what the trade stored itself is never replaced
+
+
+def test_the_records_tab_gets_the_jump(monkeypatch):
+    from mongomock_motor import AsyncMongoMockClient
+    fake = AsyncMongoMockClient()["cj"]
+    monkeypatch.setattr(solo, "db", fake); monkeypatch.setattr(mp, "db", fake)
+
+    async def go():
+        base = dict(market="Up", chg30=0.08, spot=45000.0, wings=[{"k": 43400.0, "type": "P", "qty": 0.4, "sym": "P-W", "share": 1.0}])
+        new = doc("day_up", THU, "closed", at(2026, 12, 24, 9, 30), at(2026, 12, 24, 16, 45), **base, jump=1111.0)
+        old = {**doc("day_up", date(2026, 12, 25), "closed", at(2026, 12, 25, 9, 30), at(2026, 12, 25, 16, 45), **base)}
+        for d in (new, old):
+            d["rule"].update(fills=[200.0], credit=200.0, credit_usd=80.0, wing_cost=40.0, net_usd=10.0)
+            await fake[solo.COLL].insert_one(d)
+        j = {x["id"]: x for x in (await solo.dashboard(light=True))["journal"]}
+        assert len(j) == 2 and j[new["_id"]]["jump"] == 1111.0
+        assert j[old["_id"]]["jump"] > 0 and j[old["_id"]]["qty"] == 0.4                                                       # the stored size is untouched
+    asyncio.run(go())
