@@ -17,19 +17,23 @@ The four trades:
                    Picks buys its protection at 17:02. Tested at 16:45, 16:50, 16:55, 16:56 and 17:04: the plan earns the same ($11,748 to $11,773).
   Day Put: Up      sell the put nearest 0.5% below BTC's price (owner, 29 Dec 2026, "more secure"; at BTC's price before that), buy the put nearest 3% of BTC's price lower on ALL the lots, buy back at 16:45. Not sold
                    when BTC is more than 2% below its price 24 hours earlier. No target, no stop: the wing is the limit.
-  Day Put: Range   sell the put nearest 1% below BTC's price, buy the put nearest 3% of BTC's price lower on ALL the lots (owner, 31 Dec 2026; 2% on 30 Dec).
-"Four Shield" (owner, 31 Dec 2026): four safety rules on top, chosen after a study of every losing day (research2/sec):
+  Day Put: Range   sell the put nearest 0.6% below BTC's price (owner, 1 Jan 2027; 1% before), buy the put nearest 3% of BTC's price lower on ALL the lots. A nearer put pays more
+                   per lot, so fewer lots earn about the same.
+"Five Shield" (owner, 1 Jan 2027; "Four Shield" on 31 Dec 2026 had the first four): safety rules on top, chosen after a study of every losing day (research2/sec, research2/risk):
   1 wild market    no Day Put: Up and no strangle when the volatility index (Deribit DVOL, the last full hour) is 70 or more. The Range put may trade.
   2 further cover  the Range put's protection is 3% of BTC's price lower, not 2%.
   3 fresh high     a Day Put sells half the lots (and half the protection) when BTC is within 1% of its highest hourly close of the last 72 hours.
   4 thin premium   no strangle when the put and the call together pay less than 0.10% of BTC's price, after slippage.
+  5 loss limit     the lots are set so that the trade loses at most 10% of the capital if BTC jumps 10% up or down while it is open (LIMIT, JUMP): its own strikes, its own
+                   protection, what it was paid and the entry fees. With half the lots (rule 3) the limit is half as well. A bigger jump costs no more on a Day Put, but it can on a
+                   strangle whose protection covers only part of the lots.
   A price that a rule needs and that cannot be read: rule 1 makes no trade, rule 3 takes half the lots.
-Sizes: BTC per sold leg = capital x that trade's leverage / sold legs / BTC price, rounded down to 0.001 BTC: Day Put: Up 8x, Day Put: Range 10x, the two strangles 5x
-(owner, 30 Dec 2026), because a big move at night can cost a strangle more than its wings cover. The page has ONE leverage (10x = the tested sizes); every trade takes its
-share of it (SHARES), so the balance between the trades stays the tested one at any size.
+Sizes: the smaller of two, rounded down to 0.001 BTC per sold leg (trade_qty). The loss limit: capital x 10% x part / the loss per 1 BTC in the jump. The leverage: capital x leverage x
+part / sold legs / BTC price, where the page has ONE leverage, the HIGHEST a trade may use, and every trade takes its share of it (SHARES: Day Put: Up 0.8, Day Put: Range 0.7, the strangles
+0.5). At 25x the loss limit decides nearly every trade: 3x to 4x the capital on average.
 
 Backtest (solo_history.json): Delta Exchange India at real traded prices, 1 Apr 2024 - 28 Dec 2026, 723 trades, in time order (a skipped strangle frees the seat).
-tests/test_solo.py pins the figures quoted below to the file. (30 Dec 2026, without the four rules: 977 trades, solo_history_30dec.json in the study folder.)
+tests/test_solo.py pins the figures quoted below to the file. (Four Shield's own list: hist_four.json in the study folder.)
 
 Paper only: no keys, no orders; reads Delta Exchange India's public API. Its trades are its own (collection solo_trades). The Market Plan's
 and Night Strangle's own paper bots were stopped and their pages taken off the menu on 23 Dec 2026 (owner); this plan still runs on the
@@ -48,12 +52,12 @@ from mtplan import (IST, STEP, LOT, expiry_ts, entry_ts, close_ts, trades_on, ma
 
 log = logging.getLogger("solo")
 SOLO = "One Trade Plan"                        # the name shown on the site (owner, 23 Dec 2026; first "Solo Plan")
-VERSION = "Four Shield"                        # the version of its rules (owner, 31 Dec 2026)
+VERSION = "Five Shield"                        # the version of its rules (owner, 1 Jan 2027; "Four Shield" on 31 Dec 2026)
 FULL = f"{SOLO}: {VERSION}"
 NAME = f"{FULL} · chosen by the clock and the market type · paper"
 LINK = "/solo-plan"
 COLL, EVENTS, STATE = "solo_trades", "solo_events", "solo_state"
-SHARES = {"lev_up": 0.8, "lev_range": 1.0, "lev_night": 0.5, "lev_down": 0.5}      # owner, 30 Dec 2026: each trade's part of the page's one leverage, so 10x = 8x / 10x / 5x / 5x
+SHARES = {"lev_up": 0.8, "lev_range": 0.7, "lev_night": 0.5, "lev_down": 0.5}      # each trade's part of the page's one leverage, the highest it may use (owner, 30 Dec 2026; Range 1.0 until 1 Jan 2027)
 LEV_KEYS = tuple(SHARES)
 SIZE_V = 2                                     # 30 Dec 2026: a leverage saved before that day is not used any more (it stood for all four trades); the saved capital stays
 
@@ -63,12 +67,12 @@ def with_levs(cfg):
     return {**cfg, **{k: round(cfg["leverage"] * v, 4) for k, v in SHARES.items()}}
 
 
-def levs_text(cfg):
-    """The leverages in a few words: Day Put Up / Day Put Range / the two strangles."""
-    return f"{cfg['lev_up']:g}x / {cfg['lev_range']:g}x / {cfg['lev_night']:g}x"
+def size_text(cfg):
+    """The size in a few words, for the lists on other pages."""
+    return f"${cfg['capital']:,.0f}, lots set by its loss limit"
 
 
-DEFAULTS = with_levs({"enabled": True, "capital": 4000.0, "leverage": 10.0})
+DEFAULTS = with_levs({"enabled": True, "capital": 4000.0, "leverage": 25.0})
 FIRST_DAY = date(2026, 12, 24)                 # first expiry traded (Thursday): its night check is Wednesday 23 Dec 23:30 IST
 FALL = -0.02                                   # Day Put: Up is not sold when BTC is more than 2% below its price 24 hours earlier
 NEAR = 0.006                                   # Day Put: the sold strike must be within 0.6% of BTC's price of its level, else no trade
@@ -78,13 +82,14 @@ WILD = 70.0                                    # shield 1: the volatility index 
 DVOL_AGE = 6 * 3600                            # ... read from the last full hour, at most 6 hours old
 HIGH, HIGH_H, HALF = -0.01, 72, 0.5            # shield 3: less than 1% below the highest hourly close of the last 72 hours = half the lots of a Day Put
 CHEAP = 0.001                                  # shield 4: a strangle that pays less than 0.10% of BTC's price is not sold
+LIMIT, JUMP = 0.10, 0.10                       # shield 5: at most 10% of the capital is lost if BTC jumps 10% while the trade is open (owner, 1 Jan 2027)
 MAX_LOTS = 5000                                # the study's lot limit per sold leg; it only matters for the compounded backtest figure
 TICK = 30
 
 # The two Day Put entries, added to the Plan's slot table so its rule code (entry time, strike choice, run) serves them. The Plan only walks
 # its own ORDER ("down", "up", "range"), so it never sees these two; its three slots are not touched (tests/test_solo.py).
 mp.SLOTS.setdefault("solo_up", {"h": 8, "legs": (("P", -0.005),), "take": None, "market": "Up", "weekdays": (0, 1, 2, 3, 4, 6), "label": "Day Put: Up", "entry": "09:30 IST"})
-mp.SLOTS.setdefault("solo_range", {"h": 5, "legs": (("P", -0.01),), "take": None, "market": "Range", "weekdays": (0, 1, 2, 3, 4, 6), "label": "Day Put: Range", "entry": "12:30 IST"})
+mp.SLOTS.setdefault("solo_range", {"h": 5, "legs": (("P", -0.006),), "take": None, "market": "Range", "weekdays": (0, 1, 2, 3, 4, 6), "label": "Day Put: Range", "entry": "12:30 IST"})
 
 LATE = 2100                                    # 16:55 IST = expiry - 35 minutes: the Down Strangle's last buy-back, and so the last close of the whole plan (owner, 29 Dec 2026: closed before 16:57; 17:04 before)
 LAST, LATE_EXIT = "16:55", "Close 16:55"
@@ -122,7 +127,7 @@ KINDS = {
                "stop": "No stop. The wing on every lot is the limit: the most it can lose is the gap between the two strikes less the credit.",
                "steps": ["Buy the put about 3% lower on all the lots at the same moment", "No target and no stop: the wing is the limit", "16:45: buy back the sold put and sell the wing"]},
     "day_range": {"name": "Day Put: Range", "check": "range", "market": "Range", "lev": "lev_range", "take": None, "hold": False, "close": "16:45", "nlegs": 1, "when": "12:30, Range market",
-                  "sell": "Sell the put whose strike is nearest 1% below BTC's price, today's 17:30 expiry. Half the lots when BTC is within 1% of its 3-day high.",
+                  "sell": "Sell the put whose strike is nearest 0.6% below BTC's price, today's 17:30 expiry. Half the lots when BTC is within 1% of its 3-day high.",
                   "wing": "Buy the put nearest 3% lower on ALL the lots, at the same moment. The Day Put is never sold without it.",
                   "exit": "Buy the sold put back at 16:45, whatever it costs, and sell the wing. No early target.",
                   "stop": "No stop. The wing on every lot is the limit: the most it can lose is the gap between the two strikes less the credit.",
@@ -134,38 +139,36 @@ for _k, _v in KINDS.items():
 SHORT = {"night": {"sell": "Put 4% below BTC and call 4% above, next day's 17:30 expiry. Skip it if the volatility index is 70 or more, or both together pay under 0.10% of BTC's price", "wing": "A cheap put and call further out: at most 10% of the premium"},
          "down": {"sell": "Put 4% below BTC and call 4% above, next day's 17:30 expiry. Skip it if the volatility index is 70 or more, or both together pay under 0.10% of BTC's price", "wing": "A cheap put and call further out: at most 10% of the premium"},
          "day_up": {"sell": "Put 0.5% below BTC, today's 17:30 expiry. Skip it if BTC fell more than 2% in 24 hours, or the volatility index is 70 or more. Half the lots near the 3-day high", "wing": "Put 3% lower, on all the lots, at the same moment"},
-         "day_range": {"sell": "Put 1% below BTC, today's 17:30 expiry. Half the lots near the 3-day high", "wing": "Put 3% lower, on all the lots, at the same moment"}}
+         "day_range": {"sell": "Put 0.6% below BTC, today's 17:30 expiry. Half the lots near the 3-day high", "wing": "Put 3% lower, on all the lots, at the same moment"}}
 TITLE = {"night": "Sell the put 4% below and the call 4% above", "down": "Sell the put 4% below and the call 4% above", "day_up": "Sell the put 0.5% below BTC, buy the put 3% lower",
-         "day_range": "Sell the put 1% below BTC, buy the put 3% lower"}
-# the four safety rules in plain words, for the page (admin) and the checks
+         "day_range": "Sell the put 0.6% below BTC, buy the put 3% lower"}
+# the five safety rules in plain words, for the page (admin) and the checks
 SHIELDS = [
     {"key": "wild", "name": "Wild market", "rule": "The volatility index is 70 or more: no Day Put: Up, no strangle. The Range put may trade.", "why": "Big moves come in wild weeks"},
     {"key": "cover", "name": "Protection further away", "rule": "Day Put: Range buys its protection 3% lower.", "why": "It costs less, so more of the premium is kept"},
     {"key": "high", "name": "Half lots at a fresh high", "rule": "BTC is within 1% of its highest price of the last 3 days: a Day Put sells half the lots.", "why": "Many of the worst falls started just after a fresh high"},
     {"key": "cheap", "name": "No cheap strangle", "rule": "The put and the call together pay less than 0.10% of BTC's price: no strangle that night.", "why": "Almost no pay for a full night of risk"},
+    {"key": "limit", "name": "Loss limit", "rule": "The lots are set so that a 10% jump of BTC costs at most 10% of your capital.", "why": "One bad day cannot take most of the account. A bigger jump can cost more on a strangle"},
 ]
 
-# The backtest at $4,000 and the page's 10x (8x / 10x / 5x / 5x): tests/test_solo.py recomputes every figure from solo_history.json with the site's own size rule. The prices are
+# The backtest at $4,000 and the page's 25x with the 10% loss limit: tests/test_solo.py recomputes every figure from solo_history.json with the site's own size rule. The prices are
 # Delta's real traded prices (real_share = the entries at which every sold option had a real trade within 10 minutes; the rest at Delta's mark price, 3% worse).
-BACKTEST = {"period": "Delta India 1 Apr 2024 - 28 Dec 2026", "capital": 4000, "leverage": 10, "lev_up": 8, "lev_range": 10, "lev_night": 5, "lev_down": 5, "trades": 723, "wins": 652, "losses": 71, "win_rate": 0.902,
-            "net_fixed": 7274.98, "per_year": 0.661, "years": {"2024": 2392.24, "2025": 2648.96, "2026": 2233.78}, "max_dd": 556.8, "max_dd_pct": 0.139, "worst": -556.8,
-            "worst_day": "2024-12-26", "per_month": 220.45, "months": 33, "months_in_profit": 29, "end_compounded": 23244.17, "max_lots": MAX_LOTS, "skipped_seat": 5, "skipped_fall": 27,
-            "skipped_wild": 24, "skipped_cheap": 242, "half": 204, "real_net": 7274.98, "real_share": 0.86,
-            "by_kind": {"day_up": {"trades": 250, "win": 0.848, "net": 3883.83, "worst": -437.78}, "day_range": {"trades": 294, "win": 0.925, "net": 1988.85, "worst": -556.8},
-                        "night": {"trades": 54, "win": 0.981, "net": 325.33, "worst": -5.44}, "down": {"trades": 125, "win": 0.92, "net": 1076.96, "worst": -270.29}},
-            "note": "A backtest: it shows what the rules did, not what they will do. The four safety rules were chosen by the owner on 31 Dec 2026 after all three years had been seen, "
+BACKTEST = {"period": "Delta India 1 Apr 2024 - 28 Dec 2026", "capital": 4000, "leverage": 25, "lev_up": 20, "lev_range": 17.5, "lev_night": 12.5, "lev_down": 12.5, "limit": LIMIT, "trades": 723, "wins": 631, "losses": 92, "win_rate": 0.873,
+            "net_fixed": 4001.53, "per_year": 0.364, "years": {"2024": 1064.17, "2025": 1400.26, "2026": 1537.09}, "max_dd": 303.87, "max_dd_pct": 0.076, "worst": -292.53,
+            "worst_day": "2024-06-11", "per_month": 121.26, "months": 33, "months_in_profit": 29, "end_compounded": 10688.57, "max_lots": MAX_LOTS, "skipped_seat": 5, "skipped_fall": 27,
+            "skipped_wild": 24, "skipped_cheap": 242, "half": 204, "real_net": 4001.53, "real_share": 0.88,
+            "by_kind": {"day_up": {"trades": 250, "win": 0.848, "net": 1683.39, "worst": -292.53}, "day_range": {"trades": 294, "win": 0.854, "net": 1234.58, "worst": -234.87},
+                        "night": {"trades": 54, "win": 0.981, "net": 233.08, "worst": -4.13}, "down": {"trades": 125, "win": 0.92, "net": 850.47, "worst": -203.95}},
+            "note": "A backtest: it shows what the rules did, not what they will do. The safety rules, the loss limit and the nearer Range put were chosen by the owner on 31 Dec 2026 and 1 Jan 2027 after all three years had been seen, "
                     "so no year here is a clean unseen test. On 56 of the 179 strangle nights Delta listed no option further out for one side, so that side had no protection."}
-# Crash test: the average loss of the backtest's trades, as a share of the capital at 1x, if BTC ends this far from the entry price (the worse
-# side for a strangle), from each trade's own strikes and wings, entry fees in. Times the trade's leverage = the share of the capital lost. Negative = still a profit.
-STRESS = {"day_up": {0.03: 0.02284, 0.05: 0.02722, 0.08: 0.02722, 0.10: 0.02722}, "day_range": {0.03: 0.01884, 0.05: 0.02676, 0.08: 0.02676, 0.10: 0.02676},
-          "night": {0.03: -0.00083, 0.05: 0.00532, 0.08: 0.01942, 0.10: 0.02775}, "down": {0.03: -0.00105, 0.05: 0.0049, 0.08: 0.01896, 0.10: 0.02722}}
+MOVES = (0.03, 0.05, 0.08, 0.10)               # the crash test of the page: what each trade loses if BTC jumps this far
 RULES = [
     "One trade at a time. A trade that is open keeps the seat until it closes. A check that finds the seat taken makes no trade: nothing is delayed or queued.",
     "Market type, read at each check: BTC's change over the last 30 days. Above +5% is Up, below -5% is Down, in between is Range.",
     "23:30 check (every evening except Friday): Range market: Night Strangle. Down market: Down Strangle. Up market: no trade. No strangle when the volatility index is 70 or more, or when the put and the call together pay less than 0.10% of BTC's price.",
     "09:30 check (every day except Saturday): Up market: Day Put: Up, unless BTC is more than 2% below its price 24 hours earlier or the volatility index is 70 or more. Range market: wait for 12:30. Down market: no trade.",
     "12:30 check (every day except Saturday): Range market: Day Put: Range, with its protection 3% lower. Up or Down market: no trade.",
-    "Size of each trade, with the page at 10x: Day Put: Up 8x, Day Put: Range 10x, the two strangles 5x. A Day Put sells half the lots, with half the protection, when BTC is within 1% of its highest price of the last 3 days. Another leverage on the page moves all four together. Lots = capital x leverage / sold legs / BTC price, rounded down to 0.001 BTC: a strangle has half on the put and half on the call. Because only one trade is open, each trade can use the whole capital.",
+    "Size of each trade: the lots are set so that a 10% jump of BTC costs at most 10% of the capital, with the trade's own strikes and protection. A Day Put sells half the lots, with half the protection, when BTC is within 1% of its highest price of the last 3 days. The leverage on the page is the highest a trade may use: Day Put: Up 0.8 of it, Day Put: Range 0.7, the strangles half. Lots are rounded down to 0.001 BTC; a strangle has the same lots on the put and the call. Because only one trade is open, each trade can use the whole capital.",
     "Target: Night Strangle 50% of the premium (buy back when both sold options together cost 50% of it), Down Strangle 80% (buy back when they cost 20% of it), checked every 15 minutes to 16:45. The two Day Puts have no target. "
     "No stop on any trade and no adding or rolling. The wings are the limit. Every trade is closed on the expiry day: a Down Strangle that missed its target is bought back at 16:55, the others at 16:45, so the plan is always over before 16:57 and Option Picks can trade the same day. Never a Saturday expiry: that one belongs to the Saturday Fly.",
 ]
@@ -254,9 +257,35 @@ def part_of(kind, off_high):
     return HALF if kind in WINGS and (off_high is None or off_high > HIGH) else 1.0
 
 
+def jump_loss(price, sold, wings=(), cash=0.0, move=None):
+    """Shield 5: what a trade loses per 1 BTC (per sold leg) if BTC jumps by `move` (JUMP) up or down, the worse side: the options' value there less the money taken in.
+    sold [(type, strike)], wings [(type, strike, part of the lots)], cash = premium - wings - entry fees, per 1 BTC. Below 0 = it still earns. Pure."""
+    def side(s):
+        v = lambda typ, k: max(k - s, 0.0) if typ == "P" else max(s - k, 0.0)
+        return sum(v(t, k) for t, k in sold) - sum(sh * v(t, k) for t, k, sh in wings) - cash
+    m = JUMP if move is None else move
+    return max(side(price * (1 - m)), side(price * (1 + m)))
+
+
+def trade_qty(capital, leverage, price, nlegs, part=1.0, jump=None):
+    """BTC per sold leg: the smaller of the leverage's size and the loss limit's, rounded down to a lot. jump = jump_loss() of this trade; None: no limit known (trades before 1 Jan 2027)."""
+    q = size(capital * (part or 1.0), leverage, price, nlegs)
+    return min(q, math.floor(capital * LIMIT * (part or 1.0) / jump / LOT + 1e-6) * LOT) if jump and jump > 0 else q
+
+
+def real_lev(capital, qty, nlegs, price):
+    """The leverage a size really is: everything sold / the capital."""
+    return round(qty * nlegs * price / capital, 2) if capital and price else 0.0
+
+
+def most_position(cfg):
+    """The largest position of the backtest's trades at these settings (everything sold, in dollars): what the capital must be ready to carry."""
+    return max((row_qty(cfg, t) * t["nlegs"] * t["spot"] for t in (backtest_data() or {}).get("trades") or []), default=cfg["capital"] * max(cfg[k] for k in LEV_KEYS))
+
+
 def row_qty(cfg, t):
-    """BTC per sold leg of one backtest trade at these settings: the site's lot rule, the trade's own leverage and its part (half near a high)."""
-    return size(cfg["capital"] * (t.get("part") or 1.0), cfg[KINDS[t["kind"]]["lev"]], t["spot"], t.get("nlegs") or len(t.get("legs") or [1]))
+    """BTC per sold leg of one backtest trade at these settings: the site's lot rule with the trade's own leverage, its part (half near a high) and the loss limit."""
+    return trade_qty(cfg["capital"], cfg[KINDS[t["kind"]]["lev"]], t["spot"], t.get("nlegs") or len(t.get("legs") or [1]), t.get("part") or 1.0, t.get("jump"))
 
 
 def pay_of(marks, price):
@@ -469,23 +498,29 @@ async def _strangle(day, te, p1, prods, qty_of):
     legs = choose(prods, p1, te, "down", marks)
     if not legs:
         return None, "no listed strike near 4% away at the entry"
-    qty = qty_of(len(legs))
-    if qty <= 0:
-        return None, "the capital is too small for one lot"
     m0 = [entry_mark(marks.get(s_) or {}, te) for s_, _, _ in legs]
     wopts = {i: wing_strikes(prods, k_, t_, te) for i, (_, k_, t_) in enumerate(legs)}
     wsyms = sorted({s_ for o in wopts.values() for _, s_, _ in o})
     wmarks = await _marks(wsyms, te - 2 * STEP, te) if wsyms else {}
+    picks = []
+    for i in range(len(legs)):
+        opts = [(w_, s_, kk, wing_cost(entry_mark(wmarks.get(s_) or {}, te), p1, prods.get(s_), day)) for w_, s_, kk in wopts[i]]
+        picks.append(pick_wing(opts, m0[i] - slip(m0[i]) if m0[i] else 0))
+    fills = [m - slip(m) if m else 0.0 for m in m0]
+    cash = sum(fills) - sum(mp.fee1(x, p1, prods.get(s_) or {}, day) for x, (s_, _, _) in zip(fills, legs)) - sum(p["share"] * p["cost"] for p in picks if p)
+    jump = jump_loss(p1, [(t_, k_) for _, k_, t_ in legs], [(legs[i][2], p["k"], p["share"]) for i, p in enumerate(picks) if p], cash)
+    qty = qty_of(len(legs), jump)
+    if qty <= 0:
+        return None, "the capital is too small for one lot"
     wings, notes = [], []
     for i, (_, k_, t_) in enumerate(legs):
-        opts = [(w_, s_, kk, wing_cost(entry_mark(wmarks.get(s_) or {}, te), p1, prods.get(s_), day)) for w_, s_, kk in wopts[i]]
-        pk = pick_wing(opts, m0[i] - slip(m0[i]) if m0[i] else 0)
+        pk = picks[i]
         wq = wing_lots(qty, pk["share"]) if pk else 0.0
         if pk and wq > 0:
             wings.append({"leg": i, "sym": pk["sym"], "k": pk["k"], "type": t_, "qty": wq, "share": pk["share"], "cost_pct": pk["cost_pct"], "cut": pk["cut"],
                           "taker": prods[pk["sym"]].get("taker"), "cap": prods[pk["sym"]].get("cap")})
         notes.append(wing_text(pk, t_) if pk and wq > 0 else "no wing: none listed with a price")
-    return {"legs": legs, "qty": qty, "wings": wings, "notes": notes, "pay": pay_of(m0, p1)}, None
+    return {"legs": legs, "qty": qty, "wings": wings, "notes": notes, "pay": pay_of(m0, p1), "jump": jump}, None
 
 
 async def _day_put(day, slot, te, p1, prods, qty_of):
@@ -509,12 +544,13 @@ async def _day_put(day, slot, te, p1, prods, qty_of):
     fill = ms - slip(ms)
     if fill - (mw + slip(mw)) <= 0:
         return None, "the wing costs more than the put pays"
-    qty = qty_of(1)
+    cost = wing_cost(mw, p1, prods.get(ws), day)
+    jump = jump_loss(p1, [("P", k)], [("P", kw, 1.0)], fill - mp.fee1(fill, p1, prods.get(sym) or {}, day) - cost)
+    qty = qty_of(1, jump)
     if qty <= 0:
         return None, "the capital is too small for one lot"
-    cost = wing_cost(mw, p1, prods.get(ws), day)
     wings = [{"leg": 0, "sym": ws, "k": kw, "type": "P", "qty": qty, "share": 1.0, "cost_pct": cost / fill, "cut": False, "taker": prods[ws].get("taker"), "cap": prods[ws].get("cap")}]
-    return {"legs": legs, "qty": qty, "wings": wings, "notes": [f"BUY {kw:,.0f} put, ALL the lots (costs {cost / fill:.0%} of the premium; it caps the loss)"]}, None
+    return {"legs": legs, "qty": qty, "wings": wings, "notes": [f"BUY {kw:,.0f} put, ALL the lots (costs {cost / fill:.0%} of the premium; it caps the loss)"], "jump": jump}, None
 
 
 async def check_step(day, check, now_ts, docs, cfg):
@@ -574,7 +610,7 @@ async def check_step(day, check, now_ts, docs, cfg):
             off = p1 / max(hi, p1) - 1 if hi else None
             part = part_of(kind, off)
         prods = await _products(day, now_ts)
-        qty_of = lambda nlegs: size(cfg["capital"] * part, cfg[K["lev"]], p1, nlegs)
+        qty_of = lambda nlegs, jump: trade_qty(cfg["capital"], cfg[K["lev"]], p1, nlegs, part, jump)      # shield 5: never more lots than the loss limit allows
         b, bad = await (_strangle(day, te, p1, prods, qty_of) if K["check"] == "night" else _day_put(day, slot, te, p1, prods, qty_of))
         if b is None:
             doc.update(spot=p1, kind=kind, name=K["name"])
@@ -586,7 +622,7 @@ async def check_step(day, check, now_ts, docs, cfg):
                 doc.update(spot=p1)
                 return await stop(f"{why} (BTC {chg:+.1%} over 30 days)", reason=reason)
         doc.update(version=VERSION, part=part, off_high=off, kind=kind, name=K["name"], spot=p1, legs=[[s, k, t, prods[s].get("taker"), prods[s].get("cap")] for s, k, t in b["legs"]], qty=b["qty"],
-                   settings={"capital": cfg["capital"], "leverage": cfg[K["lev"]]}, wings=b["wings"], wing_notes=b["notes"], take=K["take"], hold=K["hold"], close_at=close_at(kind, day) if K["close"] == LAST else None,
+                   settings={"capital": cfg["capital"], "leverage": cfg[K["lev"]], "real": real_lev(cfg["capital"], b["qty"], len(b["legs"]), p1)}, jump=round(b["jump"], 4), wings=b["wings"], wing_notes=b["notes"], take=K["take"], hold=K["hold"], close_at=close_at(kind, day) if K["close"] == LAST else None,
                    seen_live=now_ts < te + 600, created=iso(now_utc()))
         if doc["seen_live"]:
             try:
@@ -627,7 +663,7 @@ async def check_step(day, check, now_ts, docs, cfg):
         live = "" if doc.get("seen_live") else " (rebuilt from Delta's history: the bot was not running at the entry)"
         wl = ", ".join(f"wing {w['k']:,.0f} {w['type']} on {w['qty'] / doc['qty']:.0%} of the lots" for w in wings) or "no wing"
         await event(f"{at} check: {doc['market']} market (BTC {doc['chg30']:+.1%} over 30 days), the seat is free: {doc['name']}. Sold {strikes} (expiry {_ist(expiry_ts(day), '%-d %b')}), {doc['qty']:.3f} BTC per leg "
-                    f"(${doc['settings']['capital']:,.0f} x {doc['settings']['leverage']:g}x{', half the lots: near the 3-day high' if doc.get('part') == HALF else ''}), {wl}, credit ${r.get('credit_usd', 0):,.2f}{live}", "info", day)
+                    f"(${doc['settings']['capital']:,.0f} x {doc['settings'].get('real') or doc['settings']['leverage']:.2g}x{', half the lots: near the 3-day high' if doc.get('part') == HALF else ''}), {wl}, credit ${r.get('credit_usd', 0):,.2f}{live}", "info", day)
     if r["status"] == "closed" and was != "closed":
         await event(f"{_ist(r['exit_ts'], '%a %-d %b %H:%M')}: {doc['name']} closed ({r['exit']}). Net ${r.get('net', 0):+,.2f}. The seat is free", "good" if r.get("net", 0) > 0 else "warn", day)
     return doc
@@ -727,18 +763,32 @@ async def legs_now(day, kind, price, cfg, part=1.0):
         sig = await mp.signal_legs(day, "down", price, c, take=K["take"], hold=K["hold"])
         for l in sig["legs"]:                                          # the shared code speaks of 16:45: this trade's own last buy-back
             l["target"] = l["target"].replace("16:45", K["close"])
-        sold = sum(l["premium"] for l in sig["legs"] if l["side"] == "SELL")
+        S, W = [l for l in sig["legs"] if l["side"] == "SELL"], [l for l in sig["legs"] if l["side"] == "BUY"]
+        sold = sum(l["premium"] for l in S)
+        if S:                                                          # shield 5 on the lots of the shared code: the same strikes, fewer lots
+            cash = sum(x - mp.fee1(x, price, {}, day) for l in S for x in [l["mark"] - slip(l["mark"])]) - sum(w["share"] * wing_cost(w["mark"], price, {}, day) for w in W)
+            jump = jump_loss(price, [(l["type"][0], l["strike"]) for l in S], [(w["type"][0], w["strike"], w["share"]) for w in W], cash)
+            q = trade_qty(c["capital"], c["leverage"], price, len(S), 1.0, jump)
+            for l in S + W:
+                l["btc"] = wing_lots(q, l["share"]) if l["side"] == "BUY" else q
+                l["lots"] = int(round(l["btc"] / LOT))
+            sig.update(legs=[l for l in sig["legs"] if l["lots"] > 0 or l["side"] == "SELL"], qty=q, credit_usd=round(sold * q, 2), wing_cost_usd=round(sum((w["mark"] + slip(w["mark"])) * w["btc"] for w in W), 2),
+                       jump=round(jump, 4), jump_usd=round(max(jump, 0.0) * q, 2), real_leverage=real_lev(c["capital"], q, len(S), price))
         return {**sig, **texts(kind, sold or None), "max_loss_usd": None, "pay": pay_of([l["mark"] for l in sig["legs"] if l["side"] == "SELL"], price)}
     try:
         ch = await mp._chain(day)
     except Exception as e:
         log.warning("solo chain: %s", e)
         ch = {}
-    qty = size(c["capital"] * (part or 1.0), c["leverage"], price, 1)
     pk = day_put_pick(ch, kind, price) if price else None
     if not pk:
-        return {"legs": [], "qty": qty, **texts(kind)}
-    v, lots = ch[pk[0]], int(round(qty / LOT))
+        return {"legs": [], "qty": 0.0, **texts(kind)}
+    v, jump = ch[pk[0]], None
+    if pk[1]:
+        x, w = v["mark"] - slip(v["mark"]), ch[pk[1]]
+        jump = jump_loss(price, [("P", v["k"])], [("P", w["k"], 1.0)], x - mp.fee1(x, price, {}, day) - wing_cost(w["mark"], price, {}, day))
+    qty = trade_qty(c["capital"], c["leverage"], price, 1, part, jump)
+    lots = int(round(qty / LOT))
     prem = v.get("bid") or v["mark"]
     legs = [{"side": "SELL", "type": "PUT", "expiry": _exp_label(day), "symbol": pk[0], "strike": v["k"], "premium": round(prem, 1), "mark": round(v["mark"], 1), "bid": v.get("bid"), "ask": v.get("ask"),
              "lots": lots, "btc": qty, "target": "bought back at 16:45", "stop": None}]
@@ -750,7 +800,8 @@ async def legs_now(day, kind, price, cfg, part=1.0):
                      "lots": lots, "btc": qty, "share": 1.0, "wing_for": v["k"], "note": f"BUY {kw:,.0f} put, ALL the lots", "target": "sold back at 16:45", "stop": None})
     return {"legs": legs, "qty": qty, "credit_per_btc": round(prem, 1), "credit_usd": round(prem * qty, 2), "wing_cost_usd": round(wp * qty, 2),
             "wing_text": f"BUY {kw:,.0f} put, ALL the lots" if kw else "no lower put listed with a price: no trade without the wing",
-            "max_loss_usd": round((v["k"] - kw - (prem - wp)) * qty, 2) if kw else None, **texts(kind)}
+            "max_loss_usd": round((v["k"] - kw - (prem - wp)) * qty, 2) if kw else None, **({"jump": round(jump, 4), "jump_usd": round(max(jump, 0.0) * qty, 2)} if jump is not None else {}),
+            "real_leverage": real_lev(c["capital"], qty, 1, price), **texts(kind)}
 
 
 # ---------------------------------------------------------------- the page
@@ -758,7 +809,7 @@ def _view(d):
     v = mp._view(d)
     K = KINDS.get(d.get("kind") or "")
     v.update(kind=d.get("kind"), check=d.get("check"), name=K["name"] if K else None, label=K["name"] if K else CHECKS[d["check"]]["label"], sign=None, ch24=d.get("ch24"),
-             check_ist=CHECKS[d["check"]]["time"], lev=(d.get("settings") or {}).get("leverage"), part=d.get("part") or 1.0, dvol=d.get("dvol"), off_high=d.get("off_high"), pay=d.get("pay"), reason=d.get("reason"))
+             check_ist=CHECKS[d["check"]]["time"], lev=(d.get("settings") or {}).get("real") or (d.get("settings") or {}).get("leverage"), jump=d.get("jump"), part=d.get("part") or 1.0, dvol=d.get("dvol"), off_high=d.get("off_high"), pay=d.get("pay"), reason=d.get("reason"))
     if d.get("legs"):
         v.update(end_ist=_ist(end_ts(d)), end_word="settles" if d.get("hold") else "buy back", take=d.get("take"))
 
@@ -786,8 +837,11 @@ def backtest_data(path=None):
                          "marks": [l[3] for l in t["legs"]], "exits": [l[5] if l[5] is not None else l[6] if len(l) > 6 else None for l in t["legs"]], "credit": t.get("credit"), "fees": round(t.get("fees_in", 0) + t.get("fees_out", 0), 4),
                          "wings": [{"strike": w[1], "type": w[2], "share": w[3], "mark": w[4], "exit": w[5]} for w in t.get("wings", [])], "wing_cost": t.get("wing_cost"), "wing_value": t.get("wing_value"),
                          "gross_btc": t.get("gross_btc"), "costs_btc": t.get("costs_btc"), "net_btc": t.get("net_btc"), "net_real_btc": t.get("net_real_btc"), "real_in": t.get("real_in"), "ch24": t.get("ch24"), "part": t.get("part", 1.0), "dvol": t.get("dvol"), "off_high": t.get("high3")})
+            sold, wings, cash = [(l[2], l[1]) for l in t["legs"]], [(w[2], w[1], w[3] or 0.0) for w in t.get("wings", [])], t.get("credit", 0) - (t.get("wing_cost") or 0) - t.get("fees_in", 0)
+            rows[-1]["moves"] = [round(jump_loss(t["spot"], sold, wings, cash, m), 4) for m in MOVES]      # shield 5 and the crash test: the loss per 1 BTC if BTC jumps 3, 5, 8 or 10%
+            rows[-1]["jump"] = round(jump_loss(t["spot"], sold, wings, cash), 4)
         _BT["v"] = {"about": h.get("about"), "from": h.get("from"), "to": h.get("to"), "trades": rows, "skipped_seat": h.get("skipped_seat", []), "skipped_fall": h.get("skipped_fall", []), "skipped_wild": h.get("skipped_wild", []), "skipped_cheap": h.get("skipped_cheap", []),
-                    "max_lots": MAX_LOTS, "summary": BACKTEST, "stress": {k: {str(m): v for m, v in s.items()} for k, s in STRESS.items()}}
+                    "max_lots": MAX_LOTS, "summary": BACKTEST, "moves": list(MOVES), "limit": LIMIT, "jump": JUMP}
         _BT["at"] = mt
     return _BT["v"]
 
@@ -829,12 +883,13 @@ async def _dvol_now(now_ts):
 
 
 def shields_now(dvol, high, btc, pay=None):
-    """The four safety rules with their values right now, for the page and the board. ok: True quiet, False the rule acts now, None not known. Pure."""
+    """The five safety rules with their values right now, for the page and the board. ok: True quiet, False the rule acts now, None not known. Pure."""
     off = btc / max(high, btc) - 1 if high and btc else None
     now = {"wild": (None if dvol is None else dvol < WILD, "The index cannot be read just now" if dvol is None else f"Volatility index {dvol:.1f}, line {WILD:.0f}: " + ("quiet enough" if dvol < WILD else "too wild, only the Range put may trade")),
            "cover": (True, "Always on"),
            "high": (None if off is None else off <= HIGH, "The 3-day high cannot be read just now: half the lots" if off is None else f"BTC is {abs(off):.1%} below its 3-day high of ${max(high, btc):,.0f}: " + ("full lots" if off <= HIGH else "half the lots")),
-           "cheap": (None if pay is None else pay >= CHEAP, "Checked at 23:30, when a strangle is due" if pay is None else f"The next strangle pays {pay:.3%} of BTC's price now, line {CHEAP:.2%}: " + ("enough" if pay >= CHEAP else "too little, skip"))}
+           "cheap": (None if pay is None else pay >= CHEAP, "Checked at 23:30, when a strangle is due" if pay is None else f"The next strangle pays {pay:.3%} of BTC's price now, line {CHEAP:.2%}: " + ("enough" if pay >= CHEAP else "too little, skip")),
+           "limit": (True, "Always on")}
     return [{**x, "ok": now[x["key"]][0], "now": now[x["key"]][1]} for x in SHIELDS]
 
 
@@ -901,7 +956,7 @@ async def ticket(now, cfg, docs, dec):
         elif late:
             t["target_text"] = "Not reached by 16:45: no more checks, the trade runs to the 17:30 settlement"
         return {"state": "open", "kind": od["kind"], "name": K["name"], "check": od["check"], "lev_key": K["lev"], "market": od.get("market"), "chg30": od.get("chg30"), "btc": (dec or {}).get("btc"),
-                "entry_ist": _ist(r["entry_ts"]), "expiry_label": f"{_ist(expiry_ts(day), '%a %-d %b')} 17:30 IST", "close_ist": _hm(end), "seconds_to_close": round(end - now_ts),
+                "entry_ist": _ist(r["entry_ts"]), "expiry_label": f"{_ist(expiry_ts(day), '%a %-d %b')} 17:30 IST", "close_ist": _hm(end), "seconds_to_close": round(end - now_ts), "jump": od.get("jump"), "lev_used": (od.get("settings") or {}).get("real") or (od.get("settings") or {}).get("leverage"),
                 "end_word": "settlement" if od.get("hold") else "buy-back", "part": od.get("part") or 1.0, "settling": bool(r.get("settling")), "lines": lines, "credit_usd": r.get("credit_usd"), "wing_cost_usd": r.get("wing_cost_usd"),
                 "pnl_now": r.get("pnl_now"), "pnl_now_btc": _r(r.get("pnl_now_btc"), 4), "qty": q, "nlegs": len(od["legs"]), "size_price": od.get("spot"), **t}
     rows = (dec or {}).get("rows") or []
@@ -915,13 +970,13 @@ async def ticket(now, cfg, docs, dec):
             out = {"lines": [{"side": l["side"], "name": opt_name(day, l["strike"], l["type"]), "symbol": l["symbol"], "price": l["premium"], "mark": l["mark"], "bid": l.get("bid"), "ask": l.get("ask"),
                               "lots": l["lots"], "btc": l["btc"], "amount": round((l["premium"] or 0) * l["btc"] * (1 if l["side"] == "SELL" else -1), 2), "share": l.get("share"), "note": l.get("note"),
                               "order": order_price(l["premium"], KINDS[x["pick"]]["take"]) if l["side"] == "SELL" else None}
-                             for l in sig["legs"]], **{k: sig[k] for k in ("target_text", "exit_text", "stop_text")}}
+                             for l in sig["legs"]], "jump": sig.get("jump"), "jump_usd": sig.get("jump_usd"), "lev_used": sig.get("real_leverage"), **{k: sig[k] for k in ("target_text", "exit_text", "stop_text")}}
         except Exception as e:
             log.warning("solo ticket: %s", e)
     K = KINDS.get(x["pick"])
     return {"state": "next", "kind": x["pick"], "name": K["name"] if K else None, "check": x["check"], "lev_key": K["lev"] if K else None, "matches": x["state"] == "run", "why": x["why"], "seat_note": x.get("seat_note"), "part": x.get("part") or 1.0, "half_note": x.get("half_note"),
             "cond": x.get("cond"), "market": x["market"], "chg30": x["chg30"], "btc": price, "entry_ist": _ist(x["ts"]), "final_ist": _hm(x["ts"] - 60), "seconds_left": round(x["ts"] - now_ts),
-            "expiry_label": f"{_ist(expiry_ts(day), '%a %-d %b')} 17:30 IST", "lines": out.get("lines") or [], "nlegs": K["nlegs"] if K else 1, "size_price": price,
+            "expiry_label": f"{_ist(expiry_ts(day), '%a %-d %b')} 17:30 IST", "lines": out.get("lines") or [], **{k: out.get(k) for k in ("jump", "jump_usd", "lev_used")}, "nlegs": K["nlegs"] if K else 1, "size_price": price,
             **({k: out[k] for k in ("target_text", "exit_text", "stop_text")} if out else texts(x["pick"]) if x["pick"] else {})}
 
 
@@ -988,7 +1043,7 @@ async def figures(x, btc, cfg):
     """Live strikes, prices and lots for a coming check's trade, in the board's shape."""
     day, K = date.fromisoformat(x["expiry"]), KINDS[x["pick"]]
     sig = await legs_now(day, x["pick"], btc, cfg, x.get("part"))
-    size_txt = f"${cfg['capital']:,.0f} × {cfg[K['lev']]:g}x" + (", half the lots" if x.get("part") == HALF else "")
+    size_txt = (f"${cfg['capital']:,.0f} × {sig['real_leverage']:.1f}x" if sig.get("real_leverage") else f"${cfg['capital']:,.0f}") + (", half the lots" if x.get("part") == HALF else "")
     if not sig["legs"]:
         return {"note": "Delta has not listed these options yet, or no strike is near the rule's price", "size": size_txt}
     line = lambda l: {"side": l["side"], "type": l["type"], "strike": l["strike"], "price": round(l["premium"], 1) if l.get("premium") is not None else None, "lots": l["lots"]}
@@ -996,5 +1051,5 @@ async def figures(x, btc, cfg):
     wing_paid = sum((l["premium"] or 0) * l["btc"] for l in sig["legs"] if l["side"] == "BUY")
     tgt = (f"Buy back at ${(1 - K['take']) * sum(l['premium'] for l in sold):,.1f} per BTC or less" if K["take"] else
            (f"Most it can lose: ${sig['max_loss_usd']:,.0f} (the wing caps it)" if sig.get("max_loss_usd") is not None else "No target: bought back at 16:45"))
-    return {"lines": [line(l) for l in sig["legs"]], "credit": round(sum(l["premium"] * l["btc"] for l in sold) - wing_paid, 2), "size": size_txt, "target": tgt, "take": K["take"], "close": K["close"], "premium": None,
+    return {"lines": [line(l) for l in sig["legs"]], "credit": round(sum(l["premium"] * l["btc"] for l in sold) - wing_paid, 2), "size": size_txt, "target": tgt, "take": K["take"], "close": K["close"], "premium": None, **{k: sig.get(k) for k in ("jump", "jump_usd", "real_leverage")},
             "note": "Prices now are higher than they will be at the entry" if x["ts"] - datetime.now(IST).timestamp() >= 3600 else None}

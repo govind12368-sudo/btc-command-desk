@@ -115,7 +115,7 @@ async def one_trade_rows():
         wins += v > 0; worst = min(worst, v)
         peak = max(peak, net); dd = max(dd, peak - net)
     return [row(solo.SOLO, solo.LINK, "Delta Exchange India: real trades, official settlement and fee record",
-                f"${cap:,.0f} at {solo.levs_text(cfg)} by trade, fixed size, one trade at a time", trades[0]["day"], trades[-1]["day"],
+                f"{solo.size_text(cfg)}, fixed size, one trade at a time", trades[0]["day"], trades[-1]["day"],
                 cap, len(trades), wins, len(trades) - wins, gross, fees, net, worst, dd,
                 note="The amount shown under Gross P&L is fees and GST plus the net cost of the insurance wings (what they cost less what they paid back).")]
 

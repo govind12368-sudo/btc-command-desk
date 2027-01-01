@@ -263,7 +263,7 @@ def test_the_second_opinion_on_the_strikes():
     L = {"P": ks, "C": ks}
     assert ob.pick("down", 46846.0, L) == [("SELL", "P", 45000.0), ("SELL", "C", 48800.0)]
     assert ob.pick("day_up", 46846.0, L) == [("SELL", "P", 46600.0), ("BUY", "P", 45200.0)]
-    assert ob.pick("day_range", 46846.0, L) == [("SELL", "P", 46400.0), ("BUY", "P", 45000.0)]      # 1% below, the protection 3% lower (Four Shield, owner, 31 Dec 2026)
+    assert ob.pick("day_range", 46846.0, L) == [("SELL", "P", 46600.0), ("BUY", "P", 45200.0)]      # 0.6% below (owner, 1 Jan 2027), the protection 3% lower
     assert ob.pick("fly", 46846.0, L) == [("SELL", "P", 46800.0), ("SELL", "C", 46800.0), ("BUY", "P", 44600.0), ("BUY", "C", 49200.0)]
 
 

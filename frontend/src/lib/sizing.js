@@ -9,9 +9,16 @@ export const qtyFor = (cap, lev, nlegs, price) => {
   return Math.floor((c * l) / k / p / LOT + 1e-6) * LOT;
 };
 
-/** One Trade Plan (owner, 30 Dec 2026): each trade's part of the page's one leverage, so 10x = 8x Day Put: Up, 10x Day Put: Range, 5x both strangles.
- *  The same numbers as backend/solo.py SHARES (tests/test_solo.py compares them). */
-export const SOLO_SHARE = { day_up: 0.8, day_range: 1, night: 0.5, down: 0.5 };
+/** One Trade Plan (owner, 30 Dec 2026 and 1 Jan 2027): each trade's part of the page's one leverage, which is the highest a trade may use.
+ *  The same numbers as backend/solo.py SHARES, LIMIT and JUMP (tests/test_solo.py compares them). */
+export const SOLO_SHARE = { day_up: 0.8, day_range: 0.7, night: 0.5, down: 0.5 };
+export const SOLO_LIMIT = 0.1, SOLO_JUMP = 0.1;
+/** Five Shield: BTC per sold leg, the smaller of the leverage's size and the loss limit's. r.jump = what the trade loses per 1 BTC if BTC jumps 10% (from the server);
+ *  a trade without it (before 1 Jan 2027) has no limit. The same rule as backend/solo.py trade_qty. */
+export const soloQty = (cap, lev, r) => {
+  const part = r.part || 1, q = qtyFor(cap * part, soloLev(r.kind, lev), r.nlegs || 1, r.spot);
+  return r.jump > 0 ? Math.min(q, Math.floor((cap * SOLO_LIMIT * part) / r.jump / LOT + 1e-6) * LOT) : q;
+};
 export const soloLev = (kind, lev) => Math.round((Number(lev) || 0) * (SOLO_SHARE[kind] ?? 1) * 1e4) / 1e4;
 
 /** Delta's margin rule for sold options, the Lot Calculator's own arithmetic (backend/lotcalc.py): capital kept free comes off first and

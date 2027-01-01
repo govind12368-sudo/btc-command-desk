@@ -22,6 +22,8 @@ KEYS = ("solo", "optpicks", "fly", "flush")
 NAMES = {"solo": "One Trade Plan", "optpicks": "Option Picks", "fly": "Saturday Fly", "flush": "Flush Short v3"}
 LINKS = {"solo": "/solo-plan", "optpicks": "/option-picks", "fly": "/saturday-sl2x?tab=paper", "flush": "/flush-short"}
 RULES = [                                         # newest first: (day, strategy, what changed)
+    ("2027-01-01", "solo", "Five Shield, rule 5: the lots are set so that a 10% jump of BTC costs at most 10% of the capital. The page's leverage is now the highest a trade may use (25x, before 10x)"),
+    ("2027-01-01", "solo", "Five Shield: Day Put: Range is sold 0.6% below BTC instead of 1%, with at most 0.7 of the page's leverage instead of all of it"),
     ("2026-12-31", "solo", "Four Shield, rule 1: no Day Put: Up and no strangle when the volatility index is 70 or more"),
     ("2026-12-31", "solo", "Four Shield, rule 2: the protection of the Day Put: Range is 3% lower instead of 2%"),
     ("2026-12-31", "solo", "Four Shield, rule 3: both Day Puts sell half the lots when BTC is within 1% of its 3-day high"),
@@ -101,7 +103,7 @@ def rule_checks(day=None):
     if not last or max(last) != _hm(t["solo"]):
         bad.append("One Trade Plan")
     cheap = lambda x: x["kind"] in ("night", "down") and x["credit"] / x["spot"] < solo.CHEAP
-    if any(solo.part_of(x["kind"], x["off_high"]) != x["part"] or cheap(x) or (x["kind"] != "day_range" and x["dvol"] >= solo.WILD) for x in S):      # the four shields, on every row
+    if any(solo.part_of(x["kind"], x["off_high"]) != x["part"] or cheap(x) or (x["kind"] != "day_range" and x["dvol"] >= solo.WILD) or solo.row_qty(solo.DEFAULTS, x) * x["jump"] > solo.DEFAULTS["capital"] * solo.LIMIT * x["part"] + 0.01 for x in S):      # the five shields, on every row
         bad.append("One Trade Plan's safety rules")
     if not P or any(x["entry_ist"][-5:] != _hm(t["fill"]) for x in P) or any(op.skip_rule(x) != x.get("skip") for x in P):
         bad.append("Option Picks")
@@ -142,7 +144,7 @@ def backtests():
     s = satfly.overview()["stats"]
     out["fly"] = {"trades": s["trades"], "win": s["win_rate"], "net": s["net"], "dd": s["max_dd"], "worst": s["worst"], "size": f"$4,000 at {satfly.LEVERAGE:g}x"}
     s = solo.BACKTEST
-    out["solo"] = {"trades": s["trades"], "win": s["win_rate"], "net": s["net_fixed"], "dd": s["max_dd"], "worst": s["worst"], "size": f"${s['capital']:,} at {s['lev_up']}x / {s['lev_range']}x / {s['lev_night']}x"}
+    out["solo"] = {"trades": s["trades"], "win": s["win_rate"], "net": s["net_fixed"], "dd": s["max_dd"], "worst": s["worst"], "size": f"${s['capital']:,}, at most {solo.LIMIT:.0%} lost in a {solo.JUMP:.0%} jump"}
     r = [x for x in (flush.STATE.get("data") or {}).get("rows") or [] if x.get("status") == "CLOSED" and x.get("net") is not None]
     out["flush"] = {"trades": len(r), "win": sum(x["net"] > 0 for x in r) / len(r) if r else None, "net": round(sum(x["net"] for x in r), 2) if r else None, "dd": None, "worst": round(min(x["net"] for x in r), 2) if r else None,
                     "size": "$10,000 position, trades on this site"}
@@ -155,7 +157,7 @@ def rule_now():
     import satpaper as sp
     import solo
     d = date(2026, 12, 25)
-    return {"solo": f"{solo.VERSION}: 23:30, 09:30 or 12:30 · volatility index {solo.WILD:.0f} or more: only the Range put · half the lots of a Day Put near the 3-day high · no strangle that pays under {solo.CHEAP:.2%} · target: Night Strangle {solo.KINDS['night']['take']:.0%}, Down Strangle {solo.KINDS['down']['take']:.0%}, Day Put none · no stop · closed by {_hm(solo.late_ts(d))}", "optpicks": f"17:03 every day when three price checks pass · protection {op.WING:.1%} away · no target, no stop, settles at 17:30",
+    return {"solo": f"{solo.VERSION}: 23:30, 09:30 or 12:30 · volatility index {solo.WILD:.0f} or more: only the Range put · half the lots of a Day Put near the 3-day high · no strangle that pays under {solo.CHEAP:.2%} · at most {solo.LIMIT:.0%} of the capital lost if BTC jumps {solo.JUMP:.0%} · target: Night Strangle {solo.KINDS['night']['take']:.0%}, Down Strangle {solo.KINDS['down']['take']:.0%}, Day Put none · no stop · closed by {_hm(solo.late_ts(d))}", "optpicks": f"17:03 every day when three price checks pass · protection {op.WING:.1%} away · no target, no stop, settles at 17:30",
             "fly": f"Friday 21:30 to Saturday {_hm(sp.times(d)[1] - sp.LATE)} · not in a volatile week · no target, no stop, the wings limit the loss", "flush": "SHORT breakdowns, only in a Down market · target 1.25R, stop 1R"}
 
 

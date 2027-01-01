@@ -200,7 +200,7 @@ def units(sizing=None, solo_cfg=None, fly_cfg=None):
     oc = optpicks.capital_for(OPT_KEY, s)
     return {"elite": {"capital": elite.PAPER_CAPITAL, "margin": elite.NOTIONAL / elite.LEVERAGE, "position": elite.NOTIONAL},
             "optpicks": {"capital": oc, "margin": oc, "position": s["put_capital"] * s["put_leverage"] + s["call_capital"] * s["call_leverage"]},
-            "solo": {"capital": sc["capital"], "margin": sc["capital"], "position": sc["capital"] * max(sc[k] for k in solo.LEV_KEYS)},
+            "solo": {"capital": sc["capital"], "margin": sc["capital"], "position": round(solo.most_position(sc), 2)},
             "fly": {"capital": fc["capital"], "margin": fm, "position": fm * fc["leverage"]},
             "flush": {"capital": FLUSH_UNIT, "margin": FLUSH_UNIT, "position": flush.NOTIONAL}}
 

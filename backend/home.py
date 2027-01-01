@@ -98,7 +98,7 @@ async def _one_trade():
     cur = open_[0] if open_ else today
     nxt = solo.next_check(datetime.now(IST))
     return {"key": "solo", "name": solo.SOLO, "to": solo.LINK, "kind": "options", "when": "Night 23:30 · Up 09:30 · Range 12:30 · one trade at a time", "backtest": _one_trade_backtest(cfg),
-            "paper": {"trades": s.get("trades"), "wins": s.get("wins"), "net": s.get("net"), "size": f"${cfg['capital']:,.0f} × {solo.levs_text(cfg)}"},
+            "paper": {"trades": s.get("trades"), "wins": s.get("wins"), "net": s.get("net"), "size": solo.size_text(cfg)},
             "today": {"status": status, "net": (cur or {}).get("net") if cur and cur.get("status") == "closed" else (cur or {}).get("pnl_now"), "note": (cur or {}).get("name") if cur else None},
             "next_entry": f"check {nxt['entry_ist']}" if nxt else None, "market": {"type": m.get("market"), "chg30": m.get("chg30"), "btc": m.get("btc")},
             "bot": "paper" if cfg.get("enabled", True) else "paused"}
@@ -118,7 +118,7 @@ def _one_trade_backtest(cfg):
     net = sum(r["net_btc"] * solo.row_qty(cfg, r) for r in rows)
     wins = sum(1 for r in rows if r["net_btc"] > 0)
     return {"trades": len(rows), "win_rate": wins / len(rows), "net": round(net, 2), "since": rows[0].get("day") or bt.get("from"),
-            "size": f"${cap:,.0f} × {solo.levs_text(cfg)} · fixed"}
+            "size": f"{solo.size_text(cfg)} · fixed"}
 
 
 def _plan_backtest(cap, lev):

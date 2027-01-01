@@ -20,7 +20,7 @@ import solo
 log = logging.getLogger("solocalc")
 IST, LOT = lc.IST, lc.LOT
 TRADES = ("night", "down", "day_up", "day_range")
-SPEC = {"day_up": {"legs": (("put", "P", -0.005),), "wing": True}, "day_range": {"legs": (("put", "P", -0.01),), "wing": True},
+SPEC = {"day_up": {"legs": (("put", "P", -0.005),), "wing": True}, "day_range": {"legs": (("put", "P", -0.006),), "wing": True},
         "night": {"legs": (("put", "P", -0.04), ("call", "C", 0.04)), "wing": False}, "down": {"legs": (("put", "P", -0.04), ("call", "C", 0.04)), "wing": False}}
 ENTRY = {"night": (23, 30), "down": (23, 30), "day_up": (9, 30), "day_range": (12, 30)}
 
@@ -69,10 +69,14 @@ def calc(inp, day=None):
     usable = (capital - keep) * (1 - lc.BUFFER)
     margin = price / lev
     need = sum(margin + 2 * fee1(px) + ((w + 2 * fee1(w)) * sh if hedged else 0.0) for _, _, _, px, _, w, sh in legs_in)
-    lots = lc._lots(usable * part, need)
+    cash = sum(px - fee1(px) for _, _, _, px, *_ in legs_in) - (sum((w + fee1(w)) * sh for *_, w, sh in legs_in) if hedged else 0.0)
+    jump = solo.jump_loss(price, [(typ, k) for _, typ, k, *_ in legs_in], [(typ, kw, sh) for _, typ, _, _, kw, _, sh in legs_in] if hedged else (), cash)
+    limit_lots = int(math.floor(capital * solo.LIMIT * part / jump / LOT + 1e-6)) if jump > 0 else None      # Five Shield (owner, 1 Jan 2027): a 10% jump of BTC may cost at most 10% of the capital
+    lev_lots = lc._lots(usable * part, need)
+    lots = min(lev_lots, limit_lots) if limit_lots is not None else lev_lots
     q = lots * LOT
-    paper_lots = int(math.floor(capital * part * lev / nshort / price / LOT + 1e-6))
-    out.update(strike=legs_in[0][2], call_strike=legs_in[1][2] if nshort == 2 else None, margin_per_btc=round(margin, 2), usable=round(usable, 2), lots=lots, btc=round(q, 3), paper_lots=paper_lots,
+    paper_lots = int(round(solo.trade_qty(capital, lev, price, nshort, part, jump) / LOT))
+    out.update(strike=legs_in[0][2], call_strike=legs_in[1][2] if nshort == 2 else None, margin_per_btc=round(margin, 2), usable=round(usable, 2), lots=lots, btc=round(q, 3), paper_lots=paper_lots, lev_lots=lev_lots, limit_lots=limit_lots, limit=solo.LIMIT, jump=solo.JUMP, jump_loss=round(max(jump, 0.0) * q, 2), real_leverage=solo.real_lev(capital, q, nshort, price),
                hedged=hedged, wing_full=full, wing_strikes=[kw for *_, kw, _, _ in legs_in], wing_shares=[round(sh, 3) for *_, sh in legs_in])
     if lots <= 0:
         warn.append({"level": "red", "text": "Capital too small for 1 lot"})
@@ -115,7 +119,7 @@ def calc(inp, day=None):
         left = 1 - K["take"]                                                                  # the sold side is bought back at this share of the premium; the wings are counted at $0
         target_pnl = (sold * K["take"] - wpaid - fees_in - sum(fee1(left * px) for _, _, _, px, *_ in legs_in)) * q
     bt = solo.BACKTEST["by_kind"][trade]
-    scale = q * price * nshort / (solo.BACKTEST["capital"] * solo.BACKTEST[K["lev"]])         # this size against the backtest's own size
+    scale = capital / solo.BACKTEST["capital"] * (min(1.0, lots / limit_lots) if limit_lots else 1.0)      # this size against the backtest's own: both are made from the loss limit
     end = K["close"]
     wing_note = "with the wing on every lot" if full else ("with the insurance wing (part of the lots)" if hedged else "no wing: the loss grows with the move")
     sc = []
@@ -127,7 +131,7 @@ def calc(inp, day=None):
     for m in ([-0.01, -0.02, -0.03, -0.05, -0.10] if nshort == 1 else [-0.10, -0.05, 0.05, 0.10]):
         v = pnl_at(price * (1 + m))
         sc.append({"key": f"m{int(round(m * 100))}", "label": f"BTC {'+' if m > 0 else '−'}{abs(m):.0%} by {end}", "note": wing_note, "pnl": round(v, 2), "tone": "bad" if v < 0 else "good"})
-    sc.append({"key": "bt_worst", "label": "Worst trade in the backtest", "note": f"{K['name']}, Delta India 2024-26, at this size ({lc.money(bt['worst'])} at $4,000 × {solo.BACKTEST[K['lev']]:g}x)",
+    sc.append({"key": "bt_worst", "label": "Worst trade in the backtest", "note": f"{K['name']}, Delta India 2024-26, at this size ({lc.money(bt['worst'])} at $4,000 with the same loss limit)",
                "pnl": round(bt["worst"] * scale, 2), "tone": "bad"})
     sc.append({"key": "max", "label": "Largest possible loss" + (" (capped by the wing)" if full else " (wing on part of the lots: BTC −20%)" if hedged else " (no wing: BTC −20%)"),
                "note": "beyond the wing every further move is paid by the bought option" if full else "the insurance wing pays back part of a big move; the rest is not capped" if hedged else "a sold option without a wing has no floor",

@@ -14,6 +14,7 @@ from mongomock_motor import AsyncMongoMockClient  # noqa: E402
 
 os.environ.setdefault("MONGO_URL", "mongodb://localhost:27017")
 os.environ.setdefault("DB_NAME", "test_db")
+import solo  # noqa: E402
 IST = timezone(timedelta(hours=5, minutes=30))
 # The rules engine is tested on round sizes, so its figures stay easy to check by hand: $4,000 shared by the three option strategies, $1,000 for Flush Short.
 OLD = {"pool": 4000.0, "flush": 1000.0, "free": 1000.0, "strat_dd_pct": {"solo": 80.0}}
@@ -206,7 +207,7 @@ def test_paper_fund_sync_controls_and_checks(fm):
         assert d["loading"] is True
         d = await fm.sync()
         assert d["paper_only"] and d["fund"]["value"] == 10000.0 and d["fund"]["in_use"] == 0 and [s["key"] for s in d["strategies"]] == ["solo", "optpicks", "fly", "flush"]
-        assert d["strategies"][0]["position"] == 90000.0 and [s["capital"] for s in d["strategies"]] == [9000.0, 9000.0, 9000.0, 500.0] and d["fund"]["max_use_pct"] == 95.0 and d["fund"]["month"]["target"] == 1000.0
+        assert d["strategies"][0]["position"] == round(solo.most_position({**solo.DEFAULTS, "capital": 9000.0}), 2) == 117820.66 and [s["capital"] for s in d["strategies"]] == [9000.0, 9000.0, 9000.0, 500.0] and d["fund"]["max_use_pct"] == 95.0 and d["fund"]["month"]["target"] == 1000.0
         assert any(x["key"] == "real" and "no order is sent" in x["text"] for x in d["decisions"])
         start = (await db.fund_settings.find_one({"_id": "cfg"}))["start"]
         t = int(datetime.now(timezone.utc).timestamp())

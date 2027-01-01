@@ -62,7 +62,8 @@ FUNNEL = [
 ]
 
 # Shown to admins only (the pages named were admin-only): what left the site.
-CHANGES = ["31 Dec 2026: the One Trade Plan runs in its Four Shield version: four safety rules on top of the plan. Its row here is the new version, tested again from the first trade.",
+CHANGES = ["1 Jan 2027: the One Trade Plan runs in its Five Shield version: a loss limit on every trade on top of the four safety rules, and a nearer put in a Range market. Its row here is the new version, tested again from the first trade.",
+           "31 Dec 2026: the One Trade Plan ran in its Four Shield version: four safety rules on top of the plan.",
            "30 Dec 2026: the Saturday Fly runs in a safer version. Its row here is the new version, tested again from the first trade.",
            "23 Dec 2026: the Market Plan and Night Strangle left the site. The One Trade Plan trades their night trades itself, one trade at a time; "
            "their paper records and backtests are kept."]

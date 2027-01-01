@@ -12,7 +12,7 @@ import TradeCall from "@/components/desk/TradeCall";
 import PageTabs, { usePageTab } from "@/components/desk/PageTabs";
 import { OneSizeBar, useOneSize } from "@/components/desk/OneSize";
 import SignalCheck from "@/components/desk/SignalCheck";
-import { qtyFor, sizeRows, soloLev } from "@/lib/sizing";
+import { sizeRows, soloQty } from "@/lib/sizing";
 import { SoloDecision } from "@/components/desk/SoloDecision";
 import { PlanRule, Shields } from "@/components/desk/RuleEasy";
 import { ONE, ONE_V } from "@/lib/names";
@@ -35,7 +35,6 @@ const clock = (sec) => {
   if (x >= 3600) return `${Math.floor(x / 3600)} h ${Math.floor((x % 3600) / 60)} min`;
   return `${Math.floor(x / 60)}:${String(x % 60).padStart(2, "0")}`;
 };
-const lotsFor = (cap, lev, nlegs, price) => (cap > 0 && lev > 0 && price > 0 ? Math.floor((cap * lev) / nlegs / price / 0.001 + 1e-6) : 0);
 
 function Tile({ label, value, sub, cls = "text-slate-50", testid }) {
   return (
@@ -47,8 +46,7 @@ function Tile({ label, value, sub, cls = "text-slate-50", testid }) {
   );
 }
 
-// One leverage for the whole page; each trade takes its part of it (owner, 30 Dec 2026: 10x = 8x / 10x / 5x / 5x). Four Shield (31 Dec 2026): `part` is half on a Day Put near the 3-day high.
-const levOf = (kind, size) => soloLev(kind, size.lev);
+// One leverage for the whole page, the highest a trade may use; each trade takes its part of it. Five Shield (owner, 1 Jan 2027): the loss limit sets the lots (soloQty); `part` is half on a Day Put near the 3-day high.
 
 // ---------------------------------------------------------------- the ticket: the open trade, or the next check that is expected to trade
 function Ticket({ tk, size }) {
@@ -57,8 +55,8 @@ function Ticket({ tk, size }) {
   useEffect(() => { setLeft(open ? tk?.seconds_to_close : tk?.seconds_left); }, [tk?.seconds_left, tk?.seconds_to_close, open]);
   useEffect(() => { const t = setInterval(() => setLeft((x) => (x == null ? x : x - 1)), 1000); return () => clearInterval(t); }, []);
   if (!tk || tk.state === "none") return <Card><Empty>No check is scheduled.</Empty></Card>;
-  const lev = tk.kind ? levOf(tk.kind, size) : 0;
-  const lots = lotsFor(size.cap * (tk.part || 1), lev, tk.nlegs || 1, tk.size_price);
+  const lots = tk.kind ? Math.round(soloQty(size.cap, size.lev, { kind: tk.kind, part: tk.part, nlegs: tk.nlegs, spot: tk.size_price, jump: tk.jump }) * 1000) : 0;
+  const lev = size.cap > 0 ? (lots * (tk.nlegs || 1) * (tk.size_price || 0)) / 1000 / size.cap : 0;
   const lines = (tk.lines || []).map((l) => {
     if (!lots || lots === (tk.lines || [])[0]?.lots) return l;                 // the bot's own size: its own lots, to the lot
     const lt = l.side === "BUY" && l.share != null && l.share < 0.999 ? Math.floor(lots * l.share + 1e-6) : lots;
@@ -107,9 +105,9 @@ function Ticket({ tk, size }) {
         </table></div>) : tk.matches ? <p className="mt-3 text-[13px] text-slate-400">Delta has not listed the options for this expiry yet, or no strike is near the rule's price right now.</p> : null}
       {lines.length > 0 && (
         <div className="mt-1.5 text-[12px] text-slate-500">
-          {open ? <>At your size ({n(lev, 0)}x): net credit, wings paid, about <b className="text-slate-300">{usd(net, 0)}</b> · <b className={tone(tk.pnl_now_btc)}>P&L now {signedUsd(tk.pnl_now_btc != null && lots ? tk.pnl_now_btc * lots / 1000 : tk.pnl_now)}</b>
+          {open ? <>At your size ({n(lev, 1)}x): net credit, wings paid, about <b className="text-slate-300">{usd(net, 0)}</b> · <b className={tone(tk.pnl_now_btc)}>P&L now {signedUsd(tk.pnl_now_btc != null && lots ? tk.pnl_now_btc * lots / 1000 : tk.pnl_now)}</b>
               {botLots != null && botLots !== lots ? <span className="ml-2 text-slate-500">· the practice bot holds {n(botLots, 0)} lots, P&L now {signedUsd(tk.pnl_now)}</span> : null}</>
-            : <>A preview at prices now, at your size ({n(lev, 0)}x): sell at the bid, buy at the ask · 1 lot = 0.001 BTC · net credit, wings paid, about <b className="text-slate-300">{usd(net, 0)}</b>{botLots != null && botLots !== lots ? <span className="ml-2 text-slate-500">· the practice bot will trade {n(botLots, 0)} lots</span> : null}. The strikes are final one minute before the check.</>}
+            : <>A preview at prices now, at your size ({n(lev, 1)}x): sell at the bid, buy at the ask · 1 lot = 0.001 BTC · net credit, wings paid, about <b className="text-slate-300">{usd(net, 0)}</b>{botLots != null && botLots !== lots ? <span className="ml-2 text-slate-500">· the practice bot will trade {n(botLots, 0)} lots</span> : null}. The strikes are final one minute before the check.</>}
         </div>)}
       {tk.target_text && (
         <div className="mt-3 grid gap-2 md:grid-cols-3">
@@ -215,7 +213,7 @@ function BacktestTab({ bt, size }) {
   const [kind, setKind] = useState("all");
   const [showAll, setShowAll] = useState(false);
   const maxQty = (bt?.max_lots || 5000) * 0.001;
-  const R = useMemo(() => (bt ? sizeRows(bt.trades, (r, c) => Math.min(qtyFor(c * (r.part || 1), levOf(r.kind, size), r.nlegs || 1, r.spot), maxQty), size.cap) : null), [bt, size.cap, size.lev, maxQty]); // eslint-disable-line react-hooks/exhaustive-deps
+  const R = useMemo(() => (bt ? sizeRows(bt.trades, (r, c) => Math.min(soloQty(c, size.lev, r), maxQty), size.cap) : null), [bt, size.cap, size.lev, maxQty]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!bt || !R) return <Empty>The backtest is not on this server yet.</Empty>;
   const years = R.years.map((y) => y.year);
   const rows = R.rows.filter((r) => (year === "all" || r.day.startsWith(year)) && (kind === "all" || r.kind === kind)).reverse();
@@ -224,7 +222,7 @@ function BacktestTab({ bt, size }) {
   const mo = {}; R.rows.forEach((r) => { const k = r.day.slice(0, 7); mo[k] = (mo[k] || 0) + r.net; });
   const moVals = Object.values(mo), moWin = moVals.filter((x) => x > 0).length, moWorst = moVals.length ? Math.min(...moVals) : 0;
   const chip = (on) => `rounded-sm border px-1.5 py-0.5 font-mono text-[12px] ${on ? "border-amber-400/60 bg-amber-500/15 text-amber-200" : "border-line2 text-slate-400"}`;
-  const stress = bt.stress || {}, skips = [...bt.skipped_seat, ...bt.skipped_fall, ...(bt.skipped_wild || []), ...(bt.skipped_cheap || [])];
+  const skips = [...bt.skipped_seat, ...bt.skipped_fall, ...(bt.skipped_wild || []), ...(bt.skipped_cheap || [])];
   return (
     <div className="space-y-3">
       <Strip R={R} cap={size.cap} testid="solo-backtest" extra={<Tile label="Net, compounded" value={signedUsd(R.net_c, 0)} sub={`end balance ${usd(R.end_c, 0)} · at most ${n(bt.max_lots, 0)} lots a leg`} cls={tone(R.net_c)} />} />
@@ -249,14 +247,15 @@ function BacktestTab({ bt, size }) {
         </Card>
         <KindTable rows={R.rows} cap={size.cap} sub="at your size, fixed" />
       </div>
-      <Card title="Crash test at your size" sub="The average loss of the backtest's trades if BTC ends this far from the entry price, from each trade's own strikes and wings" pad={false} testid="solo-stress">
+      <Card title="Crash test at your size" sub="The average result of the backtest's trades if BTC jumps this far while the trade is open, from each trade's own strikes, protection and lots" pad={false} testid="solo-stress">
         <div className="overflow-x-auto scroll-thin"><table className="desk-table">
-          <thead><tr><th>Trade</th><th className="num">Leverage</th>{["3%", "5%", "8%", "10%"].map((m) => <th key={m} className="num">BTC ends {m} away</th>)}</tr></thead>
-          <tbody>{KINDS.map((k) => { const lev = levOf(k, size); return (
-            <tr key={k}><td className="whitespace-nowrap font-semibold text-slate-100">{KIND[k]}</td><td className="num">{n(lev, 0)}x</td>
-              {["0.03", "0.05", "0.08", "0.1"].map((m) => { const v = -(stress[k]?.[m] ?? 0) * lev; return <td key={m} className={`num ${tone(v)}`}>{signedUsd(v * size.cap, 0)} <span className="text-[12px] text-slate-500">({n(v * 100, 1)}%)</span></td>; })}</tr>); })}</tbody>
+          <thead><tr><th>Trade</th><th className="num">Average size</th>{(bt.moves || []).map((m) => <th key={m} className="num">BTC jumps {n(m * 100, 0)}%</th>)}<th className="num">Worst at 10%</th></tr></thead>
+          <tbody>{KINDS.map((k) => { const z = R.rows.filter((r) => r.kind === k), cap = Math.max(size.cap, 1), avg = (f) => (z.length ? z.reduce((a, r) => a + f(r), 0) / z.length : 0), worst = -Math.max(...z.map((r) => (r.moves?.[3] || 0) * r.qty), 0); return (
+            <tr key={k}><td className="whitespace-nowrap font-semibold text-slate-100">{KIND[k]}</td><td className="num">{n(avg((r) => (r.qty * (r.nlegs || 1) * r.spot) / cap), 1)}x</td>
+              {(bt.moves || []).map((m, i) => { const v = -avg((r) => (r.moves?.[i] || 0) * r.qty); return <td key={m} className={`num ${tone(v)}`}>{signedUsd(v, 0)} <span className="text-[12px] text-slate-500">({n((v / cap) * 100, 1)}%)</span></td>; })}
+              <td className={`num ${tone(worst)}`}>{signedUsd(worst, 0)} <span className="text-[12px] text-slate-500">({n((worst / cap) * 100, 1)}%)</span></td></tr>); })}</tbody>
         </table></div>
-        <p className="px-3 py-2 text-[12px] leading-snug text-slate-500">A Day Put has its wing on every lot, so a fall of 5% or 10% in the day costs about the same. A strangle's wing covers part of the lots: a big move overnight costs more the further it goes. Down for a Day Put; the worse side for a strangle.</p>
+        <p className="px-3 py-2 text-[12px] leading-snug text-slate-500">A Day Put has its wing on every lot, so a fall of 5% or 10% in the day costs about the same. A strangle's wing covers part of the lots: a big move overnight costs more the further it goes. The loss limit keeps every trade at or under 10% of the capital at a 10% jump. Down for a Day Put; the worse side for a strangle.</p>
       </Card>
       <Card title="Backtest trades" sub={`Newest first · ${rows.length} trades · backtest, not live trades`} pad={false} testid="solo-bt-journal"
         right={<div className="flex flex-wrap items-center gap-1">{["all", ...years].map((y) => (<button key={y} type="button" onClick={() => { setYear(y); setShowAll(false); }} className={chip(year === y)}>{y}</button>))}
@@ -288,7 +287,7 @@ function BacktestTab({ bt, size }) {
 function monthsOf(rows, size, maxLots) {
   const by = {}, curve = []; let bal = size.cap;
   for (const r of rows || []) {
-    const q = Math.min(qtyFor(size.cap * (r.part || 1), levOf(r.kind, size), r.nlegs || 1, r.spot), (maxLots || 5000) / 1000), k = r.day.slice(0, 7), net = r.net_btc * q, x = (by[k] = by[k] || { month: k, net: 0, trades: 0, wins: 0 });
+    const q = Math.min(soloQty(size.cap, size.lev, r), (maxLots || 5000) / 1000), k = r.day.slice(0, 7), net = r.net_btc * q, x = (by[k] = by[k] || { month: k, net: 0, trades: 0, wins: 0 });
     bal += net; curve.push([r.day, bal]); x.net += net; x.trades += 1; x.wins += net > 0 ? 1 : 0;
   }
   return { months: Object.values(by).map((x) => ({ ...x, win_rate: x.wins / x.trades })).sort((a, b) => (a.month < b.month ? -1 : 1)), curve };
@@ -371,9 +370,9 @@ export default function SoloPlan() {
   if (!d) return <Empty>Loading…</Empty>;
   const s = d.summary, m = d.market_now, size = vs.size;
   const { months, curve } = monthsOf(bt?.trades, size, bt?.max_lots);
-  const qty = (r, c) => qtyFor(c * (r.part || 1), levOf(r.kind, size), r.nlegs || 1, r.spot);
+  const qty = (r, c) => soloQty(c, size.lev, r);
   const P = sizeRows([...d.journal].reverse().map((j) => ({ ...j, day: j.expiry })), qty, size.cap);
-  const openRows = (d.open || []).map((o) => { const q = qty({ kind: o.kind, nlegs: o.nlegs, spot: o.spot, part: o.part }, size.cap); return { ...o, my_qty: q, my_pnl: o.pnl_now_btc != null ? o.pnl_now_btc * q : null }; });
+  const openRows = (d.open || []).map((o) => { const q = qty({ kind: o.kind, nlegs: o.nlegs, spot: o.spot, part: o.part, jump: o.jump }, size.cap); return { ...o, my_qty: q, my_pnl: o.pnl_now_btc != null ? o.pnl_now_btc * q : null }; });
   const openPnl = openRows.reduce((a, o) => a + (o.my_pnl || 0), 0);
   const sameSize = st.capital === size.cap && st.leverage === size.lev;
   const openKind = (d.open || [])[0]?.kind || null;
@@ -381,14 +380,14 @@ export default function SoloPlan() {
   const next = nextRow ? { kind: nextRow.pick, sure: !nextRow.seat_note } : null;
   return (
     <div className="space-y-3" data-testid="solo-plan">
-      <PageHead title={`${ONE}: ${ONE_V}`} sub="One trade at a time: a strangle at night or a Day Put by day, with four safety rules. Practice only, no orders are placed" right={<>
+      <PageHead title={`${ONE}: ${ONE_V}`} sub="One trade at a time: a strangle at night or a Day Put by day, with five safety rules. Practice only, no orders are placed" right={<>
         <span className={`rounded-md border border-line2 px-2.5 py-1 text-[13.5px] ${MKT[m?.market] || "text-slate-300"}`} data-testid="solo-market">Market now: <b>{m?.market || "—"}</b>, BTC {pct(m?.chg30)} in 30 days</span>
         <Link to="/lot-calculator?s=solo" className="rounded-sm border border-line2 px-2.5 py-1 text-[13.5px] text-amber-300 hover:text-amber-200">Lot Calculator</Link></>} />
       {!st.enabled && <Note tone="amber">Practice trading is paused: no check is traded until you start it again under Rule.</Note>}
       <TradeCall s="solo" />
       <PageTabs value={tab} onChange={setTab} note={s.trades ? `${s.trades} practice trades closed` : undefined} />
       {tab === "today" && <>
-        <OneSizeBar s="solo" vs={vs} forms={[["Day Put: Up", 1, "day_up"], ["Day Put: Range", 1, "day_range"], ["Night Strangle or Down Strangle", 2, "night"]]} />
+        <OneSizeBar s="solo" vs={vs} />
         <Ticket tk={tk} size={size} />
         {d.decision?.shields && <Card testid="solo-shield-card"><Shields rows={d.decision.shields} testid="solo-shields-today" /></Card>}
         <Zones d={d} now={m} />

@@ -138,6 +138,9 @@ def shield_rows(x):
     if kind in solo.WINGS:
         half = solo.part_of(kind, x.get("off_high")) == solo.HALF
         out.append({"key": "high", "label": "Lots", "now": "HALF" if half else "full", "need": "half within 1% of the 3-day high", "ok": True})
+    f = x.get("figures") or {}
+    if kind and f.get("jump_usd") is not None:
+        out.append({"key": "limit", "label": f"Loss if BTC jumps {solo.JUMP:.0%}", "now": f"${f['jump_usd']:,.0f}", "need": f"at most {solo.LIMIT:.0%} of the capital", "ok": True})
     return out
 
 
@@ -149,8 +152,8 @@ def from_row(key, x, now_ts, seat_open=False):
     if run and seat_open and st != "wait":
         run, why = False, "Another trade of the plan is still open. One trade at a time"
     out = {"key": key, "name": x["name"], "to": x["to"], "ts": x["ts"], "stage": st, "clock": _hm(x["ts"]), "trade": x.get("trade") or x["title"], "action": None if x["state"] == "unknown" else "TRADE" if run else "SKIP",
-           "why": why, "legs": legs, "lots": next((l["lots"] for l in legs if l["side"] == "SELL"), 0), "final": st != "wait", "do": [], "day": x.get("day"), "market": x.get("market"), "pick": x.get("pick"), "part": x.get("part") or 1.0}
-    if key == "solo":                                  # the four safety rules, each with its value now (owner, 31 Dec 2026)
+           "why": why, "legs": legs, "lots": next((l["lots"] for l in legs if l["side"] == "SELL"), 0), "final": st != "wait", "do": [], "day": x.get("day"), "market": x.get("market"), "pick": x.get("pick"), "part": x.get("part") or 1.0, "jump": (x.get("figures") or {}).get("jump"), "real_leverage": (x.get("figures") or {}).get("real_leverage")}
+    if key == "solo":                                  # the five safety rules, each with its value now (owner, 31 Dec 2026 and 1 Jan 2027)
         out["rows"] = shield_rows(x)
     if out["action"] == "TRADE":
         t = _hm(x["ts"])
@@ -175,7 +178,8 @@ async def board_calls(now_ts):
         s = size[key]
         for z in [c] if c else []:
             lev = s[solo.KINDS[rows[0]["pick"]]["lev"]] if key == "solo" and rows[0].get("pick") else s["leverage"]
-            z.update(capital=s["capital"], leverage=lev, delta_leverage=sp.type_leverage(lev), btc=(b.get("market") or {}).get("btc"))
+            lev = z.get("real_leverage") or lev             # the One Trade Plan: what the loss limit leaves of it (owner, 1 Jan 2027)
+            z.update(capital=s["capital"], leverage=lev, delta_leverage=None if key == "solo" and not z["legs"] else sp.type_leverage(lev), btc=(b.get("market") or {}).get("btc"))
             nxt = next((x for x in rows[1:] if x["state"] == "run"), None) if z["action"] == "SKIP" else None
             if nxt:
                 z["next"] = {"ts": nxt["ts"], "trade": nxt.get("trade") or nxt["title"]}

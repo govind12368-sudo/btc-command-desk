@@ -199,9 +199,22 @@ def plan_of(strat, d):
     if not any(x["side"] == "SELL" for x in legs):
         return None
     # the leverage typed on Delta is one step above the size's own, so the margin of the sold options leaves room for the protection and the fees (owner, 29 Dec 2026). The lots do not change.
-    lev = sp.type_leverage((d.get("settings") or {}).get("leverage") or 1)
+    z = d.get("settings") or {}
+    lev = sp.type_leverage(z.get("real") or z.get("leverage") or 1)      # the One Trade Plan: the leverage its lots really are (the loss limit, owner, 1 Jan 2027)
     return {"strat": strat, "paper_id": d["_id"], "name": name, "kind": d.get("kind") or strat, "expiry": d["expiry"], "entry_ts": te, "lev": float(lev or 1), "hold": hold, "close_ts": close, "spot": d.get("spot"), "legs": legs,
             "paper_capital": (d.get("settings") or {}).get("capital")}
+
+
+def worst_jump(t, p):
+    """What the trade would lose, in dollars at the practice bot's lots, if BTC jumped 10% up or down: each option's value there, less the premium. Written apart from solo.py on purpose."""
+    S, B, q = [x for x in t["legs"] if x["side"] == "SELL"], [x for x in t["legs"] if x["side"] == "BUY"], p.get("qty")
+    if not S or not q or not t.get("spot") or any(x.get("rule") is None for x in S):
+        return None
+    full, loss = max(x["lots"] for x in S), []
+    for s in (t["spot"] * 0.9, t["spot"] * 1.1):
+        worth = lambda x: max(x["k"] - s, 0.0) if x["type"] == "P" else max(s - x["k"], 0.0)
+        loss.append(sum(worth(x) - x["rule"] for x in S) - sum((worth(x) - (x.get("rule") or 0.0)) * x["lots"] / full for x in B))
+    return max(max(loss), 0.0) * q
 
 
 def pick(kind, spot, strikes):
@@ -211,7 +224,7 @@ def pick(kind, spot, strikes):
     if kind in ("night", "down"):
         return [("SELL", "P", near("P", spot * 0.96)), ("SELL", "C", near("C", spot * 1.04))]
     if kind in ("day_up", "day_range"):
-        k = near("P", spot * (0.995 if kind == "day_up" else 0.99))      # Range: 1% below since 30 Dec 2026
+        k = near("P", spot * (0.995 if kind == "day_up" else 0.994))     # Range: 0.6% below since 1 Jan 2027
         low = {"P": [x for x in strikes.get("P") or [] if k is not None and x < k - 0.004 * spot]}
         w = min(low["P"], key=lambda x: (abs(x - (k - 0.03 * spot)), x)) if low["P"] else None
         return [("SELL", "P", k), ("BUY", "P", w)]
@@ -784,7 +797,7 @@ def verify(t, paper=None, others=()):
         mt = "Up" if chg > 0.05 else "Down" if chg < -0.05 else "Range"
         want = solo.TABLE[p["check"]].get(mt)
         add("Right trade for the market", want == t["kind"], f"BTC {chg:+.1%} over 30 days = {mt}: the table says {solo.KINDS[want]['name'] if want else 'no trade'}")
-        if p.get("version") == solo.VERSION and not t.get("drill"):     # the four safety rules, worked out again here (owner, 31 Dec 2026)
+        if p.get("version") == solo.VERSION and not t.get("drill"):     # the five safety rules, worked out again here (owner, 31 Dec 2026 and 1 Jan 2027)
             k, bad = t["kind"], []
             if k != "day_range" and not (p.get("dvol") is not None and p["dvol"] < 70):
                 bad.append("the volatility index is not under 70")
@@ -797,7 +810,11 @@ def verify(t, paper=None, others=()):
                 b, s_ = next((x["k"] for x in t["legs"] if x["side"] == "BUY"), None), next((x["k"] for x in t["legs"] if x["side"] == "SELL"), None)
                 if b and s_ and s_ - b < 0.004 * t["spot"]:
                     bad.append("the protection is too close")
-            add("Safety rules kept", not bad, "; ".join(bad) if bad else "volatility, premium and lots are inside the four rules")
+            lost = worst_jump(t, p)
+            cap = (p.get("settings") or {}).get("capital")
+            if lost is not None and cap and lost > cap * 0.10 * (p.get("part") or 1.0) * 1.03:      # 3%: the prices of the orders are not the prices the lots were made from
+                bad.append(f"a 10% jump could cost ${lost:,.0f}, more than the loss limit")
+            add("Safety rules kept", not bad, "; ".join(bad) if bad else "volatility, premium, lots and the loss limit are inside the five rules")
     elif t["strat"] == "picks" and not t.get("drill"):                  # the three price checks, worked out again here from the stored prices, at 17:01 and at 17:03 (owner, 31 Dec 2026)
         def fails(v):
             P, C = (v or {}).get("put") or {}, (v or {}).get("call") or {}
@@ -1066,8 +1083,13 @@ async def rehearse(mode, by, strat="solo", lots=None):
     if any(k is None for _, _, k in want):
         raise ValueError("Delta has not listed the strikes this rehearsal needs")
     sym = {(x["type"], x["k"]): s for s, x in chain.items()}
-    n = lots or (1 if mode == TESTNET else max(1, int(cap * lev / max(1, sum(1 for s, _, _ in want if s == "SELL")) / spot / CV)))
     rule = lambda s, ty, k: (lambda m: None if m is None else (sp.slip_buy(m) if s == "BUY" else sp.slip_sell(m)))(chain[sym[(ty, k)]].get("mark"))
+    n = max(1, int(cap * lev / max(1, sum(1 for s, _, _ in want if s == "SELL")) / spot / CV))
+    if strat == "solo":                                                 # its loss limit, as in the practice bot
+        cash = sum((1 if s == "SELL" else -1) * (rule(s, ty, k) or 0.0) for s, ty, k in want)
+        n = max(1, round(solo.trade_qty(cap, lev, spot, sum(1 for s, _, _ in want if s == "SELL"), 1.0,
+                                        solo.jump_loss(spot, [(ty, k) for s, ty, k in want if s == "SELL"], [(ty, k, 1.0) for s, ty, k in want if s == "BUY"], cash)) / CV))
+    n = lots or (1 if mode == TESTNET else n)
     legs = [{"sym": sym[(ty, k)], "side": s, "type": ty, "k": k, "lots": n, "rule": rule(s, ty, k)} for s, ty, k in sorted(want, key=lambda x: x[0] != "BUY")]
     plan = {"strat": strat, "paper_id": f"drill-{int(time.time())}", "name": f"{name} rehearsal", "kind": kind, "expiry": day.isoformat(), "entry_ts": time.time(), "lev": float(sp.type_leverage(lev)), "hold": False, "spot": spot, "legs": legs}
     cfg0 = await settings()

@@ -470,7 +470,7 @@ function MtPlanCalc({ v, setV, levs }) {
 // ---------------------------------------------------------------- One Trade Plan (owner, 23 Dec 2026; first named Solo Plan): one of its four trades at a time
 const SOLO_TRADES = [["night", "Night Strangle"], ["down", "Down Strangle"], ["day_up", "Day Put: Up"], ["day_range", "Day Put: Range"]];
 const SOLO_WHEN = { night: "23:30 the evening before, in a Range market", down: "23:30 the evening before, in a Down market", day_up: "09:30, in an Up market", day_range: "12:30, in a Range market" };
-const SOLO_LEV = { night: "5", down: "5", day_up: "8", day_range: "10" };      // the sizes the practice bot opens on
+const SOLO_LEV = { night: "12.5", down: "12.5", day_up: "20", day_range: "17.5" };      // the highest leverage of each trade at the page's 25x; the loss limit usually allows less
 
 /** One Trade Plan: the rule of the chosen trade, its lots by Delta's margin rule, the credit and the largest loss. Server: backend/solocalc.py. */
 function SoloCalc({ v, setV, asked, page }) {
@@ -481,7 +481,7 @@ function SoloCalc({ v, setV, asked, page }) {
   const [busy, setBusy] = useState(false);
   const trade = v.trade, two = trade === "night" || trade === "down";
   const lev = v.levs?.[trade] ?? SOLO_LEV[trade];
-  const [half, setHalf] = useState(null);                 // Four Shield: half the lots of a Day Put near the 3-day high; null = what the rule says now
+  const [half, setHalf] = useState(null);                 // Five Shield, rule 3: half the lots of a Day Put near the 3-day high; null = what the rule says now
   const set = (k, manual = false) => (e) => { const x = e.target.value; setV((s) => ({ ...s, [k]: x })); if (manual) setLive(false); };
   const seq = useRef(0), chosen = useRef(!!asked);
   const fetchLive = async () => {
@@ -541,7 +541,7 @@ function SoloCalc({ v, setV, asked, page }) {
             <div className="grid grid-cols-2 gap-x-3 gap-y-2.5">
               <Field label="Capital ($)"><NumIn data-testid="solo-capital" value={v.capital} onChange={set("capital")} /></Field>
               <Field label="Keep free ($)"><NumIn data-testid="solo-keep" value={v.keep_free} onChange={set("keep_free")} /></Field>
-              <Field label="Leverage (x)" hint={`One Trade Plan page: ${page?.levs?.[trade] ?? SOLO_LEV[trade]}x`}><NumIn data-testid="solo-leverage" value={lev} onChange={(e) => { const x = e.target.value; setV((s) => ({ ...s, levs: { ...(s.levs || {}), [trade]: x } })); }} /></Field>
+              <Field label="Highest leverage (x)" hint={`One Trade Plan page: ${page?.levs?.[trade] ?? SOLO_LEV[trade]}x`}><NumIn data-testid="solo-leverage" value={lev} onChange={(e) => { const x = e.target.value; setV((s) => ({ ...s, levs: { ...(s.levs || {}), [trade]: x } })); }} /></Field>
               <Field label="BTC price ($)" hint={live ? "live from Delta" : "typed by you"}><NumIn data-testid="solo-price" value={v.price} onChange={set("price", true)} /></Field>
             </div>
             {!two && <div className="mt-3 flex flex-wrap items-center justify-between gap-2" data-testid="solo-part"><span className="text-[13px] text-slate-300">{same && q?.part ? (q.part < 1 ? "BTC is within 1% of its 3-day high: the rule sells half" : "Not near the 3-day high: the rule sells all") : "Half the lots within 1% of the 3-day high"}</span>
@@ -588,6 +588,7 @@ function SoloCalc({ v, setV, asked, page }) {
                 <Tile label={two ? "Loss if BTC moves 10%" : "Loss if BTC falls 5%"} value={big ? signedUsd(big.pnl) : "—"} sub={big ? `${pct(big.pnl / res.capital)} of the capital · by ${res.end}` : ""} cls={big && big.pnl < 0 ? "text-red-300" : "text-slate-50"} />
                 <Tile label="Worst trade in the backtest" value={signedUsd(res.bt.worst)} sub={`${n(res.bt.trades, 0)} trades, ${n(res.bt.win * 100, 1)}% won · at this size`} cls="text-red-300" />
               </div>
+              <p className="rounded-md border border-line bg-panel/60 px-3 py-2 text-[13.5px] text-slate-200" data-testid="solo-limit">{res.limit_lots == null ? "A 10% jump of BTC costs nothing here, so the leverage sets the lots." : <>Loss limit: a 10% jump of BTC may cost at most <b className="font-mono text-slate-50">{usd(res.capital * res.limit * (res.part || 1), 0)}</b>, so at most <b className="font-mono text-slate-50">{n(res.limit_lots, 0)} lots</b>. The leverage would allow {n(res.lev_lots, 0)}. The smaller one counts: about {n(res.real_leverage, 1)}x your capital.</>}</p>
               <WhatIf key={trade} res={res} />
               <Card title={`Profit or loss by where BTC is at ${res.end}`} sub="Move the pointer over the chart"><Payoff res={res} /></Card>
               <Card title="The legs" pad={false} sub={`${res.leverage}x · Delta blocks $${n(res.margin_per_btc, 0)} per 1 BTC sold${res.hedged ? " · the wing is paid in full" : ""}`}><LegsTable res={res} /></Card>
@@ -595,7 +596,8 @@ function SoloCalc({ v, setV, asked, page }) {
               <Expand label="How it is calculated">
                 <ul className="list-disc space-y-1 pl-5 text-[13px] leading-relaxed text-slate-400">
                   <li>Lots by Delta's margin rule: each sold leg needs BTC price ÷ leverage per 1 BTC plus the fee to open and close; a bought wing is paid in full. A strangle splits the money over its two sold legs. Lots are rounded down (1 lot = 0.001 BTC).</li>
-                  <li>The practice bot and the backtest size a trade as capital × leverage ÷ sold legs ÷ BTC price ({n(res.paper_lots, 0)} lots here): a few lots more, because they do not set the wing and the fees aside first.</li>
+                  <li>The loss limit: the lots at which a 10% jump of BTC, up or down, costs at most 10% of the capital (half of that when the rule sells half the lots). It works out the value of all the options there, less the money you got.</li>
+                  <li>The practice bot and the backtest use the smaller of the loss limit and capital × leverage ÷ sold legs ÷ BTC price ({n(res.paper_lots, 0)} lots here): a few lots more, because they do not set the wing and the fees aside first.</li>
                   <li>The chart and the losses use what the options are worth at expiry for each BTC price. {`This trade is bought back at ${res.end || "16:45"} at the latest, before expiry, so near the sold strike the real result is a little worse.`}</li>
                   <li>{res.target_note} {res.sl_note}</li>
                   <li>Fees: {pct(res.fee_rate, 2)} of position value per side, capped at {pct(res.fee_cap)} of the premium, plus {pct(res.gst, 0)} GST.</li>

@@ -35,17 +35,17 @@ export function StepsRule({ items, testid }) {
   );
 }
 
-/** The four safety rules of the One Trade Plan (owner, 31 Dec 2026, "Four Shield") with their values now. rows: backend/solo.py shields_now. */
+/** The five safety rules of the One Trade Plan (owner, 1 Jan 2027, "Five Shield") with their values now. rows: backend/solo.py shields_now. */
 export function Shields({ rows, testid = "solo-shields" }) {
   if (!rows?.length) return null;
   return (
     <div data-testid={testid}>
-      <h3 className="text-[14.5px] font-semibold text-slate-50">Four safety rules</h3>
+      <h3 className="text-[14.5px] font-semibold text-slate-50">Five safety rules</h3>
       <ol className="mt-1.5 divide-y divide-line/60 border-y border-line/60">{rows.map((x, i) => (
         <li key={x.key} className="grid gap-x-5 gap-y-0.5 py-2 md:grid-cols-[210px_minmax(0,1.3fr)_minmax(0,1fr)]" data-testid={`shield-${x.key}`}>
           <b className="text-[14px] font-semibold text-slate-100"><span className="mr-2 font-mono text-plan">{i + 1}</span>{x.name}</b>
           <span className="text-[13.5px] leading-snug text-slate-200">{x.rule}<span className="block text-[13px] text-slate-400">{x.why}</span></span>
-          {x.now && <span className={`text-[13.5px] leading-snug ${x.ok === false ? "text-amber-300" : x.ok ? "text-teal-300" : "text-slate-400"}`}>{x.key === "cover" ? "" : "Now: "}{x.now}</span>}
+          {x.now && <span className={`text-[13.5px] leading-snug ${x.ok === false ? "text-amber-300" : x.ok ? "text-teal-300" : "text-slate-400"}`}>{x.key === "cover" || x.key === "limit" ? "" : "Now: "}{x.now}</span>}
         </li>))}</ol>
     </div>
   );
@@ -76,14 +76,15 @@ export function PlanRule({ trades, size, next, openKind, shields }) {
             <Row k="Buy to protect" cls="text-teal-300" v={t.short.wing} />
             <Row k="Target" v={t.take ? <>Buy back at <b className="text-teal-300">{Math.round(t.take * 100)}% profit</b> of the premium</> : "None"} />
             <Row k="Close" v={<>{t.take ? "Target not reached: close at " : "Always close at "}<b className="font-mono">{t.close}</b></>} />
-            <Row k="Size" v={<><b className="font-mono">{x(lev(t))}x</b>{t.nlegs > 1 ? ` (${x(lev(t) / 2)}x on the put, ${x(lev(t) / 2)}x on the call)` : " on the put, half of it within 1% of the 3-day high"}</>} />
+            <Row k="Size" v={<>By the loss limit, at most <b className="font-mono">{x(lev(t))}x</b>{t.nlegs > 1 ? " for the put and the call together" : ". Half the lots within 1% of the 3-day high"}</>} />
           </dl>
           <p className="mt-1.5 text-[12px] text-slate-400">Backtest: {n(t.bt.trades, 0)} trades, {n(t.bt.win * 100, 1)}% won</p>
         </div>); })}</div>
       <Shields rows={shields} />
       <Always items={["One trade at a time. If a trade is still open, the next check is skipped.", "No stop. On a Day Put the option you buy limits the loss fully. On a strangle it covers only part of the lots on many nights, so a very big BTC move can lose more. Never sell without it.",
         "Every trade is closed before 16:57, so the money is free for Option Picks at 17:02.",
-        `Size: every trade has its own, all from the page's one leverage of ${x(size.lev)}x. The strangles are half, because a big move at night can cost more than their protection covers.`,
+        `Size: the lots are set so that a 10% jump of BTC costs at most 10% of your capital, $${n(size.cap / 10, 0)} now. The ${x(size.lev)}x on the page is only the highest leverage; the loss limit usually allows 3x to 4x.`,
+        "A jump of more than 10% costs no more on a Day Put. On a strangle it can, when the protection covers only part of the lots.",
         "Never on a Saturday expiry: that day belongs to the Saturday Fly."]} />
     </Frame>
   );
