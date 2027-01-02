@@ -194,3 +194,45 @@ def test_a_volatile_friday_says_skip_once(monkeypatch):
     assert sent == [("sigcheck-flyskip-2027-01-01", "Saturday Fly: SKIP this week")]
     box["share"] = 1.0
     assert run(sc.fly_skip(ts(1, 21, 28))) is None and len(sent) == 1
+
+
+def test_plan_skip_is_said_two_minutes_before(monkeypatch):
+    import types
+    import solo
+    import tradecall
+    sent, box = [], {"action": "SKIP", "reason": "wild"}
+    ts = lambda h, m, s=0: __import__("datetime").datetime(2027, 1, 2, h, m, s, tzinfo=sc.IST).timestamp()
+    entry = ts(23, 30)
+
+    async def cfg():
+        return {"enabled": box.get("enabled", True)}
+
+    async def calls(now_ts):
+        return {"solo": {"name": "One Trade Plan", "to": "/solo-plan", "ts": entry, "clock": "23:30", "why": "BTC is wild", **box}}
+
+    async def on(k):
+        return True
+
+    async def send(key, source, subject, lines, link):
+        sent.append((key, subject, dict(lines)["Why"]))
+    monkeypatch.setattr(solo, "settings", cfg); monkeypatch.setattr(tradecall, "board_calls", calls)
+    monkeypatch.setattr(solo, "next_check", lambda now: {"ts": entry})
+    monkeypatch.setitem(sys.modules, "myalerts", types.SimpleNamespace(on=on, send=send))
+    monkeypatch.setattr(sc, "_SKIPPED", set())
+    assert run(sc.plan_skip(ts(23, 27, 50))) is None                                                       # too early
+    for k, v in (("reason", "market"), ("action", "TRADE"), ("action", None), ("enabled", False)):           # no trade in this market, a trade, no price yet, paused: not a skip
+        old = dict(box); box[k] = v
+        assert run(sc.plan_skip(ts(23, 28, 1))) is None and not sent
+        box.clear(); box.update(old)
+    run(sc.plan_skip(ts(23, 28, 1))); run(sc.plan_skip(ts(23, 29)))
+    assert sent == [(f"sigcheck-soloskip-{entry}", "One Trade Plan: SKIP in 2 minutes", "BTC is wild")]      # once
+    run(sc._tell({"key": "solo", "ts": entry}, None, None))
+    assert len(sent) == 1                                                                                    # and never TRADE beside it
+
+
+def test_a_call_says_which_rule_skipped_it():
+    import tradecall
+    row = {"name": "One Trade Plan", "to": "/solo-plan", "ts": 1000.0, "state": "no", "reason": "cheap", "why": "w", "title": "t", "trade": None}
+    assert tradecall.from_row("solo", row, 950.0)["reason"] == "cheap"
+    c = tradecall.from_row("solo", {**row, "state": "run", "reason": "trade", "trade": "Night Strangle"}, 950.0, seat_open=True)
+    assert c["action"] == "SKIP" and c["reason"] == "seat"

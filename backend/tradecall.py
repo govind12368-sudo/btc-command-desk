@@ -158,10 +158,11 @@ def from_row(key, x, now_ts, seat_open=False):
     legs = _legs((x.get("figures") or {}).get("lines"))
     run, why = x["state"] == "run", x.get("why")
     st = stage(now_ts, x["ts"])
+    reason = x.get("reason")
     if run and seat_open and st != "wait":
-        run, why = False, "Another trade of the plan is still open. One trade at a time"
+        run, reason, why = False, "seat", "Another trade of the plan is still open. One trade at a time"
     out = {"key": key, "name": x["name"], "to": x["to"], "ts": x["ts"], "stage": st, "clock": _hm(x["ts"]), "trade": x.get("trade") or x["title"], "action": None if x["state"] == "unknown" else "TRADE" if run else "SKIP",
-           "why": why, "legs": legs, "lots": next((l["lots"] for l in legs if l["side"] == "SELL"), 0), "final": st != "wait", "do": [], "day": x.get("day"), "market": x.get("market"), "pick": x.get("pick"), "part": x.get("part") or 1.0, "jump": (x.get("figures") or {}).get("jump"), "real_leverage": (x.get("figures") or {}).get("real_leverage")}
+           "why": why, "reason": reason, "legs": legs, "lots": next((l["lots"] for l in legs if l["side"] == "SELL"), 0), "final": st != "wait", "do": [], "day": x.get("day"), "market": x.get("market"), "pick": x.get("pick"), "part": x.get("part") or 1.0, "jump": (x.get("figures") or {}).get("jump"), "real_leverage": (x.get("figures") or {}).get("real_leverage")}
     if key == "solo":                                  # the five safety rules, each with its value now (owner, 31 Dec 2026 and 1 Jan 2027)
         out["rows"] = shield_rows(x)
     elif key == "fly":

@@ -183,6 +183,8 @@ def message(x, c, o):
 async def _tell(x, c, o):
     try:
         import myalerts
+        if x["key"] == "solo" and x["ts"] in _SKIPPED:       # the page says SKIP (another trade is still open): never a TRADE message beside it
+            return
         if x["key"] not in ("closing", "picks") and await myalerts.on("sigcheck"):       # Closing Bell sends the message of this trade at the same minute
             await myalerts.send(f"sigcheck-{x['key']}-{x['ts']}", "sigcheck", *message(x, c, o), x["to"])
     except Exception:
@@ -204,8 +206,33 @@ async def fly_skip(now_ts):
     return v
 
 
+_SKIPPED = set()                                      # the entries of the One Trade Plan whose SKIP was said
+
+
+async def plan_skip(now_ts):
+    """Two minutes before a check of the One Trade Plan that its rules skip: say SKIP, once (owner, 2 Jan 2027: "2 min before of trade trade or skip like option picks"). The call is the page's own (tradecall.py).
+    A check whose market type has no trade at all is not a skip and is not announced, and a price that cannot be read yet is no answer: it looks again until the entry."""
+    import solo
+    n = solo.next_check(datetime.fromtimestamp(now_ts, IST))
+    if not n or n["ts"] - now_ts > BEFORE or n["ts"] in _SKIPPED or not (await solo.settings())["enabled"]:
+        return None
+    import tradecall
+    c = (await tradecall.board_calls(now_ts)).get("solo")
+    if not c or c["ts"] != n["ts"] or c["action"] != "SKIP" or c.get("reason") == "market":
+        return None
+    import myalerts
+    if await myalerts.on("sigcheck"):
+        await myalerts.send(f"sigcheck-soloskip-{n['ts']}", "sigcheck", f"{c['name']}: SKIP in 2 minutes", [("Check", f"{c['clock']} IST"), ("Why", c["why"]), ("Do now", "Do not open a trade at this time")], c["to"])
+    _SKIPPED.add(n["ts"])
+    return c
+
+
 async def step(now_ts=None):
     now_ts = now_ts or time.time()
+    try:
+        await plan_skip(now_ts)
+    except Exception:
+        log.exception("plan skip message")
     try:
         await fly_skip(now_ts)
     except Exception:
