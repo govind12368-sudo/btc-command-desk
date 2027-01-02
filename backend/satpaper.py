@@ -627,8 +627,8 @@ def skipped_weeks(docs):
     """Every skipped week since April 2024, newest first: the backtest's, and the practice bot's own in their place once it ran."""
     import satfly
     own = {v["day"]: v for v in (skipped_view(d) for d in docs if d.get("status") == "skipped") if v}
-    traded = {d["expiry"] for d in docs if d.get("status") != "skipped"}                       # weeks the bot traded under an earlier rule are in its journal
-    old = {x["day"]: {**{k: x.get(k) for k in ("day", "reason", "spot", "body", "wing_put", "wing_call", "credit", "settle", "rv30", "iv", "dvol", "net_btc")}, "status": "closed", "live": False} for x in satfly.history().get("skipped") or [] if x.get("net_btc") is not None and x["day"] not in traded}
+    traded = {d["expiry"] for d in docs if d.get("status") != "skipped"}                       # weeks the bot traded under an earlier rule: they are in its journal, and today's rule would skip them, so they count here and say so
+    old = {x["day"]: {**{k: x.get(k) for k in ("day", "reason", "spot", "body", "wing_put", "wing_call", "credit", "settle", "rv30", "iv", "dvol", "net_btc")}, "status": "closed", "live": False, "traded": x["day"] in traded} for x in satfly.history().get("skipped") or [] if x.get("net_btc") is not None}
     return [v for _, v in sorted({**old, **own}.items(), reverse=True)]
 
 

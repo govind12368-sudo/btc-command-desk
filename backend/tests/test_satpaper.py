@@ -443,7 +443,8 @@ def test_the_skipped_weeks_of_the_backtest():
     with open(os.path.join(os.path.dirname(satfly.HISTORY_FILE), "satfly_history_safer2.json")) as f:                               # the thin weeks are the trades of the version before, unchanged
         old = {t["day"]: round(t["gross_btc"] - t["fees_btc"], 4) for t in json.load(f)["trades"]}
     assert all(x["net_btc"] == old[x["day"]] for x in w if x["reason"] == "thin")
-    assert not any(x["day"] == w[0]["day"] for x in sp.skipped_weeks([{"expiry": w[0]["day"], "status": "closed"}]))               # a week the bot traded under an earlier rule is not listed twice
+    x = sp.skipped_weeks([{"expiry": w[0]["day"], "status": "closed"}])                                                             # a week the bot traded under an earlier rule stays in the list once, and says so
+    assert len(x) == 71 and x[0]["traded"] and not any(y["traded"] for y in x[1:]) and not w[0]["traded"]
 
 
 def test_no_other_part_counts_a_skipped_week():

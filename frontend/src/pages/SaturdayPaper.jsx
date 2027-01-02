@@ -97,11 +97,11 @@ function SkippedWeeks({ rows, size }) {
   const R = (rows || []).map((r) => {
     const q = lotsAt(size.cap, size.lev, { spot: r.spot }) / 1000;
     return { key: r.day, reason: r.reason, usd: r.net_btc == null ? null : r.net_btc * q, now: r.now_btc == null ? null : r.now_btc * q,
-      cells: [<span className="whitespace-nowrap font-mono">{r.day}</span>, <span className="whitespace-nowrap">{WHY[r.reason] || r.reason}</span>, p1(r.rv30), r.iv && r.dvol ? `${Math.round((r.iv * 1e4) / r.dvol)}%` : "—", `${n(r.wing_put, 0)} · ${n(r.body, 0)} · ${n(r.wing_call, 0)}`, r.settle ? n(r.settle, 0) : "—"] };
+      cells: [<span className="whitespace-nowrap font-mono">{r.day}</span>, <span className="whitespace-nowrap">{WHY[r.reason] || r.reason}{r.traded && <span className="block text-[12px] text-slate-400">traded under the older rule</span>}</span>, p1(r.rv30), r.iv && r.dvol ? `${Math.round((r.iv * 1e4) / r.dvol)}%` : "—", `${n(r.wing_put, 0)} · ${n(r.body, 0)} · ${n(r.wing_call, 0)}`, r.settle ? n(r.settle, 0) : "—"] };
   });
   return <SkippedTrades testid="sp-skipped" what="weeks" rows={R} groups={Object.entries(WHY)} sub={`followed in the background at $${n(size.cap, 0)} × ${n(size.lev, 0)}x, after fees · not traded, in no total of this site`}
     heads={[["Saturday"], ["Why skipped"], ["Volatility", true, "BTC's 30-day volatility at the entry; above 55.2% there is no trade"], ["IV / index", true, "Entry IV as a share of the volatility index; under 70% there is no trade"], ["Put wing · sold · call wing", true], ["BTC at 17:30", true]]}
-    note="Every skipped Saturday since April 2024, at the same strikes, prices and fees as a real trade. Weeks up to December 2026 are from the backtest, later weeks from the live prices." />;
+    note="Every skipped Saturday since April 2024, at the same strikes, prices and fees as a real trade. Weeks up to December 2026 are from the backtest, later weeks from the live prices. A few weeks were traded in practice before this rule existed: today it would skip them, so they count here too." />;
 }
 
 function Switch({ s, onSaved }) {
