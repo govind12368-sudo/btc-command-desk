@@ -155,3 +155,32 @@ def test_the_warning_is_on_every_page_of_the_admin():
     assert "{isAdmin && <Suspense fallback={null}><CallBar path={loc.pathname} /></Suspense>}" in lay
     bar = call[call.index("export function CallBar"):call.index("/** Two or more calls still to come")]
     assert "call-blink" in bar and "border-red-500" in bar and "SKIP, DO NOT TRADE" in bar and "c.ts - 120" in bar and 'c.reason !== "market"' in bar
+    assert "const a = old ? null : c.action" in bar and "visibilitychange" in bar                                        # an old call is never shown as the call of now
+
+
+def test_the_call_is_what_the_bot_does(monkeypatch):
+    """The page's call two minutes before and the practice bot's own decision at the entry, on the same made-up markets: always the same answer for the same reason."""
+    import asyncio
+    import itertools
+    from datetime import datetime
+    from test_solo import solo                                                                                           # the very module engine() prepares (other tests load a fresh one)
+    from test_solo import CFG, Market, T_NIGHT, T_RANGE, T_UP, THU, day_put_marks, engine, strangle_marks
+    for (check, te), chg, p24, dvol, cheap, held in itertools.product((("night", T_NIGHT), ("up", T_UP), ("range", T_RANGE)), (-0.0501, 0.0, 0.0501), (45000.0, 46200.0), (69.99, 70.0), (False, True), (False, True)):
+        m = Market(chg, p24=p24)
+        m.dvol = dvol
+        if check == "night":
+            strangle_marks(m)
+            if cheap:
+                m.set("P-BTC-43200", (0, 15.0))
+        else:
+            day_put_marks(m)
+            m.set("P-BTC-44800", (0, 300.0))
+        engine(monkeypatch, m)
+        docs = [{"_id": "h", "expiry": THU.isoformat(), "check": "night", "slot": "down", "status": "open", "kind": "day_up", "name": "Day Put: Up", "take": None, "close_at": te + 3600, "rule": {"entry_ts": te - 3600}}] if held else []
+        m.now = te + 61
+        d = asyncio.run(solo.check_step(THU, check, te + 61, docs, CFG))
+        pays = {te: solo.pay_of([15.0 if cheap else 30.0, 25.0], 45000.0)} if check == "night" else {}
+        row = next(r for r in solo.coming(datetime.fromtimestamp(te - 119, solo.IST), {te: 45000 / (1 + chg)}, 45000.0, docs=docs, p24s={te: p24}, dvol=dvol, pays=pays) if r["ts"] == te)
+        c = tc.from_row("solo", row, te - 119)
+        assert c["stage"] == "call" and (c["action"] == "TRADE") == (d["status"] == "open"), (check, chg, p24, dvol, cheap, held)
+        assert c["action"] == "TRADE" or c["reason"] == d["reason"]

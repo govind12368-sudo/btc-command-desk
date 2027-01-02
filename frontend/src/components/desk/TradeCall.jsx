@@ -60,21 +60,22 @@ function Quiet({ c, now, link }) {
 const SHOWN = new Set(["/", "/strategy-board"]);
 export function CallBar({ path }) {
   const [near, setNear] = useState(false);
-  const { data: d } = useFetch("/trade-call?s=all", near ? 5000 : 60000, { topic: null });
-  const now = useNow(d?.now), got = useRef(0);
-  useEffect(() => { if (d) got.current = Date.now(); }, [d]);
+  const { data: d, reload } = useFetch("/trade-call?s=all", near ? 5000 : 60000, { topic: null });
+  useEffect(() => { const f = () => { if (!document.hidden) reload(); }; document.addEventListener("visibilitychange", f); return () => document.removeEventListener("visibilitychange", f); }, [reload]);   // a phone that was locked reads the call at once
+  const now = useNow(d?.now), [got, setGot] = useState(0);
+  useEffect(() => { if (d) setGot(Date.now()); }, [d]);
   const close = (d?.calls || []).some((c) => now >= c.ts - 200 && now < c.ts + 120);
   useEffect(() => { setNear(close); }, [close]);
   if (SHOWN.has(path)) return null;
-  const old = Date.now() - got.current > 20000;
+  const old = Date.now() - got > 20000;                             // never show an old TRADE or SKIP as the call of now
   const list = (d?.calls || []).filter((c) => now >= c.ts - 120 && now < c.ts + 120 && c.reason !== "market" && c.to.split("?")[0] !== path && !(c.key === "picks" && path === "/closing-bell"));
   if (!list.length) return null;
   return <div className="sticky top-[70px] z-30">{list.map((c) => {
-    const a = old && near ? null : c.action, skip = a === "SKIP" || (a && c.stop), wait = c.ts - now;
+    const a = old ? null : c.action, skip = a === "SKIP" || (a && c.stop), wait = c.ts - now;
     return (
       <Link key={c.key} to={c.to} role="alert" data-testid={`call-bar-${c.key}`} className={`flex flex-wrap items-center gap-x-5 gap-y-0.5 border-b-4 px-4 py-2.5 ${skip ? "border-red-500 bg-[#3a0b10]" : a ? "border-teal-400 bg-[#06302b]" : "border-amber-400 bg-[#33260a]"}`}>
         <b className={`call-blink text-[23px] font-black leading-none tracking-tight sm:text-[34px] ${skip ? "text-red-400" : a ? "text-teal-300" : "text-amber-300"}`}>{a && c.stop ? "DO NOT SELL" : skip ? "SKIP, DO NOT TRADE" : a || "WAIT"}</b>
-        <span className="order-last min-w-0 basis-full text-[15px] leading-snug text-slate-50 sm:order-none sm:flex-1 sm:basis-0"><b>{c.name}</b>. {a ? `${c.why || c.trade}.` : "Prices are being read. Do not trade yet."}</span>
+        <span className="order-last min-w-0 basis-full text-[15px] leading-snug text-slate-50 sm:order-none sm:flex-1 sm:basis-0"><b>{c.name}</b>. {a ? `${c.why || c.trade}.` : old ? "No new prices for 20 seconds. Do not trade until TRADE or SKIP is here again." : "Prices are being read. Do not trade yet."}</span>
         <span className="ml-auto font-mono text-[18px] font-bold text-amber-300">{wait > 0 ? `${c.clock} in ${left(wait)}` : `${c.clock} now`}</span>
       </Link>);
   })}</div>;
