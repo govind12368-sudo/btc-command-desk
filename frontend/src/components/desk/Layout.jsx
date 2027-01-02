@@ -16,6 +16,7 @@ import { DeskLine, CommandBar, CommandButton, BottomBar, useCommandKey, useRecen
 import { Chip } from "./ui";
 import { ago } from "@/lib/fmt";
 import { toast } from "sonner";
+const CallBar = React.lazy(() => import("@/components/desk/TradeCall").then((m) => ({ default: m.CallBar })));
 
 export const ADMIN_ONLY = new Set(["/strategy-board", "/real-account", "/straddle-bot", "/option-bot", "/market-plan", "/night-range", "/solo-plan", "/closing-bell", "/combined", "/combined-10k", "/strategy-results", "/lot-calculator", "/capital-plan", "/auto-trade", "/settings", "/audit", "/upgrades", "/account", "/users", "/server", "/data-health"]);
 
@@ -343,6 +344,7 @@ export default function Layout() {
             <WifiOff size={14} /> {online ? "Server unreachable." : "You are offline."} Values on screen are the last received and are NOT live. Do not trade from them.
           </div>
         )}
+        {isAdmin && <Suspense fallback={null}><CallBar path={loc.pathname} /></Suspense>}
         <div key={loc.pathname} className="page-enter mx-auto max-w-[1720px] p-3 sm:p-4"><SecurityBanner path={loc.pathname} />{isAdmin && <BotTabs path={loc.pathname} />}{hiddenForUsers ? <Navigate to="/" replace /> : <PageError detail={isAdmin}><Suspense fallback={<div className="grid min-h-[40vh] place-items-center font-mono text-[13px] text-slate-500">Loading…</div>}><Outlet /></Suspense></PageError>}</div>
         <SiteFooter />
       </main>

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useNow } from "@/components/desk/DashCharts";
 import { useFetch } from "@/hooks/useFetch";
@@ -53,6 +53,31 @@ function Quiet({ c, now, link }) {
       <div className="flex items-baseline gap-3 sm:block sm:text-right"><p className="text-[13.5px] text-slate-400">Call in</p><p className="font-mono text-[24px] font-bold text-amber-300" data-testid="call-count">{left(c.ts - 120 - now)}</p></div>
     </section>
   );
+}
+
+/** The same call on every other page (owner, 2 Jan 2027: "before 2 min warn red blinking warning"): a bar under the top line from 2 minutes before a trade to 2 minutes after it. Not on the pages that already
+ *  show the big one, and not when the market type simply has no trade. Far from a trade it asks the server once a minute only. */
+const SHOWN = new Set(["/", "/strategy-board"]);
+export function CallBar({ path }) {
+  const [near, setNear] = useState(false);
+  const { data: d } = useFetch("/trade-call?s=all", near ? 5000 : 60000, { topic: null });
+  const now = useNow(d?.now), got = useRef(0);
+  useEffect(() => { if (d) got.current = Date.now(); }, [d]);
+  const close = (d?.calls || []).some((c) => now >= c.ts - 200 && now < c.ts + 120);
+  useEffect(() => { setNear(close); }, [close]);
+  if (SHOWN.has(path)) return null;
+  const old = Date.now() - got.current > 20000;
+  const list = (d?.calls || []).filter((c) => now >= c.ts - 120 && now < c.ts + 120 && c.reason !== "market" && c.to.split("?")[0] !== path && !(c.key === "picks" && path === "/closing-bell"));
+  if (!list.length) return null;
+  return <div className="sticky top-[70px] z-30">{list.map((c) => {
+    const a = old && near ? null : c.action, skip = a === "SKIP" || (a && c.stop), wait = c.ts - now;
+    return (
+      <Link key={c.key} to={c.to} role="alert" data-testid={`call-bar-${c.key}`} className={`flex flex-wrap items-center gap-x-5 gap-y-0.5 border-b-4 px-4 py-2.5 ${skip ? "border-red-500 bg-[#3a0b10]" : a ? "border-teal-400 bg-[#06302b]" : "border-amber-400 bg-[#33260a]"}`}>
+        <b className={`call-blink text-[23px] font-black leading-none tracking-tight sm:text-[34px] ${skip ? "text-red-400" : a ? "text-teal-300" : "text-amber-300"}`}>{a && c.stop ? "DO NOT SELL" : skip ? "SKIP, DO NOT TRADE" : a || "WAIT"}</b>
+        <span className="order-last min-w-0 basis-full text-[15px] leading-snug text-slate-50 sm:order-none sm:flex-1 sm:basis-0"><b>{c.name}</b>. {a ? `${c.why || c.trade}.` : "Prices are being read. Do not trade yet."}</span>
+        <span className="ml-auto font-mono text-[18px] font-bold text-amber-300">{wait > 0 ? `${c.clock} in ${left(wait)}` : `${c.clock} now`}</span>
+      </Link>);
+  })}</div>;
 }
 
 /** Two or more calls still to come: one short list, the next one first and bigger. Used on the Dashboard and the Strategy Board. */

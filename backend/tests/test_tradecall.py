@@ -132,3 +132,26 @@ def test_the_two_checks_of_the_saturday_fly():
     row = {"name": "Saturday Fly", "to": "/x", "ts": 1000.0, "state": "no", "why": "thin premium", "title": "t", "gate": g}
     c = tc.from_row("fly", row, 950.0)
     assert c["action"] == "SKIP" and len(c["rows"]) == 2 and tc.from_row("fly", {**row, "state": "unknown"}, 950.0)["action"] is None
+
+
+def test_a_skip_shows_what_the_earlier_skips_made_and_warns_about_own_automations():
+    """Owner, 2 Jan 2027."""
+    import solo
+    cfg = solo.with_levs({"enabled": True, "capital": 4000.0, "leverage": 10.0})
+    x = tc.like("solo", "fall", cfg)
+    assert x["days"] == 27 and round(x["net"]) == -727 and x["won"] == round(20 / 27, 4) and x["same"]
+    x = tc.like("fly", "wild", {"capital": 4000.0, "leverage": 25.0})
+    assert x["days"] == 31 and round(x["net"]) == -2790
+    assert tc.like("solo", "market", cfg) is None and tc.like("fly", None, cfg) is None
+    f = {"name": "Saturday Fly", "to": "/saturday-sl2x", "ts": ts(21, 30), "title": "t", "why": "x", "state": "no", "reason": "wild"}
+    assert "switch it off" in tc.from_row("fly", f, ts(21, 28))["do"][-1]["x"]
+    assert not any("switch it off" in d["x"] for d in tc.from_row("solo", {**f, "reason": "market"}, ts(21, 28))["do"])
+
+
+def test_the_warning_is_on_every_page_of_the_admin():
+    """Owner, 2 Jan 2027: a red blinking bar 2 minutes before, whatever page is open."""
+    lay = open(os.path.join(SRC, "components", "desk", "Layout.jsx")).read()
+    call = open(os.path.join(SRC, "components", "desk", "TradeCall.jsx")).read()
+    assert "{isAdmin && <Suspense fallback={null}><CallBar path={loc.pathname} /></Suspense>}" in lay
+    bar = call[call.index("export function CallBar"):call.index("/** Two or more calls still to come")]
+    assert "call-blink" in bar and "border-red-500" in bar and "SKIP, DO NOT TRADE" in bar and "c.ts - 120" in bar and 'c.reason !== "market"' in bar

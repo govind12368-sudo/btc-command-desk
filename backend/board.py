@@ -188,7 +188,7 @@ async def _build():
         elif x["name"] == FLY and vol.get("rv30") is not None:
             skip = vol.get("share") == 0
             late = vol.get("pending") and x["ts"] - now_ts < 3 * 3600            # the premium must be readable by now: never a TRADE without it
-            x.update(state="no" if skip else "unknown" if late else "run", why=(vol.get("why") or "") + (". No trade this week" if skip else ""), gate={k: vol.get(k) for k in ("rv30", "line", "iv", "dvol", "fair", "fair_line", "pending")})
+            x.update(state="no" if skip else "unknown" if late else "run", why=(vol.get("why") or "") + (". No trade this week" if skip else ""), gate={k: vol.get(k) for k in ("rv30", "line", "iv", "dvol", "fair", "fair_line", "pending", "reason")})
     # open and finished paper trades
     running, done = [], []
     since = (d0 - timedelta(days=1)).isoformat()

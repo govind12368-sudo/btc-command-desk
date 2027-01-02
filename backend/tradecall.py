@@ -172,8 +172,19 @@ def from_row(key, x, now_ts, seat_open=False):
         out["do"] = ([{"t": t, "x": f"Buy {_word(legs, 'BUY')}"}] if any(l["side"] == "BUY" for l in legs) else []) + ([{"t": t, "x": f"Sell {_word(legs, 'SELL')}"}] if legs else [{"t": t, "x": x["title"]}])
         out["do"] += [{"t": "Then", "x": s} for s in DO.get(x.get("pick") or "fly", [])]
     elif out["action"] == "SKIP":
-        out["do"] = [{"t": "Now", "x": "Do not open a trade at this time" if key == "solo" else "Do not trade the Saturday Fly this week. Option Picks can trade on Saturday"}]
+        out["do"] = [{"t": "Now", "x": "Do not open a trade at this time" if key == "solo" else "Do not trade the Saturday Fly this week. Option Picks can trade on Saturday"}] + ([] if reason == "market" else [{"t": "Also", "x": "If your own Delta automation makes this trade, switch it off: it does not know this rule"}])
     return out
+
+
+def like(key, reason, cfg):
+    """What trading the earlier skips of the same reason would have made at the owner's size (owner, 2 Jan 2027): {"days", "net", "won", "same"}, or None when there is none. Shown beside a SKIP."""
+    if key == "solo":
+        import solo
+        net = [r["net_btc"] * min(solo.row_qty(cfg, r), solo.MAX_LOTS / 1000) for r in (solo.backtest_data() or {}).get("skipped_trades") or [] if r["reason"] == reason]
+    else:
+        import satfly
+        net = [r["net_btc"] * satfly.size(cfg["capital"], cfg["leverage"], r["spot"]) for r in satfly.history().get("skipped") or [] if r.get("net_btc") is not None and r["reason"] == reason]
+    return {"days": len(net), "net": round(sum(net), 2), "won": round(sum(x > 0 for x in net) / len(net), 4), "same": True} if net else None
 
 
 async def board_calls(now_ts):
@@ -192,6 +203,9 @@ async def board_calls(now_ts):
             lev = s[solo.KINDS[rows[0]["pick"]]["lev"]] if key == "solo" and rows[0].get("pick") else s["leverage"]
             lev = z.get("real_leverage") or lev             # the One Trade Plan: what the loss limit leaves of it (owner, 1 Jan 2027)
             z.update(capital=s["capital"], leverage=lev, delta_leverage=None if key == "solo" and not z["legs"] else sp.type_leverage(lev), btc=(b.get("market") or {}).get("btc"))
+            if z["action"] == "SKIP":
+                z["reason"] = z.get("reason") or (rows[0].get("gate") or {}).get("reason")
+                z["like"] = like(key, z["reason"], s)
             nxt = next((x for x in rows[1:] if x["state"] == "run"), None) if z["action"] == "SKIP" else None
             if nxt:
                 z["next"] = {"ts": nxt["ts"], "trade": nxt.get("trade") or nxt["title"]}
